@@ -23,6 +23,12 @@ import {
 import { createInMemoryGovernanceStore } from "../server/repositories/hive-governance.js";
 import { createGovernanceSessionEngine } from "../server/hive-governance-engine.js";
 import { handleHiveGovernanceRoute } from "../server/hive-governance-routes.js";
+import {
+  collectGovernanceProtocolSnapshot,
+  createGovernanceAnchorVerifier,
+  createGovernanceIpfsPinner,
+} from "../server/hive-governance-runtime.js";
+import { SESSION_1_FOUNDER_BRIEF } from "../shared/governance-session1-brief.js";
 import { hiveGovernanceFounderAccess } from "../server/hive-operator-access.js";
 import { relaySyncSinceForChannel } from "../server/hive-group-worker.js";
 import { verifyGovernanceSessionBundle } from "./verify-governance-session.mjs";
@@ -652,4 +658,113 @@ test("Governance session changes answer not enabled unless the setting is on, an
   assert.equal(created.status, 201);
   const detail = await callRoute({ method: "GET", pathname: "/api/hive/governance/sessions/gov-flag-1", env: {} });
   assert.equal(detail.status, 200);
+});
+
+test("Production IPFS pinner fails closed when unconfigured and pins canonical JSON when configured", async () => {
+  const unconfigured = createGovernanceIpfsPinner({ env: {} });
+  await assert.rejects(
+    () => unconfigured({ schema: "pf.governance.packet.v1", session_id: "gov-1" }, { name: "gov-1-packet.json" }),
+    (err) => err.code === "GOVERNANCE_IPFS_NOT_CONFIGURED" && err.status === 503
+  );
+
+  let seenArgs = null;
+  const pinner = createGovernanceIpfsPinner({
+    env: { PINATA_JWT: "test-jwt-token" },
+    pinJsonImpl: async (args) => {
+      seenArgs = args;
+      return {
+        ok: true,
+        provider: "pinata",
+        cid: "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
+        sha256: "a".repeat(64),
+        replication: { enqueued: true },
+      };
+    },
+  });
+  const pinned = await pinner({ b: 2, a: 1, session_id: "gov-1", schema: "pf.governance.packet.v1" }, { name: "gov-1-packet.json" });
+  assert.equal(seenArgs.canonical, true);
+  assert.equal(seenArgs.keyvalues.surface, "hive_governance");
+  assert.equal(pinned.pinned, true);
+  assert.equal(pinned.pinnerConfirmations, 2);
+  assert.equal(pinned.cid, "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku");
+});
+
+test("Live snapshot collector pins all sources to one block height and anchor verifier enforces memo and signer", async () => {
+  const snapshot = await collectGovernanceProtocolSnapshot({
+    rpc: async (method) => {
+      if (method === "status") {
+        return {
+          chain_id: "postfiat-wan-devnet-2",
+          finalized_height: 2035,
+          block_tip_hash: "09a2f03138dfc06a",
+          active_validator_count: 6,
+          cobalt_status: "verified_924",
+        };
+      }
+      if (method === "navcoin_bridge_routes") return { routes: [{ id: "sol-usdc" }] };
+      if (method === "navcoin_bridge_supply_status") return { total_supply_atoms: 1000000, status: "open" };
+      if (method === "nav_reserve_proof_status") return { latest_epoch: 10, nav_per_unit: "1.006077" };
+      throw new Error(`unexpected ${method}`);
+    },
+  });
+  assert.equal(snapshot.live, true);
+  assert.equal(snapshot.finalizedBlockHeight, 2035);
+  assert.equal(snapshot.activeValidatorCount, 6);
+  assert.equal(snapshot.sources.length, 4);
+  assert.ok(snapshot.sources.every((s) => s.block_height === 2035));
+
+  const ptr = encodeGovernancePointerV5({
+    cid: "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",
+    sessionId: "gov-1",
+  });
+  const verifyOk = createGovernanceAnchorVerifier({
+    rpc: async () => ({
+      accepted: true,
+      sender: "pftl1founder",
+      block_height: 2036,
+      memos: [{ memo_data: ptr.memo_hex }],
+    }),
+  });
+  const ok = await verifyOk({ txHash: "tx_anchor_1", expectedMemos: [ptr.memo_hex], expectedSigner: "pftl1founder" });
+  assert.equal(ok.verified, true);
+  assert.equal(ok.blockHeight, 2036);
+
+  const verifyWrongMemo = createGovernanceAnchorVerifier({
+    rpc: async () => ({
+      accepted: true,
+      sender: "pftl1founder",
+      block_height: 2036,
+      memos: [{ memo_data: "deadbeef" }],
+    }),
+  });
+  await assert.rejects(
+    () => verifyWrongMemo({ txHash: "tx_bad", expectedMemos: [ptr.memo_hex], expectedSigner: "pftl1founder" }),
+    (err) => err.code === "GOVERNANCE_ANCHOR_MEMO_MISMATCH" && err.status === 422
+  );
+});
+
+test("Session #1 Founder Brief template schedules cleanly with zero auto-bounty fields and confirm-anchor works", async () => {
+  const h = createFixtureHarness();
+  const { session } = await h.engine.scheduleSession({
+    sessionId: "gov-session-1",
+    title: SESSION_1_FOUNDER_BRIEF.title,
+    summary: SESSION_1_FOUNDER_BRIEF.summary,
+    founderAccountId: h.founder.accountId,
+    founderL1Address: h.founder.l1Address,
+    founderNostrPubkey: h.founder.pubkey,
+    openQuestions: SESSION_1_FOUNDER_BRIEF.openQuestions,
+    proposedDecisions: SESSION_1_FOUNDER_BRIEF.proposedDecisions,
+    snapshotInput: { finalizedBlockHeight: 2035, activeValidatorCount: 6 },
+  });
+  assert.equal(session.state, "scheduled");
+  await h.engine.openSession("gov-session-1");
+  await h.engine.closeSession("gov-session-1", { observedEvents: [] });
+  const anchored = await h.engine.anchorSession("gov-session-1", {
+    approval: { signer_account: h.founder.l1Address, signature: "sig_founder_1" },
+    txHash: "",
+    pinnerConfirmations: 2,
+  });
+  assert.equal(anchored.anchors[0].status, "pending");
+  const confirmed = await h.engine.confirmAnchorTx("gov-session-1", { txHash: "tx_confirmed_2036", blockHeight: 2036 });
+  assert.equal(confirmed.anchors.every((a) => a.status === "confirmed" && a.tx_hash === "tx_confirmed_2036"), true);
 });

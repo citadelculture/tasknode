@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AtSign, Bot, ExternalLink, Globe, MessageCircle, Reply, Users, X } from "lucide-react";
+import { ArrowLeft, AtSign, Bot, ExternalLink, Globe, Landmark, MessageCircle, Reply, Users, X } from "lucide-react";
 import { SimplePool } from "nostr-tools/pool";
 import { neventEncode, npubEncode } from "nostr-tools/nip19";
 import { requestJson } from "../../api";
 import { deriveNostrMessagingIdentity } from "../messages/nostr-messages";
 import { ComposerSendButton } from "../chat/ComposerSendButton.jsx";
 import { ProfilePortrait } from "../profile/ProfilePortrait.jsx";
-import { createHiveGroupEvent, hiveEventReplyId, hiveMentions, HIVE_MESSAGE_MAX, mergeHiveGroupMessages, validateHiveGroupEvent } from "../../../shared/hive-group.js";
+import { createHiveGroupEvent, HIVE_GROUP_ID, hiveEventReplyId, hiveMentions, HIVE_MESSAGE_MAX, mergeHiveGroupMessages, validateHiveGroupEvent } from "../../../shared/hive-group.js";
 import "./hive-navigation.css";
 import "./hive-group.css";
+
+function channelIdFromHash() {
+  if (typeof window === "undefined") return HIVE_GROUP_ID;
+  const [, query = ""] = window.location.hash.split("?");
+  return new URLSearchParams(query).get("channel") || HIVE_GROUP_ID;
+}
 
 const post = (path, body) => requestJson(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
 // Members without a Task Node account open their Nostr profile in a new tab.
@@ -58,7 +64,9 @@ export function HiveGroupChat(props) {
   return <HiveGroupRoom key={props.accountId || "guest"} {...props} />;
 }
 
-function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages, onLoginRequired, onUnreadChange }) {
+function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages, onLoginRequired, onUnreadChange, navigateToView }) {
+  const [activeChannelId, setActiveChannelId] = useState(channelIdFromHash);
+  const [channels, setChannels] = useState([]);
   const [data, setData] = useState(null);
   const [messages, setMessages] = useState([]);
   const [error, setError] = useState("");
@@ -86,6 +94,15 @@ function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages
   const suggestions = useMemo(() => mention ? members.filter(member => member.handle.toLowerCase().startsWith(mention.query.toLowerCase())).slice(0, 6) : [], [mention, members]);
 
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => {
+    const syncChannel = () => setActiveChannelId(channelIdFromHash());
+    window.addEventListener("hashchange", syncChannel);
+    return () => window.removeEventListener("hashchange", syncChannel);
+  }, []);
+  useEffect(() => {
+    setMessages([]);
+    readThrough.current = 0;
+  }, [activeChannelId]);
   useEffect(() => { try { sessionStorage.setItem(`hive.draft.${accountId}`, draft); } catch { /* Drafts remain in memory if storage is unavailable. */ } }, [accountId, draft]);
   useEffect(() => {
     let active = true, fetching = false;
@@ -93,14 +110,19 @@ function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages
       if (fetching || document.hidden) return;
       fetching = true;
       try {
-        const result = await requestJson("/api/hive/group", { signal: AbortSignal.timeout(15_000) });
+        const query = activeChannelId && activeChannelId !== HIVE_GROUP_ID ? `?channelId=${encodeURIComponent(activeChannelId)}` : "";
+        const [result, channelsRes] = await Promise.all([
+          requestJson(`/api/hive/group${query}`, { signal: AbortSignal.timeout(15_000) }),
+          requestJson("/api/hive/group/channels", { signal: AbortSignal.timeout(10_000) }).catch(() => null),
+        ]);
         if (!result.ok || !result.body?.ok) throw new Error("Reconnecting to Hive. Your messages will stay here.");
         if (!active) return;
+        if (channelsRes?.ok && channelsRes.body?.ok) setChannels(channelsRes.body.channels || []);
         setData(result.body); setSyncError("");
         setMessages(current => mergeHiveGroupMessages(current, result.body.messages || []));
         const through = Math.max(0, ...(result.body.messages || []).map(message => message.sequence));
         if (accountId && through > readThrough.current) {
-          const read = await post("/api/hive/group/read", { sequence: through });
+          const read = await post("/api/hive/group/read", { sequence: through, channelId: activeChannelId });
           if (active && read.ok) { readThrough.current = through; unreadCallback.current?.(0); }
         }
       } catch (error) { if (active) setSyncError(error.message); }
@@ -109,7 +131,7 @@ function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages
     void refresh(); const timer = setInterval(refresh, 5000);
     document.addEventListener("visibilitychange", refresh);
     return () => { active = false; clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
-  }, [accountId]);
+  }, [accountId, activeChannelId]);
 
   useEffect(() => {
     if (!rootId) return;
@@ -160,7 +182,7 @@ function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages
         signingContext: { source: "hive_ui", userInitiated: true, origin: globalThis.location?.origin || "" } });
       pendingEvent.current = signed;
       try { sessionStorage.setItem(`hive.pending.${accountId}`, JSON.stringify(signed)); } catch { /* Same-id retry remains available in memory. */ }
-      const result = await post("/api/hive/group/messages", { event: signed });
+      const result = await post("/api/hive/group/messages", { channelId: activeChannelId, event: signed });
       if (!result.ok || !result.body?.ok) throw new Error(result.body?.message || "Could not send. Your draft is saved; retry when connected.");
       if (!alive.current) return;
       nearBottom.current = true;
@@ -183,8 +205,16 @@ function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages
 
   if (archive) return <LegacyArchive onClose={() => setArchive(false)} />;
   return <div className={`hgc-page ${showMembers ? "hgc-members-open" : ""}`}>
-    <header className="hgc-header"><div className="hgc-room-icon"><MessageCircle size={22} /></div><div><h1>Hive chat</h1><p><Globe size={12} />Public group · Nostr<span className={relayLive ? "hgc-live" : ""}>{relayLive ? "Live" : data ? "Synced feed" : "Connecting…"}</span></p></div>
-      <button className="hgc-button" aria-expanded={showMembers} onClick={() => setShowMembers(value => !value)} type="button"><Users size={16} /><span>{members.filter(member => !member.bot).length} members</span></button>
+    <header className="hgc-header"><div className="hgc-room-icon"><MessageCircle size={22} /></div><div><h1>{data?.channel?.title || "Hive chat"}</h1><p><Globe size={12} />{activeChannelId !== HIVE_GROUP_ID ? "Governance session room · Nostr" : "Public group · Nostr"}<span className={relayLive ? "hgc-live" : ""}>{relayLive ? "Live" : data ? "Synced feed" : "Connecting…"}</span></p></div>
+      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+        {channels.length > 1 && (
+          <select aria-label="Select Hive room" className="hgc-button" value={activeChannelId} onChange={(e) => setActiveChannelId(e.target.value)}>
+            {channels.map((ch) => <option key={ch.id} value={ch.id}>{ch.title || ch.id}</option>)}
+          </select>
+        )}
+        <button className="hgc-button" onClick={() => navigateToView?.("hive-governance")} type="button"><Landmark size={15} /><span>Governance</span></button>
+        <button className="hgc-button" aria-expanded={showMembers} onClick={() => setShowMembers(value => !value)} type="button"><Users size={16} /><span>{members.filter(member => !member.bot).length} members</span></button>
+      </div>
     </header>
     <section className="hgc-conversation" aria-label="Hive group chat">
       <div className="hgc-transcript" ref={scroll} onScroll={() => { const node = scroll.current; nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 100; }} role="log" aria-label="Group messages" aria-live="polite" aria-relevant="additions">

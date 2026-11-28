@@ -66,6 +66,8 @@ export function createGovernanceSessionEngine({
   listMembers = hiveGroupMembers,
   listChannelMessages = listHiveGroupMessages,
   pinJson = defaultPinJson,
+  collectSnapshot = null,
+  verifyAnchorTx = null,
   now = () => Date.now(),
 } = {}) {
   const resolveStore = () => store || getDefaultGovernanceStore();
@@ -120,21 +122,28 @@ export function createGovernanceSessionEngine({
       });
 
       // 3. Build single-block-pinned protocol snapshot + carried deliverables.
+      const hasExplicitSnapshot =
+        snapshotInput &&
+        (Number(snapshotInput.finalizedBlockHeight ?? snapshotInput.finalized_block_height ?? 0) > 0 ||
+          (Array.isArray(snapshotInput.sources) && snapshotInput.sources.length > 0));
+      const collectedSnapshot = !hasExplicitSnapshot && collectSnapshot ? await collectSnapshot().catch(() => ({})) : {};
+      const mergedSnapshot = { ...collectedSnapshot, ...(snapshotInput || {}) };
+      const effectiveChainId = chainId || mergedSnapshot.chainId || GOVERNANCE_DEFAULT_CHAIN_ID;
       const { snapshot, sha256: snapshotSha256 } = await buildProtocolSnapshot({
         sessionId: resolvedSessionId,
-        chainId,
-        finalizedBlockHeight: snapshotInput.finalizedBlockHeight ?? snapshotInput.finalized_block_height ?? 0,
-        finalizedBlockHash: snapshotInput.finalizedBlockHash ?? snapshotInput.finalized_block_hash ?? "",
-        capturedAtUnixMs: snapshotInput.capturedAtUnixMs ?? nowMs,
-        activeValidatorCount: snapshotInput.activeValidatorCount ?? snapshotInput.active_validator_count ?? 0,
-        bridgeStatusSummary: snapshotInput.bridgeStatusSummary ?? snapshotInput.bridge_status_summary ?? "unavailable",
-        navcoinSupplySummary: snapshotInput.navcoinSupplySummary ?? snapshotInput.navcoin_supply_summary ?? "unavailable",
-        cobaltVerdictSummary: snapshotInput.cobaltVerdictSummary ?? snapshotInput.cobalt_verdict_summary ?? "unavailable",
-        tasknodeHealthSummary: snapshotInput.tasknodeHealthSummary ?? snapshotInput.tasknode_health_summary ?? "healthy",
+        chainId: effectiveChainId,
+        finalizedBlockHeight: mergedSnapshot.finalizedBlockHeight ?? mergedSnapshot.finalized_block_height ?? 0,
+        finalizedBlockHash: mergedSnapshot.finalizedBlockHash ?? mergedSnapshot.finalized_block_hash ?? "",
+        capturedAtUnixMs: mergedSnapshot.capturedAtUnixMs ?? nowMs,
+        activeValidatorCount: mergedSnapshot.activeValidatorCount ?? mergedSnapshot.active_validator_count ?? 0,
+        bridgeStatusSummary: mergedSnapshot.bridgeStatusSummary ?? mergedSnapshot.bridge_status_summary ?? "unavailable",
+        navcoinSupplySummary: mergedSnapshot.navcoinSupplySummary ?? mergedSnapshot.navcoin_supply_summary ?? "unavailable",
+        cobaltVerdictSummary: mergedSnapshot.cobaltVerdictSummary ?? mergedSnapshot.cobalt_verdict_summary ?? "unavailable",
+        tasknodeHealthSummary: mergedSnapshot.tasknodeHealthSummary ?? mergedSnapshot.tasknode_health_summary ?? "healthy",
         previousSessionId: carryOver.previous_session_id,
         previousMinutesCid: carryOver.previous_minutes_cid,
         carriedDeliverables: carryOver.carried_deliverables,
-        sources: snapshotInput.sources || [],
+        sources: mergedSnapshot.sources || [],
       });
       const pinnedSnapshot = await pinJson(snapshot, { name: `${resolvedSessionId}-snapshot.json` });
 
@@ -458,10 +467,23 @@ export function createGovernanceSessionEngine({
         finalizedAtUnixMs: nowMs,
       });
       const pinnedSignedMinutes = await pinJson(signedMinutes, { name: `${existing.session_id}-minutes-signed.json` });
+      const effectivePinnerConfirmations = Number.isFinite(Number(pinnedSignedMinutes.pinnerConfirmations))
+        ? Math.max(Number(pinnerConfirmations || 0), Number(pinnedSignedMinutes.pinnerConfirmations))
+        : Number(pinnerConfirmations || 0);
 
       const packetPtr = encodeGovernancePointerV5({ cid: existing.packet_cid, sessionId: existing.session_id });
       const transcriptPtr = encodeGovernancePointerV5({ cid: existing.transcript_cid, sessionId: existing.session_id });
       const minutesPtr = encodeGovernancePointerV5({ cid: pinnedSignedMinutes.cid, sessionId: existing.session_id });
+
+      let resolvedBlockHeight = blockHeight;
+      if (txHash && verifyAnchorTx) {
+        const verified = await verifyAnchorTx({
+          txHash,
+          expectedMemos: [packetPtr.memo_hex, transcriptPtr.memo_hex, minutesPtr.memo_hex],
+          expectedSigner: approval.signer_account,
+        });
+        if (verified?.blockHeight) resolvedBlockHeight = verified.blockHeight;
+      }
 
       const anchorSpecs = [
         {
@@ -471,8 +493,8 @@ export function createGovernanceSessionEngine({
           cid: existing.packet_cid,
           memo_hex: packetPtr.memo_hex,
           tx_hash: txHash,
-          block_height: blockHeight,
-          pinner_confirmations: pinnerConfirmations,
+          block_height: resolvedBlockHeight,
+          pinner_confirmations: effectivePinnerConfirmations,
           status: txHash ? "confirmed" : "pending",
         },
         {
@@ -482,8 +504,8 @@ export function createGovernanceSessionEngine({
           cid: existing.transcript_cid,
           memo_hex: transcriptPtr.memo_hex,
           tx_hash: txHash,
-          block_height: blockHeight,
-          pinner_confirmations: pinnerConfirmations,
+          block_height: resolvedBlockHeight,
+          pinner_confirmations: effectivePinnerConfirmations,
           status: txHash ? "confirmed" : "pending",
         },
         {
@@ -493,8 +515,8 @@ export function createGovernanceSessionEngine({
           cid: pinnedSignedMinutes.cid,
           memo_hex: minutesPtr.memo_hex,
           tx_hash: txHash,
-          block_height: blockHeight,
-          pinner_confirmations: pinnerConfirmations,
+          block_height: resolvedBlockHeight,
+          pinner_confirmations: effectivePinnerConfirmations,
           status: txHash ? "confirmed" : "pending",
         },
       ];
@@ -521,6 +543,40 @@ export function createGovernanceSessionEngine({
         anchored_at: new Date(nowMs).toISOString(),
       });
       return { session, minutes: signedMinutes, anchors: storedAnchors };
+    },
+
+    async confirmAnchorTx(sessionId, { txHash = "", blockHeight = null } = {}) {
+      const cleanTx = String(txHash || "").trim();
+      if (!cleanTx) throw engineError("GOVERNANCE_ANCHOR_TX_REQUIRED", "A confirmed on-chain txHash is required.");
+      const repo = resolveStore();
+      const existing = await repo.getSession(sessionId);
+      if (!existing) throw engineError("GOVERNANCE_SESSION_NOT_FOUND", `Session "${sessionId}" not found.`, 404);
+      if (!["anchored", "archived"].includes(existing.state)) {
+        throw engineError("GOVERNANCE_NOT_ANCHORED", "Session must be anchored before confirming an on-chain txHash.", 409);
+      }
+      const anchors = (await repo.listAnchors(sessionId)).length
+        ? await repo.listAnchors(sessionId)
+        : (existing.anchors_json || []);
+      let resolvedHeight = blockHeight;
+      if (verifyAnchorTx) {
+        const expectedMemos = anchors.map((item) => item.memo_hex).filter(Boolean);
+        const expectedSigner = existing.packet_json?.authority?.authorized_accounts?.[0] || "";
+        const verified = await verifyAnchorTx({ txHash: cleanTx, expectedMemos, expectedSigner });
+        if (verified?.blockHeight) resolvedHeight = verified.blockHeight;
+      }
+      const updatedAnchors = [];
+      for (const anchor of anchors) {
+        updatedAnchors.push(
+          await repo.upsertAnchor({
+            ...anchor,
+            tx_hash: cleanTx,
+            block_height: resolvedHeight ?? anchor.block_height ?? null,
+            status: "confirmed",
+          })
+        );
+      }
+      const session = await repo.saveSession({ ...existing, anchors_json: updatedAnchors });
+      return { session, anchors: updatedAnchors };
     },
 
     async archiveSession(sessionId) {

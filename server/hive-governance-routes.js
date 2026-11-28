@@ -1,6 +1,13 @@
 import { hiveGovernanceFounderAccess } from "./hive-operator-access.js";
 import { createGovernanceSessionEngine } from "./hive-governance-engine.js";
 import { getDefaultGovernanceStore } from "./repositories/hive-governance.js";
+import { loadCarryOverDeliverables } from "../shared/hive-governance.js";
+import {
+  collectGovernanceProtocolSnapshot,
+  createGovernanceAnchorVerifier,
+  createGovernanceIpfsPinner,
+  isGovernanceIpfsConfigured,
+} from "./hive-governance-runtime.js";
 
 function sessionPathParts(pathname = "") {
   const prefix = "/api/hive/governance/sessions";
@@ -22,21 +29,45 @@ export async function handleHiveGovernanceRoute({
   engine = null,
   store = null,
   checkFounderAccess = hiveGovernanceFounderAccess,
+  collectSnapshot = null,
   env = process.env,
 }) {
   const parts = sessionPathParts(url.pathname);
   if (!parts) return false;
 
   const repo = store || getDefaultGovernanceStore();
-  const gov = engine || createGovernanceSessionEngine({ store: repo });
+  const snapshotCollector = collectSnapshot || (() => collectGovernanceProtocolSnapshot({ env }));
+  const gov =
+    engine ||
+    createGovernanceSessionEngine({
+      store: repo,
+      pinJson: createGovernanceIpfsPinner({ env }),
+      collectSnapshot: snapshotCollector,
+      verifyAnchorTx: createGovernanceAnchorVerifier({ env }),
+    });
 
   try {
     // Public read endpoints (no login required, per Pillar 1 public archive spec).
     if (!parts.sessionId && req.method === "GET") {
       const state = url.searchParams.get("state") || "";
       const limit = Number(url.searchParams.get("limit") || 50);
-      const sessions = await repo.listSessions({ limit, state });
-      json(res, 200, { ok: true, sessions });
+      const [sessions, latestCompleted, founderCheck] = await Promise.all([
+        repo.listSessions({ limit, state }),
+        repo.getLatestCompletedSession(),
+        session?.accountId ? checkFounderAccess(session, { env }).catch(() => ({ ok: false })) : Promise.resolve({ ok: false }),
+      ]);
+      const payload = {
+        ok: true,
+        sessions,
+        canManage: Boolean(founderCheck?.ok),
+        mutationsEnabled: env.TASKNODE_HIVE_GOVERNANCE_MUTATIONS_ENABLED === "true",
+        ipfsConfigured: isGovernanceIpfsConfigured(env),
+        carryOver: loadCarryOverDeliverables(latestCompleted),
+      };
+      if (url.searchParams.get("snapshot") === "preview") {
+        payload.liveSnapshot = await snapshotCollector();
+      }
+      json(res, 200, payload);
       return true;
     }
 
@@ -110,6 +141,12 @@ export async function handleHiveGovernanceRoute({
 
     if (parts.action === "anchor") {
       const result = await gov.anchorSession(parts.sessionId, body);
+      json(res, 200, { ok: true, ...result });
+      return true;
+    }
+
+    if (parts.action === "confirm-anchor") {
+      const result = await gov.confirmAnchorTx(parts.sessionId, body);
       json(res, 200, { ok: true, ...result });
       return true;
     }
