@@ -68,6 +68,8 @@ export function createGovernanceSessionEngine({
   pinJson = defaultPinJson,
   collectSnapshot = null,
   verifyAnchorTx = null,
+  generateAgenda = null,
+  enforceSystemAgenda = false,
   now = () => Date.now(),
 } = {}) {
   const resolveStore = () => store || getDefaultGovernanceStore();
@@ -100,6 +102,17 @@ export function createGovernanceSessionEngine({
         { previousDeliverablesStatus, proposedDecisions, summary, title, snapshotInput },
         "scheduleSession"
       );
+      if (enforceSystemAgenda) {
+        const hasFounderQuestions = Array.isArray(openQuestions) && openQuestions.some((q) => String(q || "").trim());
+        const hasFounderDecisions = Array.isArray(proposedDecisions) && proposedDecisions.length > 0;
+        if (hasFounderQuestions || hasFounderDecisions) {
+          throw engineError(
+            "GOVERNANCE_FOUNDER_AGENDA_FORBIDDEN",
+            "Founder cannot supply openQuestions or proposedDecisions; the system generates them deterministically from the frozen evidence packet.",
+            400
+          );
+        }
+      }
       const repo = resolveStore();
       const sessionNumber = await repo.nextSessionNumber();
       const resolvedSessionId = String(sessionId || "").trim() || `gov-${sessionNumber}-${randomUUID().slice(0, 8)}`;
@@ -144,6 +157,7 @@ export function createGovernanceSessionEngine({
         previousMinutesCid: carryOver.previous_minutes_cid,
         carriedDeliverables: carryOver.carried_deliverables,
         sources: mergedSnapshot.sources || [],
+        telemetry: mergedSnapshot.telemetry || null,
       });
       const pinnedSnapshot = await pinJson(snapshot, { name: `${resolvedSessionId}-snapshot.json` });
 
@@ -160,10 +174,29 @@ export function createGovernanceSessionEngine({
       });
       const pinnedEligible = await pinJson(eligible.payload, { name: `${resolvedSessionId}-eligible-pubkeys.json` });
 
+      // 4b. Deterministically generate system-authored adversarial questions & candidate decisions
+      // from the frozen factual evidence packet + live snapshot (zero human steering).
+      let resolvedQuestions = openQuestions;
+      let resolvedDecisions = proposedDecisions;
+      let resolvedEvidenceGaps = [];
+      let agendaProvenance = null;
+      if (generateAgenda && (enforceSystemAgenda || (!openQuestions.length && !proposedDecisions.length))) {
+        const generated = await generateAgenda({
+          title: title || `Post Fiat Governance Session #${sessionNumber}`,
+          summary,
+          snapshot,
+          carryOver,
+        });
+        resolvedQuestions = generated.openQuestions || [];
+        resolvedDecisions = generated.proposedDecisions || [];
+        resolvedEvidenceGaps = generated.evidenceGaps || [];
+        agendaProvenance = generated.provenance || null;
+      }
+
       // 5. Build canonical pf.governance.packet.v1 opening packet.
       const { packet, sha256: packetSha256 } = await buildGovernancePacket({
         sessionId: resolvedSessionId,
-        chainId,
+        chainId: effectiveChainId,
         sessionNumber,
         title: title || `Post Fiat Governance Session #${sessionNumber}`,
         summary,
@@ -179,8 +212,10 @@ export function createGovernanceSessionEngine({
         snapshotCid: pinnedSnapshot.cid,
         snapshotSha256,
         previousDeliverablesStatus,
-        openQuestions,
-        proposedDecisions,
+        openQuestions: resolvedQuestions,
+        proposedDecisions: resolvedDecisions,
+        evidenceGaps: resolvedEvidenceGaps,
+        agendaProvenance,
         attachments,
         sessionConfig: {
           channel_id: channelId,

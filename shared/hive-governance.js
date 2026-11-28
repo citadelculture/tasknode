@@ -297,6 +297,7 @@ export async function buildProtocolSnapshot({
   previousMinutesCid = "",
   carriedDeliverables = [],
   sources = [],
+  telemetry = null,
 } = {}) {
   const normalizedSessionId = safeText(sessionId, 120);
   if (!normalizedSessionId) throw govError("GOVERNANCE_SESSION_ID_REQUIRED", "sessionId is required.");
@@ -357,6 +358,7 @@ export async function buildProtocolSnapshot({
     previous_minutes_cid: safeText(previousMinutesCid, 200),
     carried_deliverables: normalizedCarried,
     sources: normalizedSources,
+    ...(telemetry && typeof telemetry === "object" ? { telemetry } : {}),
   };
   const canonical = canonicalJson(snapshot);
   const sha256 = await sha256HexAsync(canonical);
@@ -438,6 +440,8 @@ export async function buildGovernancePacket({
   previousDeliverablesStatus = [],
   openQuestions = [],
   proposedDecisions = [],
+  evidenceGaps = [],
+  agendaProvenance = null,
   attachments = [],
   sessionConfig = {},
   createdAtUnixMs = Date.now(),
@@ -528,7 +532,7 @@ export async function buildGovernancePacket({
     chain_id: safeText(chainId, 80) || GOVERNANCE_DEFAULT_CHAIN_ID,
     session_number: num,
     title: normalizedTitle,
-    summary: safeText(summary, 8000),
+    summary: safeText(summary, 32000),
     authority: {
       signer_set_id: safeText(authority.signer_set_id || authority.signerSetId || "founder-1of1-v1", 120),
       threshold,
@@ -542,6 +546,10 @@ export async function buildGovernancePacket({
     previous_deliverables_status: validatedCarryOver,
     open_questions: (Array.isArray(openQuestions) ? openQuestions : []).map((q) => safeText(q, 500)).filter(Boolean).slice(0, 32),
     proposed_decisions: normalizedDecisions,
+    ...(Array.isArray(evidenceGaps) && evidenceGaps.length > 0
+      ? { evidence_gaps: evidenceGaps.map((g) => safeText(g, 400)).filter(Boolean).slice(0, 12) }
+      : {}),
+    ...(agendaProvenance && typeof agendaProvenance === "object" ? { agenda_provenance: agendaProvenance } : {}),
     attachments: normalizedAttachments,
     session_config: {
       channel_id: safeText(sessionConfig.channel_id || sessionConfig.channelId, 80),

@@ -335,7 +335,7 @@ export const hiveGroupReadBody = strictBody(4 * KiB,{channelId:text(64,0),sequen
 export const hiveGovernanceScheduleBody = strictBody(512 * KiB, {
   sessionId: text(120, 0),
   title: text(240, 1),
-  summary: text(8000, 0),
+  summary: text(32000, 0),
   chainId: text(80, 0),
   founderL1Address: text(128, 1),
   founderNostrPubkey: text(64, 64),
@@ -358,7 +358,7 @@ export const hiveGovernanceActionBody = strictBody(512 * KiB, {
   durationMinutes: integer(5, 240),
   observedEvents: { type: "array", maxItems: 500, items: opaqueObject },
   minutesDraft: opaqueObject,
-  summary: text(8000, 0),
+  summary: text(32000, 0),
   previousDeliverablesReview: { type: "array", maxItems: 100, items: opaqueObject },
   decisions: { type: "array", maxItems: 50, items: opaqueObject },
   nextDeliverables: { type: "array", maxItems: 100, items: opaqueObject },

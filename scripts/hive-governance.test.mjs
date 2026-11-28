@@ -28,7 +28,8 @@ import {
   createGovernanceAnchorVerifier,
   createGovernanceIpfsPinner,
 } from "../server/hive-governance-runtime.js";
-import { SESSION_1_FOUNDER_BRIEF } from "../shared/governance-session1-brief.js";
+import { createDeterministicGovernanceAgendaGenerator } from "../server/hive-governance-agenda.js";
+import { SESSION_1_EVIDENCE_PACKET } from "../shared/governance-session1-brief.js";
 import { hiveGovernanceFounderAccess } from "../server/hive-operator-access.js";
 import { relaySyncSinceForChannel } from "../server/hive-group-worker.js";
 import { verifyGovernanceSessionBundle } from "./verify-governance-session.mjs";
@@ -745,28 +746,114 @@ test("Live snapshot collector pins all sources to one block height and anchor ve
   );
 });
 
-test("Session #1 Founder Brief template schedules cleanly with zero auto-bounty fields and confirm-anchor works", async () => {
+test("Session #1 Evidence Packet has zero founder steering fields and system deterministically generates agenda", async () => {
+  assert.equal("openQuestions" in SESSION_1_EVIDENCE_PACKET, false);
+  assert.equal("proposedDecisions" in SESSION_1_EVIDENCE_PACKET, false);
+  assert.ok(SESSION_1_EVIDENCE_PACKET.summary.length > 5000);
+
+  const generator = createDeterministicGovernanceAgendaGenerator({
+    complete: async ({ body }) => {
+      assert.equal(body.temperature, 0);
+      assert.equal(body.seed, 42);
+      return {
+        model: "deterministic-test-model",
+        text: JSON.stringify({
+          open_questions: [
+            "Why are all 6 devnet validators still Foundation-administered while Issue #320 blocks seeding?",
+            "What measurable threshold restores credibility on goodalexander.com after drawdown silence?",
+            "When will an external security auditor be engaged for PFTToken.sol and PFTLockV1.sol?",
+          ],
+          proposed_decisions: [
+            {
+              decision_id: "sys-dec-1",
+              title: "Gate external USDC bridge TVL on Pillar 3 seeding fix and outside G0 validator onboarding",
+              summary: "Keep bridge caps restricted until Issue #320 (#334) lands and outside G0 operators are active.",
+              evidence_refs: ["pillar_3", "trading_gate"],
+              run_deterministic_ruling: true,
+            },
+            {
+              decision_id: "sys-dec-2",
+              title: "Require explicit public follow-up reports on every open thesis in Finance Hub",
+              summary: "Mandate transparent drawdown/outcome tracking alongside weekly long-form -> video output.",
+              evidence_refs: ["content_red"],
+              run_deterministic_ruling: false,
+            },
+          ],
+          evidence_gaps: [
+            "External audit vendor quotes and timeline for Base ERC-20 lock contract are not yet attached.",
+          ],
+        }),
+      };
+    },
+  });
+
+  const store = createInMemoryGovernanceStore();
   const h = createFixtureHarness();
-  const { session } = await h.engine.scheduleSession({
+  const guardedEngine = createGovernanceSessionEngine({
+    store,
+    createChannel: async ({ id, title, description, channelKind, sessionId, postingPolicy, status }) => ({
+      id,
+      title,
+      description,
+      channel_kind: channelKind,
+      session_id: sessionId,
+      posting_policy: postingPolicy,
+      status,
+      root_event: { id: "a".repeat(64) },
+      bot_pubkey: h.bot.pubkey,
+      relays: ["wss://relay.postfiat.org"],
+    }),
+    getChannel: async (id) => ({ id, root_event: { id: "a".repeat(64) }, bot_pubkey: h.bot.pubkey }),
+    updateChannelStatus: async () => ({}),
+    listMembers: async () => [{ pubkey: h.founder.pubkey, handle: h.founder.handle, accountId: h.founder.accountId }],
+    generateAgenda: generator,
+    enforceSystemAgenda: true,
+  });
+
+  // Founder steering via openQuestions or proposedDecisions MUST fail closed with 400!
+  await assert.rejects(
+    () =>
+      guardedEngine.scheduleSession({
+        sessionId: "gov-steered",
+        title: SESSION_1_EVIDENCE_PACKET.title,
+        summary: SESSION_1_EVIDENCE_PACKET.summary,
+        founderAccountId: h.founder.accountId,
+        founderL1Address: h.founder.l1Address,
+        founderNostrPubkey: h.founder.pubkey,
+        openQuestions: ["Softball founder-authored question?"],
+        snapshotInput: { finalizedBlockHeight: 2041, activeValidatorCount: 6 },
+      }),
+    (err) => err.code === "GOVERNANCE_FOUNDER_AGENDA_FORBIDDEN" && err.status === 400
+  );
+
+  // Raw evidence packet with zero founder questions/decisions succeeds and populates system provenance!
+  const { session } = await guardedEngine.scheduleSession({
     sessionId: "gov-session-1",
-    title: SESSION_1_FOUNDER_BRIEF.title,
-    summary: SESSION_1_FOUNDER_BRIEF.summary,
+    title: SESSION_1_EVIDENCE_PACKET.title,
+    summary: SESSION_1_EVIDENCE_PACKET.summary,
     founderAccountId: h.founder.accountId,
     founderL1Address: h.founder.l1Address,
     founderNostrPubkey: h.founder.pubkey,
-    openQuestions: SESSION_1_FOUNDER_BRIEF.openQuestions,
-    proposedDecisions: SESSION_1_FOUNDER_BRIEF.proposedDecisions,
-    snapshotInput: { finalizedBlockHeight: 2035, activeValidatorCount: 6 },
+    snapshotInput: { finalizedBlockHeight: 2041, activeValidatorCount: 6 },
   });
   assert.equal(session.state, "scheduled");
-  await h.engine.openSession("gov-session-1");
-  await h.engine.closeSession("gov-session-1", { observedEvents: [] });
-  const anchored = await h.engine.anchorSession("gov-session-1", {
+  assert.equal(session.packet_json.open_questions.length, 3);
+  assert.equal(session.packet_json.proposed_decisions.length, 2);
+  assert.equal(session.packet_json.evidence_gaps.length, 1);
+  assert.equal(session.packet_json.agenda_provenance.generator, "system_deterministic_v1");
+  assert.equal(session.packet_json.agenda_provenance.temperature, 0);
+  assert.equal(session.packet_json.agenda_provenance.seed, 42);
+  assert.equal(session.packet_json.agenda_provenance.prompt_sha256.length, 64);
+  assert.equal(session.packet_json.agenda_provenance.input_sha256.length, 64);
+
+  await guardedEngine.openSession("gov-session-1");
+  await guardedEngine.closeSession("gov-session-1", { observedEvents: [] });
+  const anchored = await guardedEngine.anchorSession("gov-session-1", {
     approval: { signer_account: h.founder.l1Address, signature: "sig_founder_1" },
     txHash: "",
     pinnerConfirmations: 2,
   });
   assert.equal(anchored.anchors[0].status, "pending");
-  const confirmed = await h.engine.confirmAnchorTx("gov-session-1", { txHash: "tx_confirmed_2036", blockHeight: 2036 });
-  assert.equal(confirmed.anchors.every((a) => a.status === "confirmed" && a.tx_hash === "tx_confirmed_2036"), true);
+  const confirmed = await guardedEngine.confirmAnchorTx("gov-session-1", { txHash: "tx_confirmed_2042", blockHeight: 2042 });
+  assert.equal(confirmed.anchors.every((a) => a.status === "confirmed" && a.tx_hash === "tx_confirmed_2042"), true);
 });

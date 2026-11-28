@@ -7,6 +7,7 @@
 import { canonicalJson, sha256HexAsync } from "../shared/canonical-json.js";
 import { GOVERNANCE_DEFAULT_CHAIN_ID } from "../shared/hive-governance.js";
 import { pinContextIpfsJson } from "./context-ipfs.js";
+import { databaseEnabled, query } from "./db/pool.js";
 import { localRpc } from "./l1/read-rpc.js";
 
 function runtimeError(code, detail = "", status = 503) {
@@ -190,6 +191,57 @@ export async function collectGovernanceProtocolSnapshot({
     });
   }
 
+  const navProfiles = Array.isArray(status?.active_nav_profiles)
+    ? status.active_nav_profiles.slice(0, 32).map((item) => ({
+        asset_id: String(item?.asset_id || "").slice(0, 96),
+        source_class: String(item?.source_class || "").slice(0, 140),
+        verifier_kind: String(item?.verifier_kind || "").slice(0, 64),
+        finalized_epoch: Number(item?.finalized_epoch || 0),
+        nav_per_unit: Number(item?.nav_per_unit || 0),
+        halted: item?.halted === true,
+      }))
+    : [];
+
+  let tasknodeMetrics = null;
+  if (databaseEnabled()) {
+    try {
+      const [membersRes, projectsRes, sessionsRes] = await Promise.all([
+        query("SELECT count(*)::int AS count FROM hive_group_members WHERE is_bot = false").catch(() => null),
+        query("SELECT count(*)::int AS count FROM network_projects WHERE status NOT IN ('archived','completed','cancelled','rejected')").catch(() => null),
+        query("SELECT count(*)::int AS count FROM hive_governance_sessions").catch(() => null),
+      ]);
+      tasknodeMetrics = {
+        hive_members: membersRes?.rows?.[0]?.count ?? null,
+        active_network_projects: projectsRes?.rows?.[0]?.count ?? null,
+        governance_sessions: sessionsRes?.rows?.[0]?.count ?? null,
+      };
+    } catch {
+      tasknodeMetrics = null;
+    }
+  }
+
+  const telemetry = {
+    state_root: String(status?.state_root || status?.storage?.finalized_state_root || ""),
+    build_git_revision: String(status?.build_git_revision || ""),
+    build_profile: String(status?.build_profile || ""),
+    deployment_manifest_sha256: String(status?.deployment_manifest_sha256 || ""),
+    deployment_manifest_verified: status?.deployment_manifest_verified === true,
+    reporting_node_id: String(status?.node_id || status?.deployment_validator_id || ""),
+    mempool_pending: Number(status?.mempool_pending || 0),
+    storage: status?.storage
+      ? {
+          backend: String(status.storage.backend || ""),
+          transactional_active: status.storage.transactional_active === true,
+          ordered_batch_count: Number(status.storage.ordered_batch_count || 0),
+          integrity_status: String(status.storage.integrity_status || ""),
+          last_full_verification_height: Number(status.storage.last_full_verification_height || 0),
+          full_history_scans: Number(status.storage.full_history_scans || 0),
+        }
+      : null,
+    nav_profiles: navProfiles,
+    tasknode_metrics: tasknodeMetrics,
+  };
+
   return {
     chainId,
     finalizedBlockHeight: height,
@@ -199,8 +251,11 @@ export async function collectGovernanceProtocolSnapshot({
     bridgeStatusSummary: summarizeBridgeStatus(routes, supply),
     navcoinSupplySummary: summarizeNavcoinSupply(reserve, supply, status),
     cobaltVerdictSummary: String(status?.cobalt_status || status?.validator_registry_root || "observed").slice(0, 120),
-    tasknodeHealthSummary: "healthy",
+    tasknodeHealthSummary: tasknodeMetrics
+      ? `healthy (hive_members=${tasknodeMetrics.hive_members ?? "?"}, active_projects=${tasknodeMetrics.active_network_projects ?? "?"})`
+      : "healthy",
     sources,
+    telemetry,
     live: true,
   };
 }

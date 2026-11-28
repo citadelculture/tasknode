@@ -8,6 +8,10 @@ import {
   createGovernanceIpfsPinner,
   isGovernanceIpfsConfigured,
 } from "./hive-governance-runtime.js";
+import {
+  createDeterministicGovernanceAgendaGenerator,
+  isGovernanceAgendaConfigured,
+} from "./hive-governance-agenda.js";
 
 function sessionPathParts(pathname = "") {
   const prefix = "/api/hive/governance/sessions";
@@ -44,6 +48,8 @@ export async function handleHiveGovernanceRoute({
       pinJson: createGovernanceIpfsPinner({ env }),
       collectSnapshot: snapshotCollector,
       verifyAnchorTx: createGovernanceAnchorVerifier({ env }),
+      generateAgenda: createDeterministicGovernanceAgendaGenerator({ env }),
+      enforceSystemAgenda: true,
     });
 
   try {
@@ -62,6 +68,7 @@ export async function handleHiveGovernanceRoute({
         canManage: Boolean(founderCheck?.ok),
         mutationsEnabled: env.TASKNODE_HIVE_GOVERNANCE_MUTATIONS_ENABLED === "true",
         ipfsConfigured: isGovernanceIpfsConfigured(env),
+        agendaGeneratorConfigured: isGovernanceAgendaConfigured(env),
         carryOver: loadCarryOverDeliverables(latestCompleted),
       };
       if (url.searchParams.get("snapshot") === "preview") {

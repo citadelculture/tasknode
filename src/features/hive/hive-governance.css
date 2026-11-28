@@ -352,3 +352,92 @@
   text-align: center;
   padding: 40px 20px;
 }
+
+.hgov-mandate-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  margin-bottom: 14px;
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.hgov-provenance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 0.78rem;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.2);
+  margin-bottom: 12px;
+}
+
+.hgov-ol {
+  margin: 6px 0 14px;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.hgov-decisions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 0 14px;
+}
+
+.hgov-decision-card {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+}
+
+.hgov-decision-card p {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  opacity: 0.85;
+  line-height: 1.45;
+}
+
+.hgov-details {
+  margin-top: 10px;
+  font-size: 0.83rem;
+}
+
+.hgov-details summary {
+  cursor: pointer;
+  font-weight: 500;
+  opacity: 0.88;
+}
+
+.hgov-table-wrap {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+
+.hgov-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.hgov-table th,
+.hgov-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+
+.hgov-table th {
+  opacity: 0.7;
+  font-weight: 600;
+}

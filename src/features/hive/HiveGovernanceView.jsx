@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Clock,
+  Cpu,
   Download,
   ExternalLink,
   FileText,
@@ -15,7 +16,7 @@ import {
   Square,
 } from "lucide-react";
 import { requestJson } from "../../api";
-import { SESSION_1_FOUNDER_BRIEF } from "../../../shared/governance-session1-brief.js";
+import { SESSION_1_EVIDENCE_PACKET } from "../../../shared/governance-session1-brief.js";
 import "./hive-governance.css";
 
 const IPFS_GATEWAY = "https://pft-ipfs-testnet-clean.fly.dev/ipfs/";
@@ -24,7 +25,7 @@ const postJson = (path, body = {}) =>
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(90_000),
   });
 
 function formatDateTime(iso) {
@@ -79,8 +80,7 @@ function textToDeliverables(text) {
 
 function CidLink({ cid }) {
   if (!cid) return <span>—</span>;
-  const local = cid.startsWith("bafklocal");
-  if (local) return <code className="hgov-code">{cid.slice(0, 22)}…</code>;
+  if (cid.startsWith("bafklocal")) return <code className="hgov-code">{cid.slice(0, 22)}…</code>;
   return (
     <a className="hgov-link" href={`${IPFS_GATEWAY}${encodeURIComponent(cid)}`} target="_blank" rel="noreferrer">
       <code className="hgov-code">{cid.slice(0, 22)}…</code>
@@ -89,11 +89,94 @@ function CidLink({ cid }) {
   );
 }
 
+function TelemetryPanel({ snapshot }) {
+  if (!snapshot) return null;
+  const telemetry = snapshot.telemetry || null;
+  const navProfiles = Array.isArray(telemetry?.nav_profiles) ? telemetry.nav_profiles : [];
+  const storage = telemetry?.storage || null;
+  const tn = telemetry?.tasknode_metrics || null;
+  const blockHeight = snapshot.finalized_block_height ?? snapshot.finalizedBlockHeight ?? 0;
+  const blockHash = snapshot.finalized_block_hash || snapshot.finalizedBlockHash || "";
+  const validators = snapshot.active_validator_count ?? snapshot.activeValidatorCount ?? 0;
+  const chainId = snapshot.chain_id || snapshot.chainId || "—";
+
+  return (
+    <div className="hgov-telemetry">
+      <div className="hgov-facts">
+        <div><Clock size={13} /> Chain: <code>{chainId}</code></div>
+        <div>Block Height: <code>{blockHeight}</code></div>
+        <div>Validators: <strong>{validators}</strong></div>
+        <div>NAVCoin Profiles: <code>{snapshot.navcoin_supply_summary || snapshot.navcoinSupplySummary || "—"}</code></div>
+        {blockHash && <div>Tip Hash: <code className="hgov-code">{blockHash.slice(0, 20)}…</code></div>}
+        {telemetry?.state_root && <div>State Root: <code className="hgov-code">{telemetry.state_root.slice(0, 20)}…</code></div>}
+        {telemetry?.build_git_revision && (
+          <div>
+            Node Build: <code>{telemetry.build_git_revision}</code>{" "}
+            ({telemetry.deployment_manifest_verified ? "manifest verified" : "unverified"})
+          </div>
+        )}
+        {storage && (
+          <div>
+            Storage: <code>{storage.backend}</code> · batches <code>{storage.ordered_batch_count}</code> · full scans{" "}
+            <code>{storage.full_history_scans}</code>
+          </div>
+        )}
+        {tn && (
+          <div>
+            Task Node: <code>{tn.hive_members ?? "?"}</code> Hive members · <code>{tn.active_network_projects ?? "?"}</code> active projects
+          </div>
+        )}
+      </div>
+      {navProfiles.length > 0 && (
+        <details className="hgov-details">
+          <summary>On-Chain NAVCoin Reserve Profiles ({navProfiles.length})</summary>
+          <div className="hgov-table-wrap">
+            <table className="hgov-table">
+              <thead>
+                <tr>
+                  <th>Asset ID</th>
+                  <th>Source Class</th>
+                  <th>Verifier</th>
+                  <th>Epoch</th>
+                  <th>NAV / Unit</th>
+                  <th>State</th>
+                </tr>
+              </thead>
+              <tbody>
+                {navProfiles.map((prof) => (
+                  <tr key={prof.asset_id}>
+                    <td><code className="hgov-code">{prof.asset_id.slice(0, 14)}…</code></td>
+                    <td>{prof.source_class || "—"}</td>
+                    <td><code>{prof.verifier_kind || "—"}</code></td>
+                    <td>{prof.finalized_epoch}</td>
+                    <td><code>{prof.nav_per_unit}</code></td>
+                    <td>
+                      <span className={`hgov-badge ${prof.halted ? "hgov-state-closing" : "hgov-state-live"}`}>
+                        {prof.halted ? "halted" : "active"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
 export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired }) {
   const [sessions, setSessions] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [detail, setDetail] = useState(null);
-  const [meta, setMeta] = useState({ canManage: false, mutationsEnabled: false, ipfsConfigured: false, carryOver: null });
+  const [meta, setMeta] = useState({
+    canManage: false,
+    mutationsEnabled: false,
+    ipfsConfigured: false,
+    agendaGeneratorConfigured: false,
+    carryOver: null,
+  });
   const [liveSnapshot, setLiveSnapshot] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
@@ -101,7 +184,7 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
   const [notice, setNotice] = useState("");
   const [showComposer, setShowComposer] = useState(false);
 
-  // Founder create-session form state
+  // Founder submission state: RAW FACTUAL EVIDENCE ONLY (zero steering questions or pre-baked decisions).
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [founderL1Address, setFounderL1Address] = useState("");
@@ -110,8 +193,6 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
   const [postingPolicy, setPostingPolicy] = useState("all_members");
   const [facilitatorMode, setFacilitatorMode] = useState("agenda");
   const [durationMinutes, setDurationMinutes] = useState(30);
-  const [questionsText, setQuestionsText] = useState("");
-  const [decisionsText, setDecisionsText] = useState("");
 
   // Closing / Minutes / Anchoring state
   const [minutesSummary, setMinutesSummary] = useState("");
@@ -133,6 +214,7 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
         canManage: Boolean(res.body.canManage),
         mutationsEnabled: Boolean(res.body.mutationsEnabled),
         ipfsConfigured: Boolean(res.body.ipfsConfigured),
+        agendaGeneratorConfigured: Boolean(res.body.agendaGeneratorConfigured),
         carryOver: res.body.carryOver || null,
       });
       if (res.body.liveSnapshot) setLiveSnapshot(res.body.liveSnapshot);
@@ -165,14 +247,13 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
   }, []);
 
   useEffect(() => {
-    void loadList({ withSnapshot: false });
+    void loadList({ withSnapshot: true });
   }, [loadList, accountId]);
 
   useEffect(() => {
     if (selectedId) void loadDetail(selectedId);
   }, [selectedId, loadDetail]);
 
-  // Auto-fill the founder's Hive Nostr pubkey & handle if signed in.
   useEffect(() => {
     if (!accountId) return;
     let active = true;
@@ -198,13 +279,14 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
   const packet = activeSession?.packet_json || {};
   const snapshot = activeSession?.snapshot_json || {};
   const minutes = activeSession?.minutes_json || {};
+  const provenance = packet.agenda_provenance || null;
 
-  const loadSession1Draft = () => {
-    setTitle(SESSION_1_FOUNDER_BRIEF.title);
-    setSummary(SESSION_1_FOUNDER_BRIEF.summary);
-    setQuestionsText(SESSION_1_FOUNDER_BRIEF.openQuestions.join("\n"));
-    setDecisionsText(decisionsToText(SESSION_1_FOUNDER_BRIEF.proposedDecisions));
-    setNotice("Loaded Session #1 One-Page Founder Brief. Verify your L1 address and click Pin Brief & Schedule Session.");
+  const loadSession1Evidence = () => {
+    setTitle(SESSION_1_EVIDENCE_PACKET.title);
+    setSummary(SESSION_1_EVIDENCE_PACKET.summary);
+    setNotice(
+      "Loaded comprehensive Session #1 Factual Evidence Packet (zero trading IP, zero steering questions). Submit to let the system deterministically generate adversarial questions and candidate decisions."
+    );
     setError("");
   };
 
@@ -213,7 +295,7 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
     setError("");
     try {
       await loadList({ withSnapshot: true });
-      setNotice("Pulled fresh live protocol snapshot.");
+      setNotice("Pulled fresh live protocol telemetry snapshot.");
     } finally {
       setBusy("");
     }
@@ -234,15 +316,15 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
         postingPolicy,
         facilitatorMode,
         durationMinutes: Number(durationMinutes) || 30,
-        openQuestions: linesToArray(questionsText),
-        proposedDecisions: textToDecisions(decisionsText),
         ...(liveSnapshot?.live ? { snapshotInput: liveSnapshot } : {}),
       };
       const res = await postJson("/api/hive/governance/sessions", payload);
       if (!res.ok || !res.body?.ok) throw new Error(res.body?.message || res.body?.error || "Could not schedule session.");
       const createdId = res.body.session?.session_id;
       setShowComposer(false);
-      setNotice(`Session pinned to IPFS (${res.body.session?.packet_cid}) and scheduled as ${createdId}.`);
+      setNotice(
+        `Evidence packet pinned to IPFS (${res.body.session?.packet_cid}) and deterministic agenda generated by the system for ${createdId}.`
+      );
       await loadList();
       if (createdId) {
         setSelectedId(createdId);
@@ -315,12 +397,12 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
           </div>
           <div>
             <h1>Hive Governance</h1>
-            <p>Public founder-triggered sessions · IPFS packets · Post Fiat Ledger anchors · carry-over accountability</p>
+            <p>Frozen factual evidence packets · system-generated deterministic interrogation · IPFS + Post Fiat Ledger anchors</p>
           </div>
         </div>
         <div className="hgov-header-actions">
-          <button className="hgov-btn" onClick={() => void loadList()} disabled={loading} type="button">
-            <RefreshCw size={14} /> Refresh
+          <button className="hgov-btn" onClick={() => void refreshLiveSnapshot()} disabled={loading || busy === "snapshot"} type="button">
+            <RefreshCw size={14} /> Refresh Live State
           </button>
           <button className="hgov-btn" onClick={() => navigateToView?.("hive-chat")} type="button">
             <MessageSquare size={14} /> Hive Chat
@@ -330,11 +412,11 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
               className="hgov-btn hgov-btn-primary"
               onClick={() => {
                 setShowComposer((v) => !v);
-                if (!title) loadSession1Draft();
+                if (!title) loadSession1Evidence();
               }}
               type="button"
             >
-              <Sparkles size={14} /> {showComposer ? "Hide Composer" : "Start Governance Session"}
+              <Sparkles size={14} /> {showComposer ? "Hide Evidence Upload" : "Upload Evidence Packet"}
             </button>
           )}
           {!accountId && (
@@ -356,6 +438,16 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
         </div>
       )}
 
+      {liveSnapshot && (
+        <section className="hgov-card">
+          <div className="hgov-card-head">
+            <h2>Live Post Fiat Ledger & Task Node Telemetry</h2>
+            <span className="hgov-badge hgov-state-live">Live Chain Snapshot</span>
+          </div>
+          <TelemetryPanel snapshot={liveSnapshot} />
+        </section>
+      )}
+
       {liveSessions.length > 0 && (
         <section className="hgov-live-strip">
           <div>
@@ -370,14 +462,24 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
       {meta.canManage && showComposer && (
         <section className="hgov-card hgov-composer">
           <div className="hgov-card-head">
-            <h2>New Governance Session Packet</h2>
+            <h2>Submit Factual Evidence Packet</h2>
             <div className="hgov-inline-actions">
-              <button className="hgov-btn" onClick={loadSession1Draft} type="button">
-                <FileText size={14} /> Load Session #1 Founder Brief
+              <button className="hgov-btn" onClick={loadSession1Evidence} type="button">
+                <FileText size={14} /> Load Session #1 Full Evidence Packet
               </button>
               <button className="hgov-btn" onClick={() => void refreshLiveSnapshot()} disabled={busy === "snapshot"} type="button">
-                <RefreshCw size={14} /> {busy === "snapshot" ? "Fetching…" : "Pull Live Chain Snapshot"}
+                <RefreshCw size={14} /> Refresh Chain Snapshot
               </button>
+            </div>
+          </div>
+
+          <div className="hgov-mandate-box">
+            <Cpu size={16} />
+            <div>
+              <strong>Anti-Manipulation Mandate Enforced:</strong> The founder supplies <em>factual evidence only</em>. Open
+              questions, adversarial probes, candidate decisions, and evidence gaps are generated deterministically by the
+              governance evaluator (<code>temperature=0, seed=42</code>) from this frozen evidence packet + live chain state.
+              Founder-supplied steering questions or pre-baked decisions are rejected by the server.
             </div>
           </div>
 
@@ -390,14 +492,6 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
             <p className="hgov-warn">
               <Lock size={14} /> Pinata IPFS credentials are not configured on this server; pinning will fail closed until set.
             </p>
-          )}
-
-          {liveSnapshot && (
-            <div className="hgov-snapshot-pill">
-              <strong>Live Snapshot Preview:</strong> {liveSnapshot.chainId} · height{" "}
-              <code>{liveSnapshot.finalizedBlockHeight}</code> · validators: {liveSnapshot.activeValidatorCount} · bridges:{" "}
-              {liveSnapshot.bridgeStatusSummary}
-            </div>
           )}
 
           <form className="hgov-form" onSubmit={handleSchedule}>
@@ -431,8 +525,8 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
               <label>
                 AI Facilitator Mode
                 <select value={facilitatorMode} onChange={(e) => setFacilitatorMode(e.target.value)}>
-                  <option value="agenda">Agenda (structured questions)</option>
-                  <option value="interactive">Interactive (agenda + follow-ups)</option>
+                  <option value="agenda">Agenda (system-generated interrogation)</option>
+                  <option value="interactive">Interactive (system agenda + follow-ups)</option>
                   <option value="off">Off</option>
                 </select>
               </label>
@@ -442,22 +536,12 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
               </label>
             </div>
             <label>
-              Opening Brief / Summary
-              <textarea rows={10} value={summary} onChange={(e) => setSummary(e.target.value)} maxLength={8000} placeholder="Paste your One-Page Founder Brief here…" />
+              Factual Evidence Packet (up to 32,000 chars — raw protocol facts, milestones, metrics, blockers; no steering questions)
+              <textarea rows={18} value={summary} onChange={(e) => setSummary(e.target.value)} maxLength={32000} required placeholder="Paste factual protocol evidence packet here…" />
             </label>
-            <div className="hgov-grid-2">
-              <label>
-                Open Questions (one per line)
-                <textarea rows={4} value={questionsText} onChange={(e) => setQuestionsText(e.target.value)} />
-              </label>
-              <label>
-                Proposed Decisions (`Title :: Summary`, one per line)
-                <textarea rows={4} value={decisionsText} onChange={(e) => setDecisionsText(e.target.value)} />
-              </label>
-            </div>
             <div className="hgov-form-footer">
               <button className="hgov-btn hgov-btn-primary" disabled={busy === "schedule"} type="submit">
-                <ShieldCheck size={15} /> {busy === "schedule" ? "Pinning to IPFS…" : "Pin Brief & Schedule Session"}
+                <ShieldCheck size={15} /> {busy === "schedule" ? "Pinning & Generating Deterministic Agenda…" : "Pin Evidence & Generate System Agenda"}
               </button>
             </div>
           </form>
@@ -493,7 +577,11 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
             <div className="hgov-card hgov-empty">
               <Landmark size={28} />
               <h3>Select a governance session</h3>
-              <p>Every session publishes its opening packet, live network snapshot, frozen transcript, and signed minutes to IPFS and the Post Fiat Ledger.</p>
+              <p>
+                Every session pins its raw factual evidence packet, single-block protocol telemetry, system-generated
+                deterministic interrogation questions &amp; candidate decisions, frozen transcript, and signed minutes to IPFS
+                and the Post Fiat Ledger.
+              </p>
             </div>
           ) : (
             <div className="hgov-card">
@@ -540,7 +628,7 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
                       onClick={() => void runSessionAction("close", {}, "Session closed and transcript frozen.")}
                       type="button"
                     >
-                      <Square size={14} /> Close & Freeze Transcript
+                      <Square size={14} /> Close &amp; Freeze Transcript
                     </button>
                   )}
                   {activeSession.state === "anchored" && (
@@ -557,14 +645,55 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
               )}
 
               <section className="hgov-section">
-                <h3>Opening Brief</h3>
-                <pre className="hgov-brief">{activeSession.summary || "No summary provided."}</pre>
+                <div className="hgov-card-head">
+                  <h3>System-Generated Deterministic Interrogation &amp; Candidate Decisions</h3>
+                  <span className="hgov-badge hgov-state-anchored">
+                    <Cpu size={11} /> System Authored · Zero Human Steering
+                  </span>
+                </div>
+                {provenance && (
+                  <div className="hgov-provenance">
+                    <span>Model: <code>{provenance.model}</code></span>
+                    <span>Temp: <code>{provenance.temperature}</code></span>
+                    <span>Seed: <code>{provenance.seed}</code></span>
+                    <span>Prompt SHA-256: <code className="hgov-code">{String(provenance.prompt_sha256 || "").slice(0, 16)}…</code></span>
+                    <span>Input SHA-256: <code className="hgov-code">{String(provenance.input_sha256 || "").slice(0, 16)}…</code></span>
+                  </div>
+                )}
                 {Array.isArray(packet.open_questions) && packet.open_questions.length > 0 && (
                   <>
-                    <h4>Open Questions</h4>
-                    <ul>
+                    <h4>Adversarial Questions</h4>
+                    <ol className="hgov-ol">
                       {packet.open_questions.map((q, idx) => (
                         <li key={idx}>{q}</li>
+                      ))}
+                    </ol>
+                  </>
+                )}
+                {Array.isArray(packet.proposed_decisions) && packet.proposed_decisions.length > 0 && (
+                  <>
+                    <h4>Candidate Decisions &amp; Verification Gates</h4>
+                    <div className="hgov-decisions">
+                      {packet.proposed_decisions.map((dec, idx) => (
+                        <div key={dec.decision_id || idx} className="hgov-decision-card">
+                          <div className="hgov-list-top">
+                            <strong>{dec.title}</strong>
+                            {dec.run_deterministic_ruling && (
+                              <span className="hgov-badge hgov-state-live">Deterministic Ruling Flagged</span>
+                            )}
+                          </div>
+                          <p>{dec.summary}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {Array.isArray(packet.evidence_gaps) && packet.evidence_gaps.length > 0 && (
+                  <>
+                    <h4>Flagged Evidence Gaps</h4>
+                    <ul>
+                      {packet.evidence_gaps.map((gap, idx) => (
+                        <li key={idx}>{gap}</li>
                       ))}
                     </ul>
                   </>
@@ -572,13 +701,14 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
               </section>
 
               <section className="hgov-section">
-                <h3>Pinned Protocol Snapshot & Artifacts</h3>
-                <div className="hgov-facts">
-                  <div>
-                    <Clock size={13} /> Block height: <code>{snapshot.finalized_block_height ?? 0}</code>
-                  </div>
-                  <div>Validators: {snapshot.active_validator_count ?? 0}</div>
-                  <div>Bridges: {snapshot.bridge_status_summary || "—"}</div>
+                <h3>Frozen Factual Evidence Packet</h3>
+                <pre className="hgov-brief">{activeSession.summary || "No evidence brief provided."}</pre>
+              </section>
+
+              <section className="hgov-section">
+                <h3>Pinned Protocol Snapshot &amp; IPFS Artifacts</h3>
+                <TelemetryPanel snapshot={snapshot} />
+                <div className="hgov-facts" style={{ marginTop: "10px" }}>
                   <div>Packet CID: <CidLink cid={activeSession.packet_cid} /></div>
                   <div>Snapshot CID: <CidLink cid={activeSession.snapshot_cid} /></div>
                   <div>Transcript CID: <CidLink cid={activeSession.transcript_cid} /></div>
@@ -588,7 +718,7 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
 
               {meta.canManage && activeSession.state === "closing" && (
                 <section className="hgov-section hgov-minutes-editor">
-                  <h3>Review, Edit & Sign Minutes (Revision {activeSession.minutes_revision || 1})</h3>
+                  <h3>Review, Edit &amp; Sign Minutes (Revision {activeSession.minutes_revision || 1})</h3>
                   <label>
                     Minutes Summary
                     <textarea rows={4} value={minutesSummary} onChange={(e) => setMinutesSummary(e.target.value)} />
@@ -655,7 +785,7 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
                     }
                     type="button"
                   >
-                    <ShieldCheck size={14} /> Sign Minutes & Record Anchors
+                    <ShieldCheck size={14} /> Sign Minutes &amp; Record Anchors
                   </button>
                 </section>
               )}
@@ -694,7 +824,7 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
                         onClick={() => void runSessionAction("confirm-anchor", { txHash: anchorTxHash.trim() }, "Anchor tx verified on chain.")}
                         type="button"
                       >
-                        Verify & Confirm Anchor Tx
+                        Verify &amp; Confirm Anchor Tx
                       </button>
                     </div>
                   )}
