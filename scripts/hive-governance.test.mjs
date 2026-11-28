@@ -695,9 +695,11 @@ test("Live snapshot collector pins all sources to one block height and anchor ve
       if (method === "status") {
         return {
           chain_id: "postfiat-wan-devnet-2",
-          finalized_height: 2035,
+          block_height: 2041,
           block_tip_hash: "09a2f03138dfc06a",
-          active_validator_count: 6,
+          validator_count: 6,
+          active_nav_profiles: [{ asset_id: "a1", halted: false }, { asset_id: "a2", halted: true }],
+          storage: { finalized_height: 2041 },
           cobalt_status: "verified_924",
         };
       }
@@ -708,10 +710,10 @@ test("Live snapshot collector pins all sources to one block height and anchor ve
     },
   });
   assert.equal(snapshot.live, true);
-  assert.equal(snapshot.finalizedBlockHeight, 2035);
+  assert.equal(snapshot.finalizedBlockHeight, 2041);
   assert.equal(snapshot.activeValidatorCount, 6);
   assert.equal(snapshot.sources.length, 4);
-  assert.ok(snapshot.sources.every((s) => s.block_height === 2035));
+  assert.ok(snapshot.sources.every((s) => s.block_height === 2041));
 
   const ptr = encodeGovernancePointerV5({
     cid: "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku",

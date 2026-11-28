@@ -89,7 +89,7 @@ function summarizeBridgeStatus(routes, supply) {
   return parts.length ? parts.join(", ") : "observed";
 }
 
-function summarizeNavcoinSupply(reserveProof, supply) {
+function summarizeNavcoinSupply(reserveProof, supply, status) {
   if (reserveProof && typeof reserveProof === "object") {
     const epoch = reserveProof.latest_epoch ?? reserveProof.epoch;
     const nav = reserveProof.nav_per_unit ?? reserveProof.latest_nav_per_unit;
@@ -97,6 +97,10 @@ function summarizeNavcoinSupply(reserveProof, supply) {
     if (epoch !== undefined) parts.push(`epoch=${epoch}`);
     if (nav !== undefined) parts.push(`nav=${nav}`);
     if (parts.length) return parts.join(", ");
+  }
+  if (Array.isArray(status?.active_nav_profiles) && status.active_nav_profiles.length > 0) {
+    const active = status.active_nav_profiles.filter((item) => item && item.halted !== true).length;
+    return `active_profiles=${active}/${status.active_nav_profiles.length}`;
   }
   if (supply && typeof supply === "object") return "bridge_supply_observed";
   return "unavailable";
@@ -130,8 +134,10 @@ export async function collectGovernanceProtocolSnapshot({
   }
 
   const status = await callRpc("status", {});
-  const height = Number(status?.finalized_height ?? status?.height ?? 0);
-  const blockHash = String(status?.block_tip_hash || status?.tip_hash || "");
+  const height = Number(
+    status?.block_height ?? status?.storage?.finalized_height ?? status?.finalized_height ?? status?.height ?? 0
+  );
+  const blockHash = String(status?.block_tip_hash || status?.storage?.finalized_block_hash || status?.tip_hash || "");
   const chainId = String(status?.chain_id || GOVERNANCE_DEFAULT_CHAIN_ID);
   const validatorCount = Number(
     status?.active_validator_count ?? status?.validator_count ?? (Array.isArray(status?.validators) ? status.validators.length : 6)
@@ -191,7 +197,7 @@ export async function collectGovernanceProtocolSnapshot({
     capturedAtUnixMs,
     activeValidatorCount: Number.isFinite(validatorCount) ? validatorCount : 0,
     bridgeStatusSummary: summarizeBridgeStatus(routes, supply),
-    navcoinSupplySummary: summarizeNavcoinSupply(reserve, supply),
+    navcoinSupplySummary: summarizeNavcoinSupply(reserve, supply, status),
     cobaltVerdictSummary: String(status?.cobalt_status || status?.validator_registry_root || "observed").slice(0, 120),
     tasknodeHealthSummary: "healthy",
     sources,
