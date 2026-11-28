@@ -9,6 +9,7 @@ import { GOVERNANCE_DEFAULT_CHAIN_ID } from "../shared/hive-governance.js";
 import { pinContextIpfsJson } from "./context-ipfs.js";
 import { databaseEnabled, query } from "./db/pool.js";
 import { localRpc } from "./l1/read-rpc.js";
+import { hiveGroupMembers } from "./repositories/hive-group.js";
 
 function runtimeError(code, detail = "", status = 503) {
   const error = new Error(detail ? `${code}: ${detail}` : code);
@@ -101,7 +102,7 @@ function summarizeNavcoinSupply(reserveProof, supply, status) {
   }
   if (Array.isArray(status?.active_nav_profiles) && status.active_nav_profiles.length > 0) {
     const active = status.active_nav_profiles.filter((item) => item && item.halted !== true).length;
-    return `active_profiles=${active}/${status.active_nav_profiles.length}`;
+    return `${active} active / ${status.active_nav_profiles.length} registered`;
   }
   if (supply && typeof supply === "object") return "bridge_supply_observed";
   return "unavailable";
@@ -205,13 +206,15 @@ export async function collectGovernanceProtocolSnapshot({
   let tasknodeMetrics = null;
   if (databaseEnabled()) {
     try {
-      const [membersRes, projectsRes, sessionsRes] = await Promise.all([
-        query("SELECT count(*)::int AS count FROM hive_group_members WHERE is_bot = false").catch(() => null),
+      const [membersCount, projectsRes, sessionsRes] = await Promise.all([
+        hiveGroupMembers()
+          .then((list) => (Array.isArray(list) ? list.filter((item) => item && !item.bot).length : null))
+          .catch(() => null),
         query("SELECT count(*)::int AS count FROM network_projects WHERE status NOT IN ('archived','completed','cancelled','rejected')").catch(() => null),
         query("SELECT count(*)::int AS count FROM hive_governance_sessions").catch(() => null),
       ]);
       tasknodeMetrics = {
-        hive_members: membersRes?.rows?.[0]?.count ?? null,
+        hive_members: Number.isFinite(membersCount) ? membersCount : null,
         active_network_projects: projectsRes?.rows?.[0]?.count ?? null,
         governance_sessions: sessionsRes?.rows?.[0]?.count ?? null,
       };
@@ -251,9 +254,7 @@ export async function collectGovernanceProtocolSnapshot({
     bridgeStatusSummary: summarizeBridgeStatus(routes, supply),
     navcoinSupplySummary: summarizeNavcoinSupply(reserve, supply, status),
     cobaltVerdictSummary: String(status?.cobalt_status || status?.validator_registry_root || "observed").slice(0, 120),
-    tasknodeHealthSummary: tasknodeMetrics
-      ? `healthy (hive_members=${tasknodeMetrics.hive_members ?? "?"}, active_projects=${tasknodeMetrics.active_network_projects ?? "?"})`
-      : "healthy",
+    tasknodeHealthSummary: "healthy",
     sources,
     telemetry,
     live: true,

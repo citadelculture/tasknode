@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
-  Clock,
   Cpu,
   Download,
   ExternalLink,
@@ -20,6 +19,8 @@ import { SESSION_1_EVIDENCE_PACKET } from "../../../shared/governance-session1-b
 import "./hive-governance.css";
 
 const IPFS_GATEWAY = "https://pft-ipfs-testnet-clean.fly.dev/ipfs/";
+const MAX_BRIEF_CHARS = 32_000;
+
 const postJson = (path, body = {}) =>
   requestJson(path, {
     method: "POST",
@@ -32,6 +33,31 @@ function formatDateTime(iso) {
   if (!iso) return "—";
   const ms = Date.parse(iso);
   return Number.isFinite(ms) ? new Date(ms).toLocaleString() : iso;
+}
+
+function formatNumber(value) {
+  const num = Number(value);
+  return Number.isFinite(num) ? num.toLocaleString() : "—";
+}
+
+function shortenHex(value, head = 12, tail = 6) {
+  const str = String(value || "").trim();
+  if (!str) return "—";
+  if (str.length <= head + tail + 3) return str;
+  return `${str.slice(0, head)}…${str.slice(-tail)}`;
+}
+
+function formatSourceClass(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return "—";
+  const parts = value.split(":");
+  if (parts[0] === "vault_bridge" && parts.length >= 4) {
+    const kind = parts[1].replaceAll("_", " ");
+    const addr = parts[3] ? shortenHex(parts[3], 8, 4) : "";
+    return addr ? `${kind} (${addr})` : kind;
+  }
+  if (value.length > 42) return `${value.slice(0, 38)}…`;
+  return value.replaceAll("_", " ");
 }
 
 function linesToArray(text) {
@@ -78,14 +104,115 @@ function textToDeliverables(text) {
   }));
 }
 
+async function readLocalL1WalletAddress(accountId) {
+  if (!accountId || typeof indexedDB === "undefined") return "";
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open("tasknode-l1-wallet", 1);
+      req.onerror = () => resolve("");
+      req.onsuccess = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("vaults")) {
+          db.close();
+          resolve("");
+          return;
+        }
+        try {
+          const tx = db.transaction("vaults", "readonly");
+          const getReq = tx.objectStore("vaults").get(accountId);
+          getReq.onsuccess = () => {
+            const address = String(getReq.result?.metadata?.address || "").trim();
+            db.close();
+            resolve(address);
+          };
+          getReq.onerror = () => {
+            db.close();
+            resolve("");
+          };
+        } catch {
+          db.close();
+          resolve("");
+        }
+      };
+    } catch {
+      resolve("");
+    }
+  });
+}
+
 function CidLink({ cid }) {
-  if (!cid) return <span>—</span>;
-  if (cid.startsWith("bafklocal")) return <code className="hgov-code">{cid.slice(0, 22)}…</code>;
+  if (!cid) return <span className="hgov-muted">Not pinned yet</span>;
+  if (cid.startsWith("bafklocal")) {
+    return (
+      <code className="hgov-code" title={cid}>
+        {shortenHex(cid, 16, 6)}
+      </code>
+    );
+  }
   return (
-    <a className="hgov-link" href={`${IPFS_GATEWAY}${encodeURIComponent(cid)}`} target="_blank" rel="noreferrer">
-      <code className="hgov-code">{cid.slice(0, 22)}…</code>
-      <ExternalLink size={12} />
+    <a className="hgov-link" href={`${IPFS_GATEWAY}${encodeURIComponent(cid)}`} target="_blank" rel="noreferrer" title={cid}>
+      <code className="hgov-code">{shortenHex(cid, 16, 6)}</code>
+      <ExternalLink size={12} aria-hidden="true" />
     </a>
+  );
+}
+
+function BriefDocument({ text }) {
+  const blocks = useMemo(() => {
+    const rawLines = String(text || "").split("\n");
+    const out = [];
+    let currentList = null;
+
+    const flushList = () => {
+      if (currentList && currentList.length) {
+        out.push({ type: "list", items: currentList });
+      }
+      currentList = null;
+    };
+
+    for (const rawLine of rawLines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        flushList();
+        continue;
+      }
+      if (trimmed.startsWith("## ")) {
+        flushList();
+        out.push({ type: "heading", text: trimmed.slice(3).trim() });
+      } else if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+        if (!currentList) currentList = [];
+        currentList.push(trimmed.slice(2).trim());
+      } else {
+        flushList();
+        out.push({ type: "paragraph", text: trimmed });
+      }
+    }
+    flushList();
+    return out;
+  }, [text]);
+
+  if (!blocks.length) {
+    return <p className="hgov-muted">No evidence brief provided.</p>;
+  }
+
+  return (
+    <div className="hgov-brief-doc">
+      {blocks.map((block, index) => {
+        if (block.type === "heading") {
+          return <h4 key={index}>{block.text}</h4>;
+        }
+        if (block.type === "list") {
+          return (
+            <ul key={index}>
+              {block.items.map((item, itemIdx) => (
+                <li key={itemIdx}>{item}</li>
+              ))}
+            </ul>
+          );
+        }
+        return <p key={index}>{block.text}</p>;
+      })}
+    </div>
   );
 }
 
@@ -93,6 +220,7 @@ function TelemetryPanel({ snapshot }) {
   if (!snapshot) return null;
   const telemetry = snapshot.telemetry || null;
   const navProfiles = Array.isArray(telemetry?.nav_profiles) ? telemetry.nav_profiles : [];
+  const activeNavCount = navProfiles.filter((item) => item && item.halted !== true).length;
   const storage = telemetry?.storage || null;
   const tn = telemetry?.tasknode_metrics || null;
   const blockHeight = snapshot.finalized_block_height ?? snapshot.finalizedBlockHeight ?? 0;
@@ -100,66 +228,136 @@ function TelemetryPanel({ snapshot }) {
   const validators = snapshot.active_validator_count ?? snapshot.activeValidatorCount ?? 0;
   const chainId = snapshot.chain_id || snapshot.chainId || "—";
 
+  const hasTechDetails = Boolean(blockHash || telemetry?.state_root || telemetry?.build_git_revision || storage || navProfiles.length);
+
   return (
     <div className="hgov-telemetry">
-      <div className="hgov-facts">
-        <div><Clock size={13} /> Chain: <code>{chainId}</code></div>
-        <div>Block Height: <code>{blockHeight}</code></div>
-        <div>Validators: <strong>{validators}</strong></div>
-        <div>NAVCoin Profiles: <code>{snapshot.navcoin_supply_summary || snapshot.navcoinSupplySummary || "—"}</code></div>
-        {blockHash && <div>Tip Hash: <code className="hgov-code">{blockHash.slice(0, 20)}…</code></div>}
-        {telemetry?.state_root && <div>State Root: <code className="hgov-code">{telemetry.state_root.slice(0, 20)}…</code></div>}
-        {telemetry?.build_git_revision && (
-          <div>
-            Node Build: <code>{telemetry.build_git_revision}</code>{" "}
-            ({telemetry.deployment_manifest_verified ? "manifest verified" : "unverified"})
+      <div className="hgov-kpi-grid">
+        <div className="hgov-kpi">
+          <span className="hgov-kpi-label">Ledger Height</span>
+          <strong className="hgov-kpi-value">{formatNumber(blockHeight)}</strong>
+          <span className="hgov-kpi-sub">{chainId}</span>
+        </div>
+        <div className="hgov-kpi">
+          <span className="hgov-kpi-label">Validators</span>
+          <strong className="hgov-kpi-value">{formatNumber(validators)}</strong>
+          <span className="hgov-kpi-sub">active on network</span>
+        </div>
+        <div className="hgov-kpi">
+          <span className="hgov-kpi-label">NAVCoins</span>
+          <strong className="hgov-kpi-value">
+            {navProfiles.length > 0 ? `${activeNavCount} active` : snapshot.navcoin_supply_summary || snapshot.navcoinSupplySummary || "—"}
+          </strong>
+          <span className="hgov-kpi-sub">
+            {navProfiles.length > 0 ? `of ${navProfiles.length} registered` : "on-chain profiles"}
+          </span>
+        </div>
+        {tn && Number.isFinite(tn.hive_members) && (
+          <div className="hgov-kpi">
+            <span className="hgov-kpi-label">Hive Members</span>
+            <strong className="hgov-kpi-value">{formatNumber(tn.hive_members)}</strong>
+            <span className="hgov-kpi-sub">verified handles</span>
           </div>
         )}
-        {storage && (
-          <div>
-            Storage: <code>{storage.backend}</code> · batches <code>{storage.ordered_batch_count}</code> · full scans{" "}
-            <code>{storage.full_history_scans}</code>
-          </div>
-        )}
-        {tn && (
-          <div>
-            Task Node: <code>{tn.hive_members ?? "?"}</code> Hive members · <code>{tn.active_network_projects ?? "?"}</code> active projects
+        {tn && Number.isFinite(tn.active_network_projects) && (
+          <div className="hgov-kpi">
+            <span className="hgov-kpi-label">Active Projects</span>
+            <strong className="hgov-kpi-value">{formatNumber(tn.active_network_projects)}</strong>
+            <span className="hgov-kpi-sub">Task Node</span>
           </div>
         )}
       </div>
-      {navProfiles.length > 0 && (
+
+      {hasTechDetails && (
         <details className="hgov-details">
-          <summary>On-Chain NAVCoin Reserve Profiles ({navProfiles.length})</summary>
-          <div className="hgov-table-wrap">
-            <table className="hgov-table">
-              <thead>
-                <tr>
-                  <th>Asset ID</th>
-                  <th>Source Class</th>
-                  <th>Verifier</th>
-                  <th>Epoch</th>
-                  <th>NAV / Unit</th>
-                  <th>State</th>
-                </tr>
-              </thead>
-              <tbody>
-                {navProfiles.map((prof) => (
-                  <tr key={prof.asset_id}>
-                    <td><code className="hgov-code">{prof.asset_id.slice(0, 14)}…</code></td>
-                    <td>{prof.source_class || "—"}</td>
-                    <td><code>{prof.verifier_kind || "—"}</code></td>
-                    <td>{prof.finalized_epoch}</td>
-                    <td><code>{prof.nav_per_unit}</code></td>
-                    <td>
-                      <span className={`hgov-badge ${prof.halted ? "hgov-state-closing" : "hgov-state-live"}`}>
-                        {prof.halted ? "halted" : "active"}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <summary>
+            Chain Proof &amp; On-Chain NAVCoin Profiles
+            {navProfiles.length > 0 ? ` (${navProfiles.length})` : ""}
+          </summary>
+
+          <div className="hgov-tech-grid">
+            {blockHash && (
+              <div className="hgov-tech-item">
+                <span>Block Tip Hash</span>
+                <code className="hgov-code" title={blockHash}>
+                  {shortenHex(blockHash, 14, 8)}
+                </code>
+              </div>
+            )}
+            {telemetry?.state_root && (
+              <div className="hgov-tech-item">
+                <span>State Root</span>
+                <code className="hgov-code" title={telemetry.state_root}>
+                  {shortenHex(telemetry.state_root, 14, 8)}
+                </code>
+              </div>
+            )}
+            {telemetry?.build_git_revision && (
+              <div className="hgov-tech-item">
+                <span>Node Build</span>
+                <div>
+                  <code className="hgov-code">{telemetry.build_git_revision}</code>{" "}
+                  <span className="hgov-muted">
+                    ({telemetry.deployment_manifest_verified ? "manifest verified" : "unverified"})
+                  </span>
+                </div>
+              </div>
+            )}
+            {storage && (
+              <div className="hgov-tech-item">
+                <span>State Storage</span>
+                <div>
+                  <code className="hgov-code">{storage.backend || "redb"}</code>{" "}
+                  <span className="hgov-muted">
+                    · {formatNumber(storage.ordered_batch_count)} batches · {formatNumber(storage.full_history_scans)} full scans
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
+
+          {navProfiles.length > 0 && (
+            <div className="hgov-table-wrap">
+              <table className="hgov-table">
+                <thead>
+                  <tr>
+                    <th>Asset ID</th>
+                    <th>Reserve Source</th>
+                    <th>Verifier</th>
+                    <th>Epoch</th>
+                    <th>NAV / Unit</th>
+                    <th>State</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {navProfiles.map((prof) => (
+                    <tr key={prof.asset_id}>
+                      <td>
+                        <code className="hgov-code" title={prof.asset_id}>
+                          {shortenHex(prof.asset_id, 10, 4)}
+                        </code>
+                      </td>
+                      <td className="hgov-cell-source" title={prof.source_class || ""}>
+                        {formatSourceClass(prof.source_class)}
+                      </td>
+                      <td>
+                        <code className="hgov-code">{prof.verifier_kind || "—"}</code>
+                      </td>
+                      <td>{formatNumber(prof.finalized_epoch)}</td>
+                      <td>
+                        <code className="hgov-code">{formatNumber(prof.nav_per_unit)}</code>
+                      </td>
+                      <td>
+                        <span className={`hgov-badge ${prof.halted ? "hgov-state-closing" : "hgov-state-live"}`}>
+                          {prof.halted ? "halted" : "active"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </details>
       )}
     </div>
@@ -258,15 +456,18 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
     if (!accountId) return;
     let active = true;
     void (async () => {
-      try {
-        const res = await requestJson("/api/hive/group", { signal: AbortSignal.timeout(10_000) });
-        const self = (res.body?.members || []).find((m) => m.accountId === accountId && !m.bot);
-        if (active && self) {
-          setFounderNostrPubkey((prev) => prev || self.pubkey || "");
-          setIdentityHandle((prev) => prev || self.nip05 || self.handle || "");
-        }
-      } catch {
-        // Optional convenience prefill.
+      const [groupRes, localL1Address] = await Promise.all([
+        requestJson("/api/hive/group", { signal: AbortSignal.timeout(10_000) }).catch(() => null),
+        readLocalL1WalletAddress(accountId),
+      ]);
+      if (!active) return;
+      if (localL1Address) {
+        setFounderL1Address((prev) => prev || localL1Address);
+      }
+      const self = (groupRes?.body?.members || []).find((m) => m.accountId === accountId && !m.bot);
+      if (self) {
+        setFounderNostrPubkey((prev) => prev || self.pubkey || "");
+        setIdentityHandle((prev) => prev || self.nip05 || self.handle || "");
       }
     })();
     return () => {
@@ -285,7 +486,7 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
     setTitle(SESSION_1_EVIDENCE_PACKET.title);
     setSummary(SESSION_1_EVIDENCE_PACKET.summary);
     setNotice(
-      "Loaded comprehensive Session #1 Factual Evidence Packet (zero trading IP, zero steering questions). Submit to let the system deterministically generate adversarial questions and candidate decisions."
+      "Loaded Session #1 Factual Evidence Packet (zero trading IP, zero steering questions). Submit to pin to IPFS and generate the deterministic system agenda."
     );
     setError("");
   };
@@ -295,7 +496,7 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
     setError("");
     try {
       await loadList({ withSnapshot: true });
-      setNotice("Pulled fresh live protocol telemetry snapshot.");
+      setNotice("Refreshed live Post Fiat Ledger and Task Node telemetry.");
     } finally {
       setBusy("");
     }
@@ -319,11 +520,11 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
         ...(liveSnapshot?.live ? { snapshotInput: liveSnapshot } : {}),
       };
       const res = await postJson("/api/hive/governance/sessions", payload);
-      if (!res.ok || !res.body?.ok) throw new Error(res.body?.message || res.body?.error || "Could not schedule session.");
+      if (!res.ok || !res.body?.ok) throw new Error(res.body?.message || res.body?.error || "Could not create session.");
       const createdId = res.body.session?.session_id;
       setShowComposer(false);
       setNotice(
-        `Evidence packet pinned to IPFS (${res.body.session?.packet_cid}) and deterministic agenda generated by the system for ${createdId}.`
+        `Evidence packet pinned to IPFS (${res.body.session?.packet_cid}) and deterministic agenda generated for ${createdId}.`
       );
       await loadList();
       if (createdId) {
@@ -389,461 +590,592 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
   const liveSessions = useMemo(() => sessions.filter((s) => s.state === "live"), [sessions]);
 
   return (
-    <div className="hgov-page">
-      <header className="hgov-header">
-        <div className="hgov-title-row">
-          <div className="hgov-icon">
-            <Landmark size={22} />
-          </div>
-          <div>
+    <div className="route-scroll hgov-route">
+      <div className="hgov-shell">
+        <header className="hgov-header">
+          <div className="hgov-title-block">
+            <div className="hgov-kicker">
+              <Landmark size={13} aria-hidden="true" />
+              <span>Post Fiat Governance</span>
+            </div>
             <h1>Hive Governance</h1>
-            <p>Frozen factual evidence packets · system-generated deterministic interrogation · IPFS + Post Fiat Ledger anchors</p>
+            <p>
+              Immutable factual evidence packets, system-generated deterministic interrogation, and verifiable IPFS &amp; Post
+              Fiat Ledger anchors.
+            </p>
           </div>
-        </div>
-        <div className="hgov-header-actions">
-          <button className="hgov-btn" onClick={() => void refreshLiveSnapshot()} disabled={loading || busy === "snapshot"} type="button">
-            <RefreshCw size={14} /> Refresh Live State
-          </button>
-          <button className="hgov-btn" onClick={() => navigateToView?.("hive-chat")} type="button">
-            <MessageSquare size={14} /> Hive Chat
-          </button>
-          {meta.canManage && (
+          <div className="hgov-header-actions">
             <button
-              className="hgov-btn hgov-btn-primary"
-              onClick={() => {
-                setShowComposer((v) => !v);
-                if (!title) loadSession1Evidence();
-              }}
+              className="hgov-btn"
+              onClick={() => void refreshLiveSnapshot()}
+              disabled={loading || busy === "snapshot"}
               type="button"
             >
-              <Sparkles size={14} /> {showComposer ? "Hide Evidence Upload" : "Upload Evidence Packet"}
+              <RefreshCw size={14} aria-hidden="true" className={loading || busy === "snapshot" ? "hgov-spin" : undefined} />
+              Refresh
             </button>
-          )}
-          {!accountId && (
-            <button className="hgov-btn" onClick={onLoginRequired} type="button">
-              Sign in
+            <button className="hgov-btn" onClick={() => navigateToView?.("hive-chat")} type="button">
+              <MessageSquare size={14} aria-hidden="true" /> Hive Chat
             </button>
-          )}
-        </div>
-      </header>
-
-      {error && (
-        <div className="hgov-banner hgov-banner-error" role="alert">
-          {error}
-        </div>
-      )}
-      {notice && (
-        <div className="hgov-banner hgov-banner-ok" role="status">
-          {notice}
-        </div>
-      )}
-
-      {liveSnapshot && (
-        <section className="hgov-card">
-          <div className="hgov-card-head">
-            <h2>Live Post Fiat Ledger & Task Node Telemetry</h2>
-            <span className="hgov-badge hgov-state-live">Live Chain Snapshot</span>
-          </div>
-          <TelemetryPanel snapshot={liveSnapshot} />
-        </section>
-      )}
-
-      {liveSessions.length > 0 && (
-        <section className="hgov-live-strip">
-          <div>
-            <strong>Live governance session in progress:</strong> {liveSessions[0].title}
-          </div>
-          <button className="hgov-btn hgov-btn-primary" onClick={() => openGovernanceRoom(liveSessions[0].channel_id)} type="button">
-            <MessageSquare size={14} /> Join Live Room
-          </button>
-        </section>
-      )}
-
-      {meta.canManage && showComposer && (
-        <section className="hgov-card hgov-composer">
-          <div className="hgov-card-head">
-            <h2>Submit Factual Evidence Packet</h2>
-            <div className="hgov-inline-actions">
-              <button className="hgov-btn" onClick={loadSession1Evidence} type="button">
-                <FileText size={14} /> Load Session #1 Full Evidence Packet
-              </button>
-              <button className="hgov-btn" onClick={() => void refreshLiveSnapshot()} disabled={busy === "snapshot"} type="button">
-                <RefreshCw size={14} /> Refresh Chain Snapshot
-              </button>
-            </div>
-          </div>
-
-          <div className="hgov-mandate-box">
-            <Cpu size={16} />
-            <div>
-              <strong>Anti-Manipulation Mandate Enforced:</strong> The founder supplies <em>factual evidence only</em>. Open
-              questions, adversarial probes, candidate decisions, and evidence gaps are generated deterministically by the
-              governance evaluator (<code>temperature=0, seed=42</code>) from this frozen evidence packet + live chain state.
-              Founder-supplied steering questions or pre-baked decisions are rejected by the server.
-            </div>
-          </div>
-
-          {!meta.mutationsEnabled && (
-            <p className="hgov-warn">
-              <Lock size={14} /> Server env <code>TASKNODE_HIVE_GOVERNANCE_MUTATIONS_ENABLED=true</code> is not set yet.
-            </p>
-          )}
-          {!meta.ipfsConfigured && (
-            <p className="hgov-warn">
-              <Lock size={14} /> Pinata IPFS credentials are not configured on this server; pinning will fail closed until set.
-            </p>
-          )}
-
-          <form className="hgov-form" onSubmit={handleSchedule}>
-            <label>
-              Session Title
-              <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={240} placeholder="Post Fiat Governance Session #1" />
-            </label>
-            <div className="hgov-grid-3">
-              <label>
-                Founder L1 Address (`pf...` / `pftl1...`)
-                <input value={founderL1Address} onChange={(e) => setFounderL1Address(e.target.value)} required placeholder="pf..." />
-              </label>
-              <label>
-                Founder Nostr Pubkey (64-hex)
-                <input value={founderNostrPubkey} onChange={(e) => setFounderNostrPubkey(e.target.value)} required minLength={64} maxLength={64} placeholder="64 lowercase hex chars" />
-              </label>
-              <label>
-                Identity Handle (optional)
-                <input value={identityHandle} onChange={(e) => setIdentityHandle(e.target.value)} placeholder="goodalexander@tasknode.postfiat.org" />
-              </label>
-            </div>
-            <div className="hgov-grid-3">
-              <label>
-                Who Can Post
-                <select value={postingPolicy} onChange={(e) => setPostingPolicy(e.target.value)}>
-                  <option value="all_members">All Task Node Members</option>
-                  <option value="allowlist">Allowlist (e.g. Validators)</option>
-                  <option value="founder_only">Founder Only</option>
-                </select>
-              </label>
-              <label>
-                AI Facilitator Mode
-                <select value={facilitatorMode} onChange={(e) => setFacilitatorMode(e.target.value)}>
-                  <option value="agenda">Agenda (system-generated interrogation)</option>
-                  <option value="interactive">Interactive (system agenda + follow-ups)</option>
-                  <option value="off">Off</option>
-                </select>
-              </label>
-              <label>
-                Duration (minutes)
-                <input type="number" min={5} max={240} value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)} />
-              </label>
-            </div>
-            <label>
-              Factual Evidence Packet (up to 32,000 chars — raw protocol facts, milestones, metrics, blockers; no steering questions)
-              <textarea rows={18} value={summary} onChange={(e) => setSummary(e.target.value)} maxLength={32000} required placeholder="Paste factual protocol evidence packet here…" />
-            </label>
-            <div className="hgov-form-footer">
-              <button className="hgov-btn hgov-btn-primary" disabled={busy === "schedule"} type="submit">
-                <ShieldCheck size={15} /> {busy === "schedule" ? "Pinning & Generating Deterministic Agenda…" : "Pin Evidence & Generate System Agenda"}
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
-
-      <div className="hgov-layout">
-        <aside className="hgov-sidebar">
-          <h2>Public Session Archive ({sessions.length})</h2>
-          {loading && !sessions.length && <p className="hgov-muted">Loading sessions…</p>}
-          {!loading && !sessions.length && <p className="hgov-muted">No governance sessions published yet.</p>}
-          <div className="hgov-list">
-            {sessions.map((item) => (
+            {meta.canManage && (
               <button
-                key={item.session_id}
-                className={`hgov-list-item ${item.session_id === selectedId ? "is-selected" : ""}`}
-                onClick={() => setSelectedId(item.session_id)}
+                className="hgov-btn hgov-btn-primary"
+                onClick={() => {
+                  setShowComposer((v) => !v);
+                  if (!title) loadSession1Evidence();
+                }}
                 type="button"
               >
-                <div className="hgov-list-top">
-                  <strong>#{item.session_number}</strong>
-                  <span className={`hgov-badge hgov-state-${item.state}`}>{item.state}</span>
-                </div>
-                <div className="hgov-list-title">{item.title}</div>
-                <small>{formatDateTime(item.opened_at || item.scheduled_at)}</small>
+                <Sparkles size={14} aria-hidden="true" />
+                {showComposer ? "Hide Evidence Upload" : "Upload Evidence Packet"}
               </button>
-            ))}
+            )}
+            {!accountId && (
+              <button className="hgov-btn hgov-btn-primary" onClick={onLoginRequired} type="button">
+                Sign in
+              </button>
+            )}
           </div>
-        </aside>
+        </header>
 
-        <main className="hgov-detail">
-          {!activeSession ? (
-            <div className="hgov-card hgov-empty">
-              <Landmark size={28} />
-              <h3>Select a governance session</h3>
-              <p>
-                Every session pins its raw factual evidence packet, single-block protocol telemetry, system-generated
-                deterministic interrogation questions &amp; candidate decisions, frozen transcript, and signed minutes to IPFS
-                and the Post Fiat Ledger.
-              </p>
+        {error && (
+          <div className="hgov-banner hgov-banner-error" role="alert">
+            {error}
+          </div>
+        )}
+        {notice && (
+          <div className="hgov-banner hgov-banner-ok" role="status">
+            {notice}
+          </div>
+        )}
+
+        {liveSnapshot && (
+          <section className="hgov-card">
+            <div className="hgov-card-head">
+              <div>
+                <h2>Live Protocol Snapshot</h2>
+                <p className="hgov-card-sub">Single-block telemetry pinned into every governance session.</p>
+              </div>
+              <span className="hgov-badge hgov-state-live">Live Chain State</span>
             </div>
-          ) : (
-            <div className="hgov-card">
-              <div className="hgov-card-head">
-                <div>
-                  <span className={`hgov-badge hgov-state-${activeSession.state}`}>{activeSession.state}</span>
-                  <h2>
-                    #{activeSession.session_number} · {activeSession.title}
-                  </h2>
-                  <p className="hgov-muted">
-                    Session ID: <code>{activeSession.session_id}</code> · Room: <code>{activeSession.channel_id}</code> · Policy:{" "}
-                    {activeSession.posting_policy} · Facilitator: {activeSession.facilitator_mode}
-                  </p>
-                </div>
-                <div className="hgov-inline-actions">
-                  {activeSession.state === "live" && (
-                    <button className="hgov-btn hgov-btn-primary" onClick={() => openGovernanceRoom(activeSession.channel_id)} type="button">
-                      <MessageSquare size={14} /> Open Live Room
-                    </button>
-                  )}
-                  <button className="hgov-btn" onClick={() => void downloadBundle()} disabled={busy === "bundle"} type="button">
-                    <Download size={14} /> Verification Bundle
-                  </button>
-                </div>
+            <TelemetryPanel snapshot={liveSnapshot} />
+          </section>
+        )}
+
+        {liveSessions.length > 0 && (
+          <section className="hgov-live-strip">
+            <div>
+              <strong>Live governance session in progress:</strong> {liveSessions[0].title}
+            </div>
+            <button className="hgov-btn hgov-btn-primary" onClick={() => openGovernanceRoom(liveSessions[0].channel_id)} type="button">
+              <MessageSquare size={14} aria-hidden="true" /> Join Live Room
+            </button>
+          </section>
+        )}
+
+        {meta.canManage && showComposer && (
+          <section className="hgov-card">
+            <div className="hgov-card-head">
+              <div>
+                <h2>Submit Factual Evidence Packet</h2>
+                <p className="hgov-card-sub">Upload verified protocol facts; the system generates the interrogation agenda.</p>
+              </div>
+              <div className="hgov-inline-actions">
+                <button className="hgov-btn" onClick={loadSession1Evidence} type="button">
+                  <FileText size={14} aria-hidden="true" /> Load Session #1 Evidence
+                </button>
+                <button className="hgov-btn" onClick={() => void refreshLiveSnapshot()} disabled={busy === "snapshot"} type="button">
+                  <RefreshCw size={14} aria-hidden="true" /> Refresh Snapshot
+                </button>
+              </div>
+            </div>
+
+            <div className="hgov-mandate-box">
+              <Cpu size={16} aria-hidden="true" />
+              <div>
+                <strong>Anti-Manipulation Mandate:</strong> The founder supplies <em>factual evidence only</em>. Adversarial
+                questions, candidate decisions, and evidence gaps are generated deterministically by the system (
+                <code className="hgov-code">temperature=0, seed=42</code>) from this frozen brief and live chain state.
+                Founder-supplied steering questions or pre-baked decisions are rejected server-side.
+              </div>
+            </div>
+
+            {!meta.mutationsEnabled && (
+              <p className="hgov-warn">
+                <Lock size={14} aria-hidden="true" /> Governance mutations are disabled on this server.
+              </p>
+            )}
+            {!meta.ipfsConfigured && (
+              <p className="hgov-warn">
+                <Lock size={14} aria-hidden="true" /> IPFS pinning credentials are not configured on this server.
+              </p>
+            )}
+
+            <form className="hgov-form" onSubmit={handleSchedule}>
+              <label>
+                <span>Session Title</span>
+                <input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                  maxLength={240}
+                  placeholder="Post Fiat Governance Session #1"
+                />
+              </label>
+
+              <div className="hgov-grid-3">
+                <label>
+                  <span>Founder L1 Address</span>
+                  <input
+                    value={founderL1Address}
+                    onChange={(e) => setFounderL1Address(e.target.value)}
+                    required
+                    placeholder="pf…"
+                  />
+                  <span className="hgov-field-hint">Post Fiat Ledger address (pf… or pftl1…)</span>
+                </label>
+                <label>
+                  <span>Founder Nostr Pubkey</span>
+                  <input
+                    value={founderNostrPubkey}
+                    onChange={(e) => setFounderNostrPubkey(e.target.value)}
+                    required
+                    minLength={64}
+                    maxLength={64}
+                    placeholder="64 lowercase hex characters"
+                  />
+                  <span className="hgov-field-hint">Auto-filled from your Hive identity</span>
+                </label>
+                <label>
+                  <span>Identity Handle (optional)</span>
+                  <input
+                    value={identityHandle}
+                    onChange={(e) => setIdentityHandle(e.target.value)}
+                    placeholder="goodalexander@tasknode.postfiat.org"
+                  />
+                  <span className="hgov-field-hint">Displayed in session provenance</span>
+                </label>
               </div>
 
-              {meta.canManage && (
-                <div className="hgov-founder-bar">
-                  <strong>Founder Controls:</strong>
-                  {activeSession.state === "scheduled" && (
-                    <button
-                      className="hgov-btn hgov-btn-primary"
-                      disabled={Boolean(busy)}
-                      onClick={() => void runSessionAction("open", { durationMinutes: activeSession.duration_minutes || 30 }, "Governance room is now LIVE.")}
-                      type="button"
-                    >
-                      <Play size={14} /> Open {activeSession.duration_minutes || 30}-Min Live Room
-                    </button>
-                  )}
-                  {activeSession.state === "live" && (
-                    <button
-                      className="hgov-btn hgov-btn-danger"
-                      disabled={Boolean(busy)}
-                      onClick={() => void runSessionAction("close", {}, "Session closed and transcript frozen.")}
-                      type="button"
-                    >
-                      <Square size={14} /> Close &amp; Freeze Transcript
-                    </button>
-                  )}
-                  {activeSession.state === "anchored" && (
-                    <button
-                      className="hgov-btn"
-                      disabled={Boolean(busy)}
-                      onClick={() => void runSessionAction("archive", {}, "Session archived.")}
-                      type="button"
-                    >
-                      <CheckCircle2 size={14} /> Archive Session
-                    </button>
-                  )}
-                </div>
-              )}
+              <div className="hgov-grid-3">
+                <label>
+                  <span>Who Can Post</span>
+                  <select value={postingPolicy} onChange={(e) => setPostingPolicy(e.target.value)}>
+                    <option value="all_members">All Task Node Members</option>
+                    <option value="allowlist">Allowlist (e.g. Validators)</option>
+                    <option value="founder_only">Founder Only</option>
+                  </select>
+                </label>
+                <label>
+                  <span>AI Facilitator Mode</span>
+                  <select value={facilitatorMode} onChange={(e) => setFacilitatorMode(e.target.value)}>
+                    <option value="agenda">Agenda (system-generated interrogation)</option>
+                    <option value="interactive">Interactive (system agenda + follow-ups)</option>
+                    <option value="off">Off</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Duration (minutes)</span>
+                  <input
+                    type="number"
+                    min={5}
+                    max={240}
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(e.target.value)}
+                  />
+                </label>
+              </div>
 
-              <section className="hgov-section">
-                <div className="hgov-card-head">
-                  <h3>System-Generated Deterministic Interrogation &amp; Candidate Decisions</h3>
-                  <span className="hgov-badge hgov-state-anchored">
-                    <Cpu size={11} /> System Authored · Zero Human Steering
+              <label>
+                <div className="hgov-label-row">
+                  <span>Factual Evidence Packet</span>
+                  <span className="hgov-field-hint">
+                    {formatNumber(summary.length)} / {formatNumber(MAX_BRIEF_CHARS)} chars · use ## headings and - bullets
                   </span>
                 </div>
-                {provenance && (
-                  <div className="hgov-provenance">
-                    <span>Model: <code>{provenance.model}</code></span>
-                    <span>Temp: <code>{provenance.temperature}</code></span>
-                    <span>Seed: <code>{provenance.seed}</code></span>
-                    <span>Prompt SHA-256: <code className="hgov-code">{String(provenance.prompt_sha256 || "").slice(0, 16)}…</code></span>
-                    <span>Input SHA-256: <code className="hgov-code">{String(provenance.input_sha256 || "").slice(0, 16)}…</code></span>
+                <textarea
+                  rows={18}
+                  value={summary}
+                  onChange={(e) => setSummary(e.target.value)}
+                  maxLength={MAX_BRIEF_CHARS}
+                  required
+                  placeholder="Paste factual protocol evidence packet here…"
+                />
+              </label>
+
+              <div className="hgov-form-footer">
+                <button className="hgov-btn hgov-btn-primary" disabled={busy === "schedule"} type="submit">
+                  <ShieldCheck size={15} aria-hidden="true" />
+                  {busy === "schedule" ? "Pinning & Generating Agenda…" : "Pin Evidence & Generate System Agenda"}
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        <div className="hgov-layout">
+          <aside className="hgov-sidebar">
+            <h2>Session Archive ({sessions.length})</h2>
+            {loading && !sessions.length && <p className="hgov-muted">Loading sessions…</p>}
+            {!loading && !sessions.length && <p className="hgov-muted">No governance sessions published yet.</p>}
+            <div className="hgov-list">
+              {sessions.map((item) => (
+                <button
+                  key={item.session_id}
+                  className={`hgov-list-item ${item.session_id === selectedId ? "is-selected" : ""}`}
+                  onClick={() => setSelectedId(item.session_id)}
+                  type="button"
+                >
+                  <div className="hgov-list-top">
+                    <strong>Session #{item.session_number}</strong>
+                    <span className={`hgov-badge hgov-state-${item.state}`}>{item.state}</span>
+                  </div>
+                  <div className="hgov-list-title">{item.title}</div>
+                  <small>{formatDateTime(item.opened_at || item.scheduled_at)}</small>
+                </button>
+              ))}
+            </div>
+          </aside>
+
+          <main className="hgov-detail">
+            {!activeSession ? (
+              <div className="hgov-card hgov-empty">
+                <Landmark size={28} aria-hidden="true" />
+                <h3>No governance session selected</h3>
+                <p>
+                  Every session pins its raw factual evidence packet, single-block protocol telemetry, system-generated
+                  deterministic interrogation questions and candidate decisions, frozen transcript, and signed minutes to IPFS
+                  and the Post Fiat Ledger.
+                </p>
+              </div>
+            ) : (
+              <div className="hgov-card">
+                <div className="hgov-card-head">
+                  <div>
+                    <div className="hgov-list-top" style={{ justifyContent: "flex-start" }}>
+                      <span className={`hgov-badge hgov-state-${activeSession.state}`}>{activeSession.state}</span>
+                      <span className="hgov-muted">Session #{activeSession.session_number}</span>
+                    </div>
+                    <h2>{activeSession.title}</h2>
+                    <p className="hgov-card-sub">
+                      ID <code className="hgov-code">{activeSession.session_id}</code> · Room{" "}
+                      <code className="hgov-code">{activeSession.channel_id}</code> · Policy {activeSession.posting_policy} ·
+                      Facilitator {activeSession.facilitator_mode}
+                    </p>
+                  </div>
+                  <div className="hgov-inline-actions">
+                    {activeSession.state === "live" && (
+                      <button
+                        className="hgov-btn hgov-btn-primary"
+                        onClick={() => openGovernanceRoom(activeSession.channel_id)}
+                        type="button"
+                      >
+                        <MessageSquare size={14} aria-hidden="true" /> Open Live Room
+                      </button>
+                    )}
+                    <button className="hgov-btn" onClick={() => void downloadBundle()} disabled={busy === "bundle"} type="button">
+                      <Download size={14} aria-hidden="true" /> Verification Bundle
+                    </button>
+                  </div>
+                </div>
+
+                {meta.canManage && (
+                  <div className="hgov-founder-bar">
+                    <strong>Founder Controls:</strong>
+                    {activeSession.state === "scheduled" && (
+                      <button
+                        className="hgov-btn hgov-btn-primary"
+                        disabled={Boolean(busy)}
+                        onClick={() =>
+                          void runSessionAction(
+                            "open",
+                            { durationMinutes: activeSession.duration_minutes || 30 },
+                            "Governance room is now LIVE."
+                          )
+                        }
+                        type="button"
+                      >
+                        <Play size={14} aria-hidden="true" /> Open {activeSession.duration_minutes || 30}-Min Live Room
+                      </button>
+                    )}
+                    {activeSession.state === "live" && (
+                      <button
+                        className="hgov-btn hgov-btn-danger"
+                        disabled={Boolean(busy)}
+                        onClick={() => void runSessionAction("close", {}, "Session closed and transcript frozen.")}
+                        type="button"
+                      >
+                        <Square size={14} aria-hidden="true" /> Close &amp; Freeze Transcript
+                      </button>
+                    )}
+                    {activeSession.state === "anchored" && (
+                      <button
+                        className="hgov-btn"
+                        disabled={Boolean(busy)}
+                        onClick={() => void runSessionAction("archive", {}, "Session archived.")}
+                        type="button"
+                      >
+                        <CheckCircle2 size={14} aria-hidden="true" /> Archive Session
+                      </button>
+                    )}
                   </div>
                 )}
-                {Array.isArray(packet.open_questions) && packet.open_questions.length > 0 && (
-                  <>
-                    <h4>Adversarial Questions</h4>
-                    <ol className="hgov-ol">
-                      {packet.open_questions.map((q, idx) => (
-                        <li key={idx}>{q}</li>
-                      ))}
-                    </ol>
-                  </>
-                )}
-                {Array.isArray(packet.proposed_decisions) && packet.proposed_decisions.length > 0 && (
-                  <>
-                    <h4>Candidate Decisions &amp; Verification Gates</h4>
-                    <div className="hgov-decisions">
-                      {packet.proposed_decisions.map((dec, idx) => (
-                        <div key={dec.decision_id || idx} className="hgov-decision-card">
-                          <div className="hgov-list-top">
-                            <strong>{dec.title}</strong>
-                            {dec.run_deterministic_ruling && (
-                              <span className="hgov-badge hgov-state-live">Deterministic Ruling Flagged</span>
-                            )}
+
+                <section className="hgov-section">
+                  <div className="hgov-card-head">
+                    <div>
+                      <h3>System-Generated Interrogation &amp; Candidate Decisions</h3>
+                      <p className="hgov-card-sub">Deterministically derived from the frozen evidence packet and live chain snapshot.</p>
+                    </div>
+                    <span className="hgov-badge hgov-state-anchored">
+                      <Cpu size={12} aria-hidden="true" /> System Authored
+                    </span>
+                  </div>
+
+                  {provenance && (
+                    <div className="hgov-provenance">
+                      <span>
+                        Model: <code className="hgov-code">{provenance.model}</code>
+                      </span>
+                      <span>
+                        Temp: <code className="hgov-code">{provenance.temperature}</code>
+                      </span>
+                      <span>
+                        Seed: <code className="hgov-code">{provenance.seed}</code>
+                      </span>
+                      <span>
+                        Prompt SHA-256:{" "}
+                        <code className="hgov-code" title={provenance.prompt_sha256}>
+                          {shortenHex(provenance.prompt_sha256, 12, 4)}
+                        </code>
+                      </span>
+                      <span>
+                        Input SHA-256:{" "}
+                        <code className="hgov-code" title={provenance.input_sha256}>
+                          {shortenHex(provenance.input_sha256, 12, 4)}
+                        </code>
+                      </span>
+                    </div>
+                  )}
+
+                  {Array.isArray(packet.open_questions) && packet.open_questions.length > 0 && (
+                    <>
+                      <h4>Adversarial Questions</h4>
+                      <ol className="hgov-ol">
+                        {packet.open_questions.map((q, idx) => (
+                          <li key={idx}>{q}</li>
+                        ))}
+                      </ol>
+                    </>
+                  )}
+
+                  {Array.isArray(packet.proposed_decisions) && packet.proposed_decisions.length > 0 && (
+                    <>
+                      <h4>Candidate Decisions &amp; Verification Gates</h4>
+                      <div className="hgov-decisions">
+                        {packet.proposed_decisions.map((dec, idx) => (
+                          <div key={dec.decision_id || idx} className="hgov-decision-card">
+                            <div className="hgov-list-top">
+                              <strong>{dec.title}</strong>
+                              {dec.run_deterministic_ruling && (
+                                <span className="hgov-badge hgov-state-live">Deterministic Ruling Flagged</span>
+                              )}
+                            </div>
+                            <p>{dec.summary}</p>
                           </div>
-                          <p>{dec.summary}</p>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
+                  {Array.isArray(packet.evidence_gaps) && packet.evidence_gaps.length > 0 && (
+                    <>
+                      <h4>Flagged Evidence Gaps</h4>
+                      <ul className="hgov-ul">
+                        {packet.evidence_gaps.map((gap, idx) => (
+                          <li key={idx}>{gap}</li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </section>
+
+                <section className="hgov-section">
+                  <h3>Frozen Factual Evidence Packet</h3>
+                  <BriefDocument text={activeSession.summary} />
+                </section>
+
+                <section className="hgov-section">
+                  <h3>Pinned Protocol Snapshot &amp; IPFS Artifacts</h3>
+                  <TelemetryPanel snapshot={snapshot} />
+                  <div className="hgov-cid-grid">
+                    <div className="hgov-cid-item">
+                      <span>Evidence Packet</span>
+                      <CidLink cid={activeSession.packet_cid} />
+                    </div>
+                    <div className="hgov-cid-item">
+                      <span>Protocol Snapshot</span>
+                      <CidLink cid={activeSession.snapshot_cid} />
+                    </div>
+                    <div className="hgov-cid-item">
+                      <span>Frozen Transcript</span>
+                      <CidLink cid={activeSession.transcript_cid} />
+                    </div>
+                    <div className="hgov-cid-item">
+                      <span>Signed Minutes</span>
+                      <CidLink cid={activeSession.minutes_cid} />
+                    </div>
+                  </div>
+                </section>
+
+                {meta.canManage && activeSession.state === "closing" && (
+                  <section className="hgov-section hgov-minutes-editor">
+                    <h3>Review, Edit &amp; Sign Minutes (Revision {activeSession.minutes_revision || 1})</h3>
+                    <label>
+                      <span>Minutes Summary</span>
+                      <textarea rows={4} value={minutesSummary} onChange={(e) => setMinutesSummary(e.target.value)} />
+                    </label>
+                    <label>
+                      <span>Final Decisions (Title :: Summary, one per line)</span>
+                      <textarea rows={3} value={minutesDecisionsText} onChange={(e) => setMinutesDecisionsText(e.target.value)} />
+                    </label>
+                    <label>
+                      <span>Next Session Carry-Over Deliverables (one per line)</span>
+                      <textarea rows={3} value={minutesDeliverablesText} onChange={(e) => setMinutesDeliverablesText(e.target.value)} />
+                    </label>
+                    <div className="hgov-inline-actions">
+                      <button
+                        className="hgov-btn"
+                        disabled={Boolean(busy)}
+                        onClick={() =>
+                          void runSessionAction(
+                            "minutes",
+                            {
+                              summary: minutesSummary,
+                              decisions: textToDecisions(minutesDecisionsText),
+                              nextDeliverables: textToDeliverables(minutesDeliverablesText),
+                            },
+                            "Minutes revision pinned to IPFS."
+                          )
+                        }
+                        type="button"
+                      >
+                        Save Minutes Revision
+                      </button>
+                    </div>
+                    <div className="hgov-grid-2">
+                      <label>
+                        <span>Founder Wallet Approval Signature</span>
+                        <input
+                          value={approvalSignature}
+                          onChange={(e) => setApprovalSignature(e.target.value)}
+                          placeholder="Signed approval hex / ML-DSA-65 signature"
+                        />
+                      </label>
+                      <label>
+                        <span>Confirmed On-Chain Anchor Tx Hash (optional)</span>
+                        <input
+                          value={anchorTxHash}
+                          onChange={(e) => setAnchorTxHash(e.target.value)}
+                          placeholder="Optional confirmed payment_v2 tx_id"
+                        />
+                      </label>
+                    </div>
+                    <div className="hgov-form-footer">
+                      <button
+                        className="hgov-btn hgov-btn-primary"
+                        disabled={Boolean(busy) || !approvalSignature.trim()}
+                        onClick={() =>
+                          void runSessionAction(
+                            "anchor",
+                            {
+                              approval: {
+                                signer_account: activeSession.founder_l1_address,
+                                signature: approvalSignature.trim(),
+                                signed_at: new Date().toISOString(),
+                              },
+                              txHash: anchorTxHash.trim(),
+                              pinnerConfirmations: 2,
+                            },
+                            "Signed minutes pinned and governance anchors recorded."
+                          )
+                        }
+                        type="button"
+                      >
+                        <ShieldCheck size={14} aria-hidden="true" /> Sign Minutes &amp; Record Anchors
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {activeAnchors.length > 0 && (
+                  <section className="hgov-section">
+                    <div className="hgov-card-head">
+                      <h3>On-Chain Anchors</h3>
+                      <span className="hgov-badge">pf.ptr v5 · GOVERNANCE</span>
+                    </div>
+                    <div className="hgov-anchors">
+                      {activeAnchors.map((anchor) => (
+                        <div key={anchor.artifact_schema} className="hgov-anchor-row">
+                          <strong>{anchor.artifact_schema}</strong>
+                          <span className={`hgov-badge hgov-state-${anchor.status}`}>{anchor.status}</span>
+                          <CidLink cid={anchor.cid} />
+                          {anchor.tx_hash ? (
+                            <span>
+                              tx:{" "}
+                              <code className="hgov-code" title={anchor.tx_hash}>
+                                {shortenHex(anchor.tx_hash, 12, 6)}
+                              </code>
+                              {anchor.block_height ? ` (block ${formatNumber(anchor.block_height)})` : ""}
+                            </span>
+                          ) : (
+                            <span className="hgov-muted">
+                              memo:{" "}
+                              <code className="hgov-code" title={anchor.memo_hex || ""}>
+                                {shortenHex(anchor.memo_hex, 12, 6)}
+                              </code>
+                            </span>
+                          )}
                         </div>
                       ))}
                     </div>
-                  </>
+                    {meta.canManage && activeAnchors.some((a) => !a.tx_hash) && (
+                      <div className="hgov-inline-actions" style={{ marginTop: "12px" }}>
+                        <input
+                          className="hgov-inline-input"
+                          value={anchorTxHash}
+                          onChange={(e) => setAnchorTxHash(e.target.value)}
+                          placeholder="Paste confirmed postfiatl1v2 payment_v2 tx_id"
+                        />
+                        <button
+                          className="hgov-btn hgov-btn-primary"
+                          disabled={Boolean(busy) || !anchorTxHash.trim()}
+                          onClick={() =>
+                            void runSessionAction("confirm-anchor", { txHash: anchorTxHash.trim() }, "Anchor tx verified on chain.")
+                          }
+                          type="button"
+                        >
+                          Verify &amp; Confirm Anchor Tx
+                        </button>
+                      </div>
+                    )}
+                  </section>
                 )}
-                {Array.isArray(packet.evidence_gaps) && packet.evidence_gaps.length > 0 && (
-                  <>
-                    <h4>Flagged Evidence Gaps</h4>
-                    <ul>
-                      {packet.evidence_gaps.map((gap, idx) => (
-                        <li key={idx}>{gap}</li>
+
+                {Array.isArray(minutes.next_deliverables) && minutes.next_deliverables.length > 0 && (
+                  <section className="hgov-section">
+                    <h3>Carry-Over Deliverables for Next Session</h3>
+                    <ul className="hgov-ul">
+                      {minutes.next_deliverables.map((item, idx) => (
+                        <li key={item.id || idx}>{item.title || item.description}</li>
                       ))}
                     </ul>
-                  </>
+                  </section>
                 )}
-              </section>
-
-              <section className="hgov-section">
-                <h3>Frozen Factual Evidence Packet</h3>
-                <pre className="hgov-brief">{activeSession.summary || "No evidence brief provided."}</pre>
-              </section>
-
-              <section className="hgov-section">
-                <h3>Pinned Protocol Snapshot &amp; IPFS Artifacts</h3>
-                <TelemetryPanel snapshot={snapshot} />
-                <div className="hgov-facts" style={{ marginTop: "10px" }}>
-                  <div>Packet CID: <CidLink cid={activeSession.packet_cid} /></div>
-                  <div>Snapshot CID: <CidLink cid={activeSession.snapshot_cid} /></div>
-                  <div>Transcript CID: <CidLink cid={activeSession.transcript_cid} /></div>
-                  <div>Minutes CID: <CidLink cid={activeSession.minutes_cid} /></div>
-                </div>
-              </section>
-
-              {meta.canManage && activeSession.state === "closing" && (
-                <section className="hgov-section hgov-minutes-editor">
-                  <h3>Review, Edit &amp; Sign Minutes (Revision {activeSession.minutes_revision || 1})</h3>
-                  <label>
-                    Minutes Summary
-                    <textarea rows={4} value={minutesSummary} onChange={(e) => setMinutesSummary(e.target.value)} />
-                  </label>
-                  <label>
-                    Final Decisions (`Title :: Summary`, one per line)
-                    <textarea rows={3} value={minutesDecisionsText} onChange={(e) => setMinutesDecisionsText(e.target.value)} />
-                  </label>
-                  <label>
-                    Next Session Carry-Over Deliverables (one per line — zero auto PFT bounties)
-                    <textarea rows={3} value={minutesDeliverablesText} onChange={(e) => setMinutesDeliverablesText(e.target.value)} />
-                  </label>
-                  <div className="hgov-inline-actions">
-                    <button
-                      className="hgov-btn"
-                      disabled={Boolean(busy)}
-                      onClick={() =>
-                        void runSessionAction(
-                          "minutes",
-                          {
-                            summary: minutesSummary,
-                            decisions: textToDecisions(minutesDecisionsText),
-                            nextDeliverables: textToDeliverables(minutesDeliverablesText),
-                          },
-                          "Minutes revision pinned to IPFS."
-                        )
-                      }
-                      type="button"
-                    >
-                      Save Minutes Revision
-                    </button>
-                  </div>
-                  <div className="hgov-grid-2">
-                    <label>
-                      Founder Wallet Approval Signature
-                      <input
-                        value={approvalSignature}
-                        onChange={(e) => setApprovalSignature(e.target.value)}
-                        placeholder="Signed approval hex / ML-DSA-65 signature"
-                      />
-                    </label>
-                    <label>
-                      Confirmed On-Chain Anchor Tx Hash (optional — can confirm after)
-                      <input value={anchorTxHash} onChange={(e) => setAnchorTxHash(e.target.value)} placeholder="Optional confirmed payment_v2 tx_id" />
-                    </label>
-                  </div>
-                  <button
-                    className="hgov-btn hgov-btn-primary"
-                    disabled={Boolean(busy) || !approvalSignature.trim()}
-                    onClick={() =>
-                      void runSessionAction(
-                        "anchor",
-                        {
-                          approval: {
-                            signer_account: activeSession.founder_l1_address,
-                            signature: approvalSignature.trim(),
-                            signed_at: new Date().toISOString(),
-                          },
-                          txHash: anchorTxHash.trim(),
-                          pinnerConfirmations: 2,
-                        },
-                        "Signed minutes pinned and governance anchors recorded."
-                      )
-                    }
-                    type="button"
-                  >
-                    <ShieldCheck size={14} /> Sign Minutes &amp; Record Anchors
-                  </button>
-                </section>
-              )}
-
-              {activeAnchors.length > 0 && (
-                <section className="hgov-section">
-                  <h3>On-Chain Anchors (`pf.ptr` v5 · `kind = 12 GOVERNANCE`)</h3>
-                  <div className="hgov-anchors">
-                    {activeAnchors.map((anchor) => (
-                      <div key={anchor.artifact_schema} className="hgov-anchor-row">
-                        <strong>{anchor.artifact_schema}</strong>
-                        <span className={`hgov-badge hgov-state-${anchor.status}`}>{anchor.status}</span>
-                        <CidLink cid={anchor.cid} />
-                        {anchor.tx_hash ? (
-                          <span>
-                            tx: <code className="hgov-code">{anchor.tx_hash.slice(0, 18)}…</code>
-                            {anchor.block_height ? ` (block ${anchor.block_height})` : ""}
-                          </span>
-                        ) : (
-                          <span className="hgov-muted">memo_hex: <code>{(anchor.memo_hex || "").slice(0, 20)}…</code></span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  {meta.canManage && activeAnchors.some((a) => !a.tx_hash) && (
-                    <div className="hgov-inline-actions" style={{ marginTop: "0.75rem" }}>
-                      <input
-                        className="hgov-inline-input"
-                        value={anchorTxHash}
-                        onChange={(e) => setAnchorTxHash(e.target.value)}
-                        placeholder="Paste confirmed postfiatl1v2 payment_v2 tx_id"
-                      />
-                      <button
-                        className="hgov-btn hgov-btn-primary"
-                        disabled={Boolean(busy) || !anchorTxHash.trim()}
-                        onClick={() => void runSessionAction("confirm-anchor", { txHash: anchorTxHash.trim() }, "Anchor tx verified on chain.")}
-                        type="button"
-                      >
-                        Verify &amp; Confirm Anchor Tx
-                      </button>
-                    </div>
-                  )}
-                </section>
-              )}
-
-              {Array.isArray(minutes.next_deliverables) && minutes.next_deliverables.length > 0 && (
-                <section className="hgov-section">
-                  <h3>Carry-Over Deliverables for Next Session</h3>
-                  <ul>
-                    {minutes.next_deliverables.map((item, idx) => (
-                      <li key={item.id || idx}>{item.title || item.description}</li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </div>
-          )}
-        </main>
+              </div>
+            )}
+          </main>
+        </div>
       </div>
     </div>
   );
