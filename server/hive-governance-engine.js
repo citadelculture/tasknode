@@ -123,18 +123,7 @@ export function createGovernanceSessionEngine({
       const previousSession = await repo.getLatestCompletedSession();
       const carryOver = loadCarryOverDeliverables(previousSession);
 
-      // 2. Create dedicated multi-channel Hive room for this session (main Hive chat stays untouched).
-      const channel = await createChannel({
-        id: channelId,
-        title: title || `Governance Session #${sessionNumber}`,
-        description: summary || "Founder-triggered 30-minute public governance session.",
-        channelKind: HIVE_CHANNEL_KINDS.GOVERNANCE,
-        sessionId: resolvedSessionId,
-        postingPolicy,
-        status: "scheduled",
-      });
-
-      // 3. Build single-block-pinned protocol snapshot + carried deliverables.
+      // 2. Build single-block-pinned protocol snapshot + carried deliverables.
       const hasExplicitSnapshot =
         snapshotInput &&
         (Number(snapshotInput.finalizedBlockHeight ?? snapshotInput.finalized_block_height ?? 0) > 0 ||
@@ -159,23 +148,9 @@ export function createGovernanceSessionEngine({
         sources: mergedSnapshot.sources || [],
         telemetry: mergedSnapshot.telemetry || null,
       });
-      const pinnedSnapshot = await pinJson(snapshot, { name: `${resolvedSessionId}-snapshot.json` });
 
-      // 4. Snapshot eligible pubkeys for offline verification when posting policy allows non-founders.
-      const allMembers = postingPolicy === "all_members" ? await listMembers() : allowlistPubkeys;
-      const eligible = await buildEligiblePubkeysSnapshot({
-        sessionId: resolvedSessionId,
-        channelId,
-        postingPolicy,
-        founderPubkey: founderNostrPubkey,
-        facilitatorPubkey: channel?.bot_pubkey || "",
-        eligibleMembers: allMembers,
-        capturedAtUnixMs: nowMs,
-      });
-      const pinnedEligible = await pinJson(eligible.payload, { name: `${resolvedSessionId}-eligible-pubkeys.json` });
-
-      // 4b. Deterministically generate system-authored adversarial questions & candidate decisions
-      // from the frozen factual evidence packet + live snapshot (zero human steering).
+      // 3. Deterministically generate system-authored adversarial questions & candidate decisions
+      // from the frozen factual evidence packet + live snapshot BEFORE creating channels or pinning.
       let resolvedQuestions = openQuestions;
       let resolvedDecisions = proposedDecisions;
       let resolvedEvidenceGaps = [];
@@ -192,6 +167,31 @@ export function createGovernanceSessionEngine({
         resolvedEvidenceGaps = generated.evidenceGaps || [];
         agendaProvenance = generated.provenance || null;
       }
+
+      // 4. Create dedicated multi-channel Hive room & pin snapshot + eligible pubkeys to IPFS.
+      const channel = await createChannel({
+        id: channelId,
+        title: title || `Governance Session #${sessionNumber}`,
+        description: summary || "Founder-triggered 30-minute public governance session.",
+        channelKind: HIVE_CHANNEL_KINDS.GOVERNANCE,
+        sessionId: resolvedSessionId,
+        postingPolicy,
+        status: "scheduled",
+      });
+      const pinnedSnapshot = await pinJson(snapshot, { name: `${resolvedSessionId}-snapshot.json` });
+
+      // 4b. Snapshot eligible pubkeys for offline verification when posting policy allows non-founders.
+      const allMembers = postingPolicy === "all_members" ? await listMembers() : allowlistPubkeys;
+      const eligible = await buildEligiblePubkeysSnapshot({
+        sessionId: resolvedSessionId,
+        channelId,
+        postingPolicy,
+        founderPubkey: founderNostrPubkey,
+        facilitatorPubkey: channel?.bot_pubkey || "",
+        eligibleMembers: allMembers,
+        capturedAtUnixMs: nowMs,
+      });
+      const pinnedEligible = await pinJson(eligible.payload, { name: `${resolvedSessionId}-eligible-pubkeys.json` });
 
       // 5. Build canonical pf.governance.packet.v1 opening packet.
       const { packet, sha256: packetSha256 } = await buildGovernancePacket({

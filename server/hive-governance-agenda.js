@@ -114,6 +114,24 @@ export function validateGeneratedAgenda(parsed) {
   return { openQuestions: questions, proposedDecisions: decisions, evidenceGaps: gaps };
 }
 
+function compactTelemetryForAgenda(telemetry) {
+  if (!telemetry || typeof telemetry !== "object") return null;
+  const profiles = Array.isArray(telemetry.nav_profiles) ? telemetry.nav_profiles : [];
+  const activeCount = profiles.filter((item) => item && item.halted !== true).length;
+  return {
+    state_root: cleanText(telemetry.state_root, 128),
+    build_git_revision: cleanText(telemetry.build_git_revision, 64),
+    deployment_manifest_verified: telemetry.deployment_manifest_verified === true,
+    storage: telemetry.storage || null,
+    tasknode_metrics: telemetry.tasknode_metrics || null,
+    nav_profiles_summary: {
+      total: profiles.length,
+      active: activeCount,
+      halted: profiles.length - activeCount,
+    },
+  };
+}
+
 export function createDeterministicGovernanceAgendaGenerator({
   env = process.env,
   complete = inferenceChatCompletion,
@@ -137,34 +155,57 @@ export function createDeterministicGovernanceAgendaGenerator({
         navcoin_supply_summary: cleanText(snapshot?.navcoin_supply_summary || snapshot?.navcoinSupplySummary || "", 400),
         cobalt_verdict_summary: cleanText(snapshot?.cobalt_verdict_summary || snapshot?.cobaltVerdictSummary || "", 400),
         tasknode_health_summary: cleanText(snapshot?.tasknode_health_summary || snapshot?.tasknodeHealthSummary || "", 400),
-        telemetry: snapshot?.telemetry || null,
+        telemetry: compactTelemetryForAgenda(snapshot?.telemetry),
       },
       previous_carry_over: Array.isArray(carryOver?.carried_deliverables) ? carryOver.carried_deliverables : [],
     };
     const canonicalInput = stableJson(frozenInput);
     const inputSha256 = sha256Text(canonicalInput);
 
-    const result = await complete({
-      env: { ...env, INFERENCE_MODEL_STRUCTURED: INFERENCE_MODELS.instantText },
-      capability: "strict_json",
-      signal,
-      timeoutMs: 60_000,
-      totalTimeoutMs: 75_000,
-      body: {
-        model: INFERENCE_MODELS.instantText,
-        temperature: DETERMINISTIC_TEMPERATURE,
-        seed: DETERMINISTIC_SEED,
-        max_tokens: 4096,
-        messages: [
-          { role: "system", content: AGENDA_PROMPT },
-          { role: "user", content: canonicalInput },
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: { name: "postfiat_governance_agenda_v1", strict: true, schema: AGENDA_SCHEMA },
-        },
-      },
-    });
+    // Reasoning tokens count against max_tokens on DeepSeek V4.1 Flash.
+    // Run with bounded low-effort reasoning + generous 12k cap, and fall back
+    // cleanly to zero-reasoning direct structured JSON if truncated.
+    const attempts = [
+      { maxTokens: 12_000, reasoning: { effort: "low", exclude: true } },
+      { maxTokens: 8_192, reasoning: { effort: "none", exclude: true } },
+    ];
+    let result = null;
+    let lastError = null;
+    for (let idx = 0; idx < attempts.length; idx += 1) {
+      const attempt = attempts[idx];
+      try {
+        result = await complete({
+          env: { ...env, INFERENCE_MODEL_STRUCTURED: INFERENCE_MODELS.instantText },
+          capability: "strict_json",
+          signal,
+          timeoutMs: 60_000,
+          totalTimeoutMs: 85_000,
+          body: {
+            model: INFERENCE_MODELS.instantText,
+            temperature: DETERMINISTIC_TEMPERATURE,
+            seed: DETERMINISTIC_SEED,
+            max_tokens: attempt.maxTokens,
+            reasoning: attempt.reasoning,
+            messages: [
+              { role: "system", content: AGENDA_PROMPT },
+              { role: "user", content: canonicalInput },
+            ],
+            response_format: {
+              type: "json_schema",
+              json_schema: { name: "postfiat_governance_agenda_v1", strict: true, schema: AGENDA_SCHEMA },
+            },
+          },
+        });
+        break;
+      } catch (error) {
+        lastError = error;
+        if (error?.code === "inference_response_truncated" && idx + 1 < attempts.length) {
+          continue;
+        }
+        throw error;
+      }
+    }
+    if (!result) throw lastError || new Error("governance_agenda_generation_failed");
 
     const validated = validateGeneratedAgenda(parseInferenceJson(result.text));
     return {

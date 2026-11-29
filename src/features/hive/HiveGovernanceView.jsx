@@ -26,7 +26,7 @@ const postJson = (path, body = {}) =>
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(90_000),
+    signal: AbortSignal.timeout(120_000),
   });
 
 function formatDateTime(iso) {

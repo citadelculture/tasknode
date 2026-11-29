@@ -751,10 +751,17 @@ test("Session #1 Evidence Packet has zero founder steering fields and system det
   assert.equal("proposedDecisions" in SESSION_1_EVIDENCE_PACKET, false);
   assert.ok(SESSION_1_EVIDENCE_PACKET.summary.length > 5000);
 
+  let attempts = 0;
   const generator = createDeterministicGovernanceAgendaGenerator({
     complete: async ({ body }) => {
+      attempts += 1;
       assert.equal(body.temperature, 0);
       assert.equal(body.seed, 42);
+      if (attempts === 1) {
+        assert.equal(body.reasoning?.effort, "low");
+        throw Object.assign(new Error("inference_response_truncated"), { code: "inference_response_truncated", status: 422 });
+      }
+      assert.equal(body.reasoning?.effort, "none");
       return {
         model: "deterministic-test-model",
         text: JSON.stringify({
