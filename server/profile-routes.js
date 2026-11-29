@@ -1,6 +1,6 @@
 import { profileNftGenerateStart } from "./profile-nft-generation.js";
 import { profileNftMintStart } from "./profile-nft-mint.js";
-import { profileNftMigrate, publicNftMigration } from "./profile-nft-migrate.js";
+import { profileNftMigrate, publicNftMigration, refreshPendingNftMigrations } from "./profile-nft-migrate.js";
 import { listNftMigrationsForAccount } from "./repositories/profile-nft-migrations.js";
 import { buildDualChainProfileNftsView } from "./l1/dual-chain-nfts.js";
 import { createHash } from "node:crypto";
@@ -803,7 +803,10 @@ export async function handleProfileRoute({ getState, json, readJson, req, res, s
     });
     // What this account has moved, or is moving, to the new chain. A failure to read it must
     // not hide the gallery.
-    const migrationRecords = (await listNftMigrationsForAccount(session.accountId).catch(() => [])).map(publicNftMigration);
+    const migrationRows = await listNftMigrationsForAccount(session.accountId).catch(() => []);
+    const migrationRecords = (await refreshPendingNftMigrations({ rows: migrationRows.slice(0, 60), nfts }).catch(() => migrationRows)).map(
+      publicNftMigration
+    );
     const dualChainView = buildDualChainProfileNftsView({
       legacyNfts: nfts.map((nft) => ({ ...nft, migrationAvailable: Boolean(nft.nftTokenId) })),
       migrationRecords,

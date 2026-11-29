@@ -130,6 +130,26 @@ async function refreshFromRelay({ nft, row, env, fetchImpl, store }) {
   return row.status === "minting" ? row : store.save(row.nftoken_id, { status: "minting" });
 }
 
+// The gallery calls this when it loads, so a move whose window was closed still gets recorded
+// as finished (and a stalled one is started again). Failures here never hide the gallery.
+export async function refreshPendingNftMigrations({
+  rows = [],
+  nfts = [],
+  env = process.env,
+  fetchImpl = fetch,
+  store = { get: getNftMigration, save: saveNftMigration },
+} = {}) {
+  const byId = new Map(nfts.map((nft) => [nft.id, nft]));
+  return Promise.all(
+    rows.map(async (row) => {
+      if (!["burn_submitted", "minting"].includes(row.status)) return row;
+      const nft = byId.get(row.profile_nft_id);
+      if (!nft) return row;
+      return refreshFromRelay({ nft, row, env, fetchImpl, store }).catch(() => row);
+    })
+  );
+}
+
 async function burnStep({ row, env, prepareBurn }) {
   const prepared = await prepareBurn({
     account: row.old_owner,
