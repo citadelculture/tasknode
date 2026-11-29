@@ -59,8 +59,12 @@ export async function connectNftMigrationTransports({ oldChainWss, pinataKeysFil
   const client = new Client(oldChainWss);
   await client.connect();
   const tool = async (args) => {
+    const started = Date.now();
     const { stdout } = await run(l1Tool, args, { maxBuffer: 32 * 1024 * 1024, timeout: 600_000 });
-    return JSON.parse(stdout);
+    const out = JSON.parse(stdout);
+    // One line per call, so a slow move can be explained from the log. No secrets pass through here.
+    console.error(`nft-l1-tool ${args[0]} ${Date.now() - started}ms${out.timings ? ` ${JSON.stringify(out.timings)}` : ""}`);
+    return out;
   };
 
   const pinRawBlock = async ({ bytes, cid, kind }) => {
@@ -131,8 +135,9 @@ export async function connectNftMigrationTransports({ oldChainWss, pinataKeysFil
     if (!out.ok || out.present !== 6) throw new Error("l1_nft_info_not_agreed_by_six");
     const view = out.views?.[0];
     if (!view?.found || !view.nft) return null;
-    const status = await tool(["status"]);
-    return { ...view.nft, final: true, height: Number(status.height) };
+    // The tool reads the height in the same run. Older copies of the tool do not, so ask once more then.
+    const height = out.height ?? (await tool(["status"])).height;
+    return { ...view.nft, final: true, height: Number(height) };
   };
 
   const mintL1Nft = async (payload) => {
