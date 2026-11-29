@@ -88,12 +88,9 @@ function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages
   const [mention, setMention] = useState(null);
   const [selectedMention, setSelectedMention] = useState(0);
   const [relayLive, setRelayLive] = useState(false);
-  const [canManageGov, setCanManageGov] = useState(false);
-  const [govDrawerOpen, setGovDrawerOpen] = useState(false);
-  const [govTrigger, setGovTrigger] = useState(null);
+  const [govRefreshSignal, setGovRefreshSignal] = useState(0);
   const scroll = useRef(null), input = useRef(null), nearBottom = useRef(true), alive = useRef(true);
   const membersRef = useRef([]), readThrough = useRef(0), unreadCallback = useRef(onUnreadChange);
-  const refreshNowRef = useRef(null), govTriggerSeq = useRef(0);
   const pendingEvent = useRef(undefined);
   if (pendingEvent.current === undefined) {
     try { pendingEvent.current = JSON.parse(sessionStorage.getItem(`hive.pending.${accountId}`) || "null"); } catch { pendingEvent.current = null; }
@@ -149,10 +146,9 @@ function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages
       } catch (error) { if (active) setSyncError(error.message); }
       finally { fetching = false; }
     };
-    refreshNowRef.current = refresh;
     void refresh(); const timer = setInterval(refresh, 5000);
     document.addEventListener("visibilitychange", refresh);
-    return () => { active = false; refreshNowRef.current = null; clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+    return () => { active = false; clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [accountId, activeChannelId]);
 
   useEffect(() => {
@@ -211,16 +207,8 @@ function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages
       setMessages(current => mergeHiveGroupMessages(current, [result.body.message]));
       setDraft(current => current === content ? "" : current); setReplyTo(null); setMention(null); pendingEvent.current = null;
       try { sessionStorage.removeItem(`hive.pending.${accountId}`); } catch { /* Optional browser persistence. */ }
-      if (canManageGov && /(^|\s)@governance(\b|$)/i.test(content)) {
-        const stripped = content.replace(/(^|\s)@governance\b[:,\s-]*/gi, "$1").trim();
-        govTriggerSeq.current += 1;
-        setGovTrigger({
-          seq: govTriggerSeq.current,
-          prompt: stripped,
-          replyToEventId: result.body.message?.id || "",
-          autoQuote: true,
-        });
-        setGovDrawerOpen(true);
+      if (/(^|\s)@governance(\b|$)/i.test(content)) {
+        setGovRefreshSignal((n) => n + 1);
       }
     } catch (error) { if (alive.current) setError(error.message); }
     finally { if (alive.current) setBusy(false); }
@@ -245,31 +233,11 @@ function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages
             {channels.map((ch) => <option key={ch.id} value={ch.id}>{ch.title || ch.id}</option>)}
           </select>
         )}
-        {canManageGov && (
-          <button
-            className={`hgc-button ${govDrawerOpen ? "hgc-primary" : ""}`}
-            onClick={() => setGovDrawerOpen((open) => !open)}
-            type="button"
-          >
-            <Landmark size={15} />
-            <span>{govDrawerOpen ? "Hide @governance" : "Ask @governance"}</span>
-          </button>
-        )}
-        <button className="hgc-button" onClick={() => navigateToView?.("hive-governance")} type="button"><Landmark size={15} /><span>Archive</span></button>
+        <button className="hgc-button" onClick={() => navigateToView?.("hive-governance")} type="button"><Landmark size={15} /><span>Governance</span></button>
         <button className="hgc-button" aria-expanded={showMembers} onClick={() => setShowMembers(value => !value)} type="button"><Users size={16} /><span>{members.filter(member => !member.bot).length} members</span></button>
       </div>
     </header>
     <section className="hgc-conversation" aria-label="Hive group chat">
-      <HiveGovernanceChatBar
-        accountId={accountId}
-        activeChannelId={activeChannelId}
-        drawerOpen={govDrawerOpen}
-        trigger={govTrigger}
-        onCloseDrawer={() => setGovDrawerOpen(false)}
-        onCanManageChange={setCanManageGov}
-        onNavigateGovernance={() => navigateToView?.("hive-governance")}
-        onChatUpdated={() => { void refreshNowRef.current?.(); }}
-      />
       <div className="hgc-transcript" ref={scroll} onScroll={() => { const node = scroll.current; nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 100; }} role="log" aria-label="Group messages" aria-live="polite" aria-relevant="additions">
         {!data && !syncError && <p className="hgc-muted">Connecting to Hive…</p>}
         {messages.map(message => {
@@ -287,6 +255,11 @@ function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages
             {self && <button className="hgc-reply-button" aria-label={`Reply to @${author.handle}`} onClick={() => { setReplyTo(message); pendingEvent.current = null; input.current?.focus(); }} type="button"><Reply size={14} /></button>}
           </article>;
         })}
+        <HiveGovernanceChatBar
+          accountId={accountId}
+          refreshSignal={govRefreshSignal}
+          onNavigateGovernance={() => navigateToView?.("hive-governance")}
+        />
       </div>
       {syncError && <div className="hgc-notice" role="status">{syncError}</div>}
       <footer className="hgc-footer">
@@ -297,7 +270,7 @@ function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages
             {replyTo && <div className="hgc-composer-reply"><Reply size={14} /><span>Replying to @{replyTo.author.handle}</span><button aria-label="Cancel reply" onClick={() => { setReplyTo(null); pendingEvent.current = null; }} type="button"><X size={14} /></button></div>}
             {error && <p className="hgc-error" role="alert">{error}</p>}
             {suggestions.length > 0 && <div className="hgc-suggestions" role="listbox" aria-label="Mention a member">{suggestions.map((member, index) => <button key={member.pubkey} id={`mention-${index}`} role="option" aria-selected={selectedMention === index} onMouseDown={event => event.preventDefault()} onClick={() => chooseMention(member)} type="button">{member.isGovernanceMention ? <span className="hgc-gov-mention-icon"><Landmark size={15} /></span> : <ProfilePortrait nft={member.heroNft} seed={member.pubkey} size={28} />}<strong>@{member.handle}</strong><small>{member.isGovernanceMention ? member.displayName : member.bot ? "Board bot" : member.displayName}</small></button>)}</div>}
-            <div className="hgc-input-row"><ProfilePortrait nft={self.heroNft} seed={self.pubkey} size={30} /><textarea ref={input} aria-label="Message Hive" aria-autocomplete="list" aria-activedescendant={suggestions.length ? `mention-${selectedMention}` : undefined} rows={2} maxLength={HIVE_MESSAGE_MAX} value={draft} disabled={busy} onChange={event => updateDraft(event.target.value, event.target.selectionStart)} onKeyDown={onKeyDown} placeholder={canManageGov ? "Message the Hive… tag @governance to run a verified 2×4×B200 decision" : "Message the Hive… use @ to tag someone"} /><ComposerSendButton ariaLabel="Send to Hive" disabled={busy || !draft.trim() || !data.channel?.ready} /></div>
+            <div className="hgc-input-row"><ProfilePortrait nft={self.heroNft} seed={self.pubkey} size={30} /><textarea ref={input} aria-label="Message Hive" aria-autocomplete="list" aria-activedescendant={suggestions.length ? `mention-${selectedMention}` : undefined} rows={2} maxLength={HIVE_MESSAGE_MAX} value={draft} disabled={busy} onChange={event => updateDraft(event.target.value, event.target.selectionStart)} onKeyDown={onKeyDown} placeholder="Message the Hive… use @ to tag someone or @governance" /><ComposerSendButton ariaLabel="Send to Hive" disabled={busy || !draft.trim() || !data.channel?.ready} /></div>
             <small><Globe size={11} />Public on Nostr · sent as @{self.handle}<span>{busy ? "Sending…" : "Enter to send · Shift + Enter for a new line"}</span></small>
           </form>}
       </footer>

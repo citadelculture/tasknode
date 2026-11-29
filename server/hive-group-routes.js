@@ -12,6 +12,7 @@ import {
 } from "./repositories/hive-group.js";
 import { HIVE_GROUP_ID, normalizeHiveChannelId, validateHiveGroupEvent } from "../shared/hive-group.js";
 import { deliverHiveGroupMessage } from "./hive-group-worker.js";
+import { containsGovernanceMention, maybeStartGovernanceRunFromHiveMention } from "./hive-governance-mention-trigger.js";
 
 export async function handleHiveGroupRoute({ req, res, url, session, json, readJson }) {
   if (!url.pathname.startsWith("/api/hive/group")) return false;
@@ -87,6 +88,16 @@ export async function handleHiveGroupRoute({ req, res, url, session, json, readJ
     const stored = await recordHiveGroupEvent({ event: payload.event, channel: targetChannel, member });
     const row = stored.delivery_state === "delivered" ? stored : await deliverHiveGroupMessage(stored, targetChannel);
     json(res, row.delivery_state === "delivered" ? 200 : 202, { ok: true, message: publicHiveGroupMessage(row, members) });
+    if (containsGovernanceMention(payload.event?.content)) {
+      void maybeStartGovernanceRunFromHiveMention({
+        session,
+        channelId: targetChannelId,
+        eventId: row.id,
+        content: payload.event.content,
+      }).catch((err) => {
+        console.warn("governance_mention_trigger_failed", { eventId: row.id, error: err?.message });
+      });
+    }
   } catch (error) {
     json(res, Number(error.status) || 500, {
       ok: false,

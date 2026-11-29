@@ -9,6 +9,10 @@ import {
 } from "../server/hive-governance-vast.js";
 import { createInMemoryGovernanceRunsStore } from "../server/repositories/hive-governance-runs.js";
 import { handleHiveGovernanceRunsRoute } from "../server/hive-governance-runs-routes.js";
+import {
+  containsGovernanceMention,
+  maybeStartGovernanceRunFromHiveMention,
+} from "../server/hive-governance-mention-trigger.js";
 import { reconcileGovernanceVastRun } from "../server/hive-governance-vast-worker.js";
 
 function makeFakeVastMock({ credit = 250, offers = null } = {}) {
@@ -387,4 +391,64 @@ test("Full dual-host Vast governance lifecycle: operator gating, idempotency, 8-
   const stoppedRun = await store.getRun(run2Id);
   assert.equal(stoppedRun.state, "released");
   assert.equal(stoppedRun.outcome, "cancelled");
+});
+
+test("@governance mention in Hive Chat auto-starts dual-4xB200 run for founder only and ignores non-founders", async () => {
+  assert.equal(containsGovernanceMention("@governance what should we prioritize?"), true);
+  assert.equal(containsGovernanceMention("hey @Governance: check L1"), true);
+  assert.equal(containsGovernanceMention("email foo@governance.org"), false);
+  assert.equal(containsGovernanceMention("just chatting"), false);
+
+  const store = createInMemoryGovernanceRunsStore();
+  const vast = makeFakeVastMock({ credit: 250 });
+  const env = {
+    VAST_API_KEY: "test_vast_key",
+    TASKNODE_HIVE_GOVERNANCE_MUTATIONS_ENABLED: "true",
+    TASKNODE_GOVERNANCE_FOUNDER_ACCOUNT_IDS: "acct_goodalexander",
+  };
+  const chatPosts = [];
+  let pending = Promise.resolve();
+
+  const nonFounder = await maybeStartGovernanceRunFromHiveMention({
+    session: { accountId: "acct_other" },
+    channelId: "tasknode-hive-v1",
+    eventId: "evt-other-1",
+    content: "@governance give me an answer",
+    runsStore: store,
+    env,
+    fetchImpl: vast.fetchImpl,
+    postToHiveChat: async (m) => {
+      chatPosts.push(m);
+      return { posted: true };
+    },
+  });
+  assert.equal(nonFounder.triggered, false);
+  assert.equal(nonFounder.reason, "not_founder");
+  assert.equal(vast.createdCalls.length, 0);
+  assert.equal(chatPosts.length, 0);
+
+  const founder = await maybeStartGovernanceRunFromHiveMention({
+    session: { accountId: "acct_goodalexander" },
+    channelId: "tasknode-hive-v1",
+    eventId: "evt-founder-1",
+    content: "@governance What are our top 3 priorities this week?",
+    runsStore: store,
+    env,
+    fetchImpl: vast.fetchImpl,
+    collectSnapshot: async () => ({ chainId: "postfiat-wan-devnet-2", finalizedBlockHeight: 3000, activeValidatorCount: 6, live: true }),
+    pinJson: async () => ({ cid: "bafkreimentiontest" }),
+    postToHiveChat: async (m) => {
+      chatPosts.push(m);
+      return { posted: true };
+    },
+    triggerReconcile: (run, opts) => {
+      pending = reconcileGovernanceVastRun(run, { store, env, fetchImpl: vast.fetchImpl, ...opts });
+    },
+  });
+  await pending;
+  assert.equal(founder.triggered, true);
+  assert.equal(founder.created, true);
+  assert.equal(vast.createdCalls.length, 2);
+  assert.equal(chatPosts.length, 1);
+  assert.ok(chatPosts[0].content.includes("@governance started dual 4× B200"));
 });
