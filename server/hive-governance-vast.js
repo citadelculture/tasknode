@@ -199,6 +199,7 @@ export async function quoteDualB200Pair({
 export function buildVastDeepInferOnstartScript({
   runId,
   role,
+  machineId = 0,
   callbackBaseUrl,
   hostToken,
   packetSha256,
@@ -207,6 +208,7 @@ export function buildVastDeepInferOnstartScript({
   const baseUrl = String(callbackBaseUrl || "https://tasknode.postfiat.org").replace(/\/+$/, "");
   const cleanRunId = String(runId || "").trim();
   const cleanRole = role === "replay" ? "replay" : "primary";
+  const cleanMachineId = Math.trunc(Number(machineId) || 0);
   const commit = DEEPINFER_GOVERNANCE_PROFILE.corbanu_commit;
   const repo = DEEPINFER_GOVERNANCE_PROFILE.corbanu_repo;
 
@@ -217,6 +219,7 @@ export function buildVastDeepInferOnstartScript({
     "cd /workspace/trial",
     `export GOV_RUN_ID='${cleanRunId}'`,
     `export GOV_ROLE='${cleanRole}'`,
+    `export GOV_MACHINE_ID='${cleanMachineId}'`,
     `export GOV_BASE_URL='${baseUrl}'`,
     `export GOV_HOST_TOKEN='${hostToken}'`,
     `export GOV_PACKET_SHA256='${packetSha256}'`,
@@ -252,7 +255,7 @@ export function buildVastDeepInferOnstartScript({
     "host = {",
     "  'role': os.environ['GOV_ROLE'],",
     "  'hostname': socket.gethostname(),",
-    "  'machine_id': int(os.environ.get('VAST_MACHINE_ID', '0') or 0),",
+    "  'machine_id': int(os.environ.get('VAST_MACHINE_ID') or os.environ.get('GOV_MACHINE_ID') or 0),",
     "  'instance_id': int(os.environ.get('VAST_CONTAINERLABEL', '0').split('.')[-1] if os.environ.get('VAST_CONTAINERLABEL', '').split('.')[-1].isdigit() else 0),",
     "  'gpu_uuids': uuids,",
     "  'deadline': int(os.environ['GOV_DEADLINE_UNIX']),",
@@ -286,10 +289,13 @@ export function buildVastDeepInferOnstartScript({
     "python3 /workspace/trial/report_event.py running 'Executing 4-rank batch-invariant inference on 4x B200'",
     "/workspace/di-venv/bin/python run_questions.py --round boot-smoke --mode canary --copies 1 > evidence/ready-engine.log 2>&1 &",
     "engine_pid=$!",
+    "export ENGINE_PID=\"$engine_pid\"",
     "python3 - <<'PYEOF'",
-    "import json, os, pathlib, time, urllib.request",
+    "import json, os, pathlib, subprocess, sys, time, urllib.request",
     "run_id = os.environ['GOV_RUN_ID']",
+    "engine_pid = int(os.environ['ENGINE_PID'])",
     "qdir = pathlib.Path('/workspace/trial/evidence/questions') / run_id",
+    "edir = pathlib.Path('/workspace/trial/evidence/command-errors')",
     "deadline = int(os.environ['GOV_DEADLINE_UNIX'])",
     "while time.time() < deadline:",
     "    ranks = [qdir / f'rank{i}.json' for i in range(4)]",
@@ -301,6 +307,17 @@ export function buildVastDeepInferOnstartScript({
     "        req = urllib.request.Request(url, data=body, method='POST', headers={'Authorization': 'Bearer ' + os.environ['GOV_HOST_TOKEN'], 'Content-Type': 'application/json'})",
     "        with urllib.request.urlopen(req, timeout=60) as r: print(r.read().decode())",
     "        break",
+    "    errs = [edir / f'{run_id}-rank{i}.json' for i in range(4) if (edir / f'{run_id}-rank{i}.json').exists()]",
+    "    if errs:",
+    "        msg = json.loads(errs[0].read_text()).get('error', 'command_error')",
+    "        subprocess.run(['python3', '/workspace/trial/report_event.py', 'error', f'run_questions error: {msg}'])",
+    "        sys.exit(1)",
+    "    if not pathlib.Path('/proc', str(engine_pid)).exists():",
+    "        tail = ''",
+    "        logp = pathlib.Path('/workspace/trial/evidence/ready-engine.log')",
+    "        if logp.exists(): tail = logp.read_text(errors='replace')[-300:]",
+    "        subprocess.run(['python3', '/workspace/trial/report_event.py', 'error', f'engine exited early: {tail}'])",
+    "        sys.exit(1)",
     "    time.sleep(5)",
     "PYEOF",
     "kill \"$engine_pid\" 2>/dev/null || true",
@@ -311,6 +328,7 @@ export async function launchVastHostInstance({
   runId,
   role,
   offerId,
+  machineId = 0,
   callbackBaseUrl,
   hostToken,
   packetSha256,
@@ -322,6 +340,7 @@ export async function launchVastHostInstance({
   const onstart = buildVastDeepInferOnstartScript({
     runId,
     role,
+    machineId,
     callbackBaseUrl,
     hostToken,
     packetSha256,
@@ -335,7 +354,7 @@ export async function launchVastHostInstance({
       image: DEEPINFER_GOVERNANCE_PROFILE.image_digest,
       disk: DEEPINFER_GOVERNANCE_PROFILE.disk_gb,
       label,
-      runtype: "args",
+      runtype: "ssh_direct",
       cancel_unavail: true,
       onstart,
       env: {},

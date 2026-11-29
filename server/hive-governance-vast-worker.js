@@ -188,6 +188,7 @@ export async function reconcileGovernanceVastRun(
           runId: run.run_id,
           role,
           offerId,
+          machineId: hosts[role].machine_id || run.quote_json?.hosts?.[role]?.machine_id || 0,
           callbackBaseUrl,
           hostToken,
           packetSha256: run.packet_sha256,

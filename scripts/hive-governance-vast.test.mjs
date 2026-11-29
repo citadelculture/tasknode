@@ -120,12 +120,14 @@ test("quoteDualB200Pair selects 2 distinct physical 4x B200 hosts and rejects un
   const script = buildVastDeepInferOnstartScript({
     runId: "govrun-test",
     role: "primary",
+    machineId: 137773,
     callbackBaseUrl: "https://tasknode.postfiat.org",
     hostToken: "secret_token",
     packetSha256: "a".repeat(64),
     deadlineUnix: 1800000000,
   });
   assert.ok(script.includes("DEEPINFER_BATCH_INVARIANT=1"));
+  assert.ok(script.includes("GOV_MACHINE_ID='137773'"));
   assert.ok(script.includes("e871ca6ddd5e39acde01e76c085f5b87a65b0f51"));
 });
 
