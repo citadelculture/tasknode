@@ -47,8 +47,10 @@ export async function runHiveGroupBotOnce({ channel, members, env = process.env,
     const classified = await (deps.decide || decideHiveGroupParticipation)({ context,env });
     const decision = classified.decision;
     const sourceMsg = decision?.source_event_id ? context.messages.find((item) => item.id === decision.source_event_id) : null;
-    if (sourceMsg && String(sourceMsg.content || "").toLowerCase().includes("@governance")) {
-      // Never let the generic Hive board bot answer an @governance DeepInfer prompt.
+    const sourceText = String(sourceMsg?.content || "").toLowerCase();
+    if (!sourceText.includes("@hive-board") || sourceText.includes("@governance")) {
+      // The board bot speaks only when a member tags @hive-board. It never joins a
+      // conversation on its own, and it never answers an @governance prompt.
       decision.respond = false;
       decision.escalate = false;
     }

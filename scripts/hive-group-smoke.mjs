@@ -117,7 +117,7 @@ try {
   const queued = await route(members[0].accountId, "POST", "/api/hive/group/messages", { event: pending });
   assert.equal(queued.status, 202); assert.equal(queued.body.message.sequence, 0);
   assert.equal((await route(members[1].accountId, "GET", "/api/hive/group")).body.messages.some(row => row.id === pending.id), false);
-  const second = event(members[1], "Please investigate the terminal task sync blocker before routing more work.");
+  const second = event(members[1], "@hive-board please investigate the terminal task sync blocker before routing more work.");
   rejectPublications = false;
   const secondAccepted = await route(members[1].accountId, "POST", "/api/hive/group/messages", { event: second });
   await markHiveGroupDelivered(pending.id, await publishHiveEvent(pending, [relayUrl]));
