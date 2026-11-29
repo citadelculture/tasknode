@@ -658,7 +658,7 @@ export const apiRoutePolicies = [
     methods: ["GET", "POST"],
     auth: "handler",
     bodies: { POST: requestBodies.hiveGovernanceRunStartBody },
-    rateLimit: { limit: 30, windowMs: tenMinutes },
+    rateLimit: { limit: 600, windowMs: tenMinutes },
   },
   {
     id: "hive_governance_runs_quote",
@@ -666,7 +666,7 @@ export const apiRoutePolicies = [
     methods: ["POST"],
     auth: "handler",
     body: requestBodies.hiveGovernanceRunQuoteBody,
-    rateLimit: { limit: 30, windowMs: tenMinutes },
+    rateLimit: { limit: 60, windowMs: tenMinutes },
   },
   {
     id: "hive_governance_run_actions",
@@ -674,7 +674,7 @@ export const apiRoutePolicies = [
     methods: ["GET", "POST"],
     auth: "handler",
     bodies: { POST: requestBodies.hiveGovernanceRunActionBody },
-    rateLimit: { limit: 120, windowMs: tenMinutes },
+    rateLimit: { limit: 600, windowMs: tenMinutes },
   },
   {
     id: "hive_chat",

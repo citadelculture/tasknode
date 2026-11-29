@@ -72,10 +72,19 @@ function makeFakeVastMock({ credit = 250, offers = null } = {}) {
   return { fetchImpl, instances, createdCalls, deletedIds };
 }
 
-function makeRankReceipt({ role, rank, machineId, outputTokens = [10, 20, 30, 1], content = "Verified governance guidance.", tamperToken = false }) {
+function makeRankReceipt({
+  role,
+  rank,
+  machineId,
+  outputTokens = [10, 20, 30, 1],
+  content = "Verified governance guidance.",
+  tamperToken = false,
+  pythonJsonDumps = false,
+}) {
   const tokens = tamperToken ? [...outputTokens.slice(0, -1), 999] : outputTokens;
   const rawBuf = Buffer.from(tamperToken ? `${content} (tampered)` : content, "utf8");
   const gpuUuids = [0, 1, 2, 3].map((i) => `GPU-${machineId}-${i}`);
+  const serializedTokens = pythonJsonDumps ? `[${tokens.join(", ")}]` : JSON.stringify(tokens);
   return {
     schema: "postfiat.governance-question-receipt.v1",
     model_revision: DEEPINFER_GOVERNANCE_PROFILE.model_revision,
@@ -83,7 +92,7 @@ function makeRankReceipt({ role, rank, machineId, outputTokens = [10, 20, 30, 1]
     rendered_prompt_sha256: sha256Hex("frozen-prompt"),
     input_token_ids: [1, 2, 3, 4],
     output_token_ids: tokens,
-    output_token_ids_sha256: sha256Hex(JSON.stringify(tokens)),
+    output_token_ids_sha256: sha256Hex(serializedTokens),
     raw_sha256: sha256Hex(rawBuf),
     raw_output_base64: rawBuf.toString("base64"),
     content,
@@ -143,6 +152,18 @@ test("verifyDualHostRankReceipts enforces 8/8 byte-identical tokens, 2 distinct 
   assert.equal(pass.distinct_gpu_count, 8);
   assert.deepEqual(pass.distinct_machine_ids.sort(), [137773, 150403]);
 
+  // Python json.dumps(ids) uses ", " separators (matching CorbanuCore run_questions.py) -> MUST PASS
+  const pythonValid = {};
+  for (let rank = 0; rank < 4; rank += 1) {
+    pythonValid[`primary-rank${rank}`] = makeRankReceipt({ role: "primary", rank, machineId: 158440, pythonJsonDumps: true });
+    pythonValid[`replay-rank${rank}`] = makeRankReceipt({ role: "replay", rank, machineId: 146037, pythonJsonDumps: true });
+  }
+  const passPython = verifyDualHostRankReceipts(pythonValid);
+  assert.equal(passPython.complete, true);
+  assert.equal(passPython.verified, true);
+  assert.equal(passPython.distinct_gpu_count, 8);
+  assert.deepEqual(passPython.distinct_machine_ids.sort(), [146037, 158440]);
+
   // Flip a single token on replay-rank3 -> MUST FAIL parity
   const tampered = { ...valid, "replay-rank3": makeRankReceipt({ role: "replay", rank: 3, machineId: 150403, tamperToken: true }) };
   const failParity = verifyDualHostRankReceipts(tampered);
@@ -171,6 +192,7 @@ test("Full dual-host Vast governance lifecycle: operator gating, idempotency, 8-
   };
   let capturedTokens = null;
   let pendingReconcile = Promise.resolve();
+  const chatPosts = [];
 
   const callRoute = async ({ method = "GET", pathname = "/api/hive/governance/runs", session = null, body = {}, headers = {} }) => {
     let response = null;
@@ -189,9 +211,22 @@ test("Full dual-host Vast governance lifecycle: operator gating, idempotency, 8-
       fetchImpl: vast.fetchImpl,
       collectSnapshot: async () => ({ chainId: "postfiat-wan-devnet-2", finalizedBlockHeight: 2041, activeValidatorCount: 6, live: true }),
       pinJson: async (payload) => ({ cid: `bafkrei${sha256Hex(JSON.stringify(payload)).slice(0, 40)}`, sha256: sha256Hex(JSON.stringify(payload)) }),
+      postToHiveChat: async (msg) => {
+        chatPosts.push(msg);
+        return { posted: true, channelId: msg.channelId, eventIds: [`evt-${chatPosts.length}`] };
+      },
       triggerReconcile: (run, opts) => {
         if (opts?.launchTokens) capturedTokens = opts.launchTokens;
-        pendingReconcile = reconcileGovernanceVastRun(run, { store, env, fetchImpl: vast.fetchImpl, ...opts });
+        pendingReconcile = reconcileGovernanceVastRun(run, {
+          store,
+          env,
+          fetchImpl: vast.fetchImpl,
+          postToHiveChat: async (msg) => {
+            chatPosts.push(msg);
+            return { posted: true, channelId: msg.channelId, eventIds: [`evt-${chatPosts.length}`] };
+          },
+          ...opts,
+        });
       },
     });
     assert.equal(handled, true);
@@ -281,12 +316,45 @@ test("Full dual-host Vast governance lifecycle: operator gating, idempotency, 8-
 
   // Watchdog second tick confirms 0 owned instances remain -> state transitions to `released`
   const afterDestroy = await store.getRun(runId);
-  await reconcileGovernanceVastRun(afterDestroy, { store, env, fetchImpl: vast.fetchImpl });
+  await reconcileGovernanceVastRun(afterDestroy, {
+    store,
+    env,
+    fetchImpl: vast.fetchImpl,
+    postToHiveChat: async (msg) => {
+      chatPosts.push(msg);
+      return { posted: true, channelId: msg.channelId, eventIds: [`evt-${chatPosts.length}`] };
+    },
+  });
   const finalRun = await store.getRun(runId);
   assert.equal(finalRun.outcome, "verified");
   assert.equal(finalRun.state, "released");
   assert.equal(vast.instances.size, 0);
   assert.equal(vast.deletedIds.length, 2);
+  assert.ok(chatPosts.some((m) => m.content.includes("@governance started dual 4× B200")));
+  assert.ok(chatPosts.some((m) => m.content.includes("@governance VERIFIED")));
+  assert.ok(chatPosts.some((m) => m.content.includes("@governance released both Vast 4× B200 hosts")));
+
+  // Re-verify endpoint promotes stored Python-json.dumps receipts at $0 GPU spend and blocks non-founders
+  await store.updateRun(runId, { outcome: "parity_failed", bundle_cid: "", answer_text: "" });
+  const memberReverify = await callRoute({
+    method: "POST",
+    pathname: `/api/hive/governance/runs/${runId}/reverify`,
+    session: { accountId: "acct_other" },
+    body: {},
+  });
+  assert.equal(memberReverify.status, 403);
+  const postsBeforeReverify = chatPosts.length;
+  const founderReverify = await callRoute({
+    method: "POST",
+    pathname: `/api/hive/governance/runs/${runId}/reverify`,
+    session: { accountId: "acct_goodalexander" },
+    body: { postToChat: true },
+  });
+  assert.equal(founderReverify.status, 200);
+  assert.equal(founderReverify.body.verified, true);
+  assert.equal(founderReverify.body.run.outcome, "verified");
+  assert.equal(chatPosts.length, postsBeforeReverify + 1);
+  assert.equal(vast.createdCalls.length, 2);
 
   // Test Stop GPU Run on a second run mid-flight + member 403 rejection
   const run2 = await callRoute({

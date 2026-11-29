@@ -462,15 +462,16 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
 
   const activeRun = useMemo(() => runs.find((r) => ACTIVE_RUN_STATES.has(r.state)) || null, [runs]);
 
-  // Auto-poll every 5 seconds while any Vast GPU run is active or releasing.
+  // Auto-poll every 15 seconds while any Vast GPU run is active or releasing.
   useEffect(() => {
     if (!activeRun) return undefined;
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       void loadRuns({ silent: true });
       if (selectedId && selectedId !== "entry-001") {
         void loadRunDetail(selectedId);
       }
-    }, 5000);
+    }, 15_000);
     return () => window.clearInterval(timer);
   }, [activeRun, selectedId, loadRuns, loadRunDetail]);
 
@@ -564,6 +565,26 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
       });
       if (!res.ok || !res.body?.ok) throw new Error(res.body?.message || res.body?.error || "Could not stop GPU run.");
       setNotice(`Stop requested for ${runId}. Teardown will continue until Vast confirms 0 owned instances remain.`);
+      await loadRuns({ silent: true });
+      if (selectedId === runId) await loadRunDetail(runId);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const handleReverifyRun = async (runId) => {
+    if (!runId) return;
+    setBusy(`reverify:${runId}`);
+    setError("");
+    setNotice("");
+    try {
+      const res = await postJson(`/api/hive/governance/runs/${encodeURIComponent(runId)}/reverify`, {
+        postToChat: true,
+      });
+      if (!res.ok || !res.body?.ok) throw new Error(res.body?.message || res.body?.error || "Could not re-verify run.");
+      setNotice(`Verified 8/8 byte-identical for ${runId} ($0 GPU spend), pinned IPFS bundle, and posted to Hive Chat.`);
       await loadRuns({ silent: true });
       if (selectedId === runId) await loadRunDetail(runId);
     } catch (err) {
@@ -946,6 +967,21 @@ export function HiveGovernanceView({ accountId, navigateToView, onLoginRequired 
                         {selectedRun.state === "releasing" ? "Releasing…" : "Stop GPU Run"}
                       </button>
                     )}
+                    {meta.canManage &&
+                      selectedRun.outcome === "parity_failed" &&
+                      Number(selectedRun.hosts?.primary?.ranks_received || 0) +
+                        Number(selectedRun.hosts?.replay?.ranks_received || 0) ===
+                        8 && (
+                        <button
+                          className="hgov-btn hgov-btn-primary"
+                          disabled={busy === `reverify:${selectedRun.run_id}`}
+                          onClick={() => void handleReverifyRun(selectedRun.run_id)}
+                          type="button"
+                        >
+                          <ShieldCheck size={14} aria-hidden="true" />
+                          {busy === `reverify:${selectedRun.run_id}` ? "Verifying…" : "Re-verify 8/8 & Post to Hive Chat"}
+                        </button>
+                      )}
                     <button
                       className="hgov-btn"
                       onClick={() => void downloadBundle(selectedRun.run_id)}

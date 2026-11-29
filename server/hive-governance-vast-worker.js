@@ -5,6 +5,7 @@
 // 3. Guarantees teardown on Stop GPU Run, verification completion, parity failure, error,
 //    or deadline expiry — marking `released` ONLY when Vast confirms 0 owned instances remain.
 
+import { postGovernanceMessageToHiveChat } from "./hive-governance-chat-post.js";
 import {
   destroyVastInstance,
   isVastGovernanceConfigured,
@@ -49,6 +50,7 @@ export async function reconcileGovernanceVastRun(
     fetchImpl = fetch,
     callbackBaseUrl = env.TASKNODE_PUBLIC_BASE_URL || "https://tasknode.postfiat.org",
     launchTokens = null,
+    postToHiveChat = postGovernanceMessageToHiveChat,
     now = () => Date.now(),
     logger = console,
   } = {}
@@ -135,6 +137,16 @@ export async function reconcileGovernanceVastRun(
           : "Released · 0 hosts rented",
       payload: billing,
     });
+    if (leasedHosts > 0 && run.channel_id && postToHiveChat) {
+      await postToHiveChat({
+        channelId: run.channel_id,
+        replyTo: run.packet_json?.reply_to_event_id || "",
+        content: `🏛️ @governance released both Vast 4× B200 hosts for ${run.run_id} (0 owned instances remaining · est. $${estUsd.toFixed(2)} · outcome: ${finalOutcome}).`,
+        env,
+      }).catch((err) => {
+        logger.warn?.("governance_release_chat_post_failed", { runId: run.run_id, error: err?.message });
+      });
+    }
     return released;
   }
 

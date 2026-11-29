@@ -379,6 +379,7 @@ export const hiveGovernanceRunStartBody = strictBody(512 * KiB, {
   spendCeilingUsd: number(20, 200),
   sessionId: text(120, 0),
   channelId: text(120, 0),
+  replyToEventId: text(128, 0),
   quote: opaqueObject,
   snapshotInput: opaqueObject,
 }, { required: ["title", "questionText", "idempotencyKey", "quote"] });
@@ -387,6 +388,8 @@ export const hiveGovernanceRunActionBody = strictBody(16 * 1024 * KiB, {
   role: text(20, 0, { enum: ["primary", "replay"] }),
   stage: text(40, 0),
   detail: text(400, 0),
+  channelId: text(120, 0),
+  postToChat: boolean,
   host: opaqueObject,
   receipts: opaqueObject,
 });

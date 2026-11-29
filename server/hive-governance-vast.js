@@ -460,11 +460,14 @@ export function verifyDualHostRankReceipts(
       if (computedRawHash !== String(r.raw_sha256 || "")) {
         return { complete: true, verified: false, reason: `raw_sha256_mismatch:${key}` };
       }
-      const computedOutTokHash = sha256Hex(JSON.stringify(r.output_token_ids));
-      if (computedOutTokHash !== String(r.output_token_ids_sha256 || "")) {
+      // Python json.dumps(ids) uses ", " separators (matching check_archive.py); accept both Python and compact JS JSON.
+      const pythonStyleOutTokHash = sha256Hex(`[${r.output_token_ids.join(", ")}]`);
+      const compactOutTokHash = sha256Hex(JSON.stringify(r.output_token_ids));
+      const reportedOutTokHash = String(r.output_token_ids_sha256 || "");
+      if (reportedOutTokHash !== pythonStyleOutTokHash && reportedOutTokHash !== compactOutTokHash) {
         return { complete: true, verified: false, reason: `output_token_hash_mismatch:${key}` };
       }
-      rankTokenHashes[key] = computedOutTokHash;
+      rankTokenHashes[key] = reportedOutTokHash;
 
       if (refInputs === null) {
         refInputs = JSON.stringify(r.input_token_ids);

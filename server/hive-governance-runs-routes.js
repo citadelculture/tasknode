@@ -3,7 +3,9 @@
 import { randomUUID } from "node:crypto";
 import { canonicalJson } from "../shared/canonical-json.js";
 import { DEEPINFER_GOVERNANCE_PROFILE, GOVERNANCE_ENTRY_001 } from "../shared/governance-entry001.js";
+import { HIVE_GROUP_ID } from "../shared/hive-group.js";
 import { hiveGovernanceFounderAccess } from "./hive-operator-access.js";
+import { formatVerifiedGovernanceChatPost, postGovernanceMessageToHiveChat } from "./hive-governance-chat-post.js";
 import {
   collectGovernanceProtocolSnapshot,
   createGovernanceIpfsPinner,
@@ -81,6 +83,7 @@ export async function handleHiveGovernanceRunsRoute({
   checkFounderAccess = hiveGovernanceFounderAccess,
   collectSnapshot = null,
   pinJson = null,
+  postToHiveChat = null,
   fetchImpl = fetch,
   triggerReconcile = null,
   env = process.env,
@@ -91,6 +94,7 @@ export async function handleHiveGovernanceRunsRoute({
   const store = runsStore || getDefaultGovernanceRunsStore();
   const snapshotCollector = collectSnapshot || (() => collectGovernanceProtocolSnapshot({ env }));
   const pinner = pinJson || (isGovernanceIpfsConfigured(env) ? createGovernanceIpfsPinner({ env, fetchImpl }) : null);
+  const chatPost = postToHiveChat || postGovernanceMessageToHiveChat;
   const reconcile =
     triggerReconcile ||
     ((run, opts) => {
@@ -382,6 +386,14 @@ export async function handleHiveGovernanceRunsRoute({
           bundle_cid: bundleCid,
         },
       });
+      await chatPost({
+        channelId: run.channel_id || HIVE_GROUP_ID,
+        replyTo: run.packet_json?.reply_to_event_id || "",
+        content: formatVerifiedGovernanceChatPost({ run: verified, check, entrySha256, bundleCid }),
+        env,
+      }).catch((err) => {
+        console.warn("governance_verified_chat_post_failed", { runId: run.run_id, error: err?.message });
+      });
       reconcile(verified, {});
       json(res, 200, { ok: true, complete: true, verified: true, entry_sha256: entrySha256, bundle_cid: bundleCid });
       return true;
@@ -419,6 +431,113 @@ export async function handleHiveGovernanceRunsRoute({
         ok: false,
         error: "hive_governance_mutations_not_enabled",
         message: "Governance mutations are disabled on this server.",
+      });
+      return true;
+    }
+
+    // Operator POST /api/hive/governance/runs/:runId/reverify — re-run 8-rank verification on stored receipts ($0 GPU spend) & publish to Hive Chat
+    if (parts.runId && parts.action === "reverify") {
+      const body = await readJson(req, 32 * 1024);
+      const run = await store.getRun(parts.runId);
+      if (!run) {
+        json(res, 404, { ok: false, error: "governance_run_not_found" });
+        return true;
+      }
+      const receipts = run.receipts_json && typeof run.receipts_json === "object" ? run.receipts_json : {};
+      const check = verifyDualHostRankReceipts(receipts, {
+        expectedModelRevision: run.model_revision,
+        expectedNativeProfileSha256: "",
+      });
+      if (!check.complete || !check.verified) {
+        json(res, 409, {
+          ok: false,
+          error: "governance_reverify_failed",
+          reason: check.reason || `incomplete_receipts:${check.present_count || 0}/8`,
+          message: `Stored receipts did not pass 8/8 byte-identity verification (${check.reason || "incomplete"}).`,
+        });
+        return true;
+      }
+
+      const entryBody = {
+        schema: "postfiat.governance-question-log.v1",
+        run_id: run.run_id,
+        model: run.model_id,
+        model_revision: run.model_revision,
+        packet_sha256: run.packet_sha256,
+        rendered_prompt_sha256: check.rendered_prompt_sha256,
+        output_token_ids_sha256: check.output_token_ids_sha256,
+        raw_output_sha256: check.raw_output_sha256,
+        reasoning_sha256: check.reasoning_sha256,
+        answer: check.answer_text,
+        distinct_machine_ids: check.distinct_machine_ids,
+        distinct_gpu_count: check.distinct_gpu_count,
+        rank_output_token_hashes: check.rank_output_token_hashes,
+        prev_entry_sha256: run.prev_entry_sha256,
+      };
+      const entrySha256 = sha256Hex(canonicalJson(entryBody));
+
+      let bundleCid = run.bundle_cid || "";
+      if (!bundleCid && pinner) {
+        try {
+          const pinned = await pinner(
+            {
+              schema: "postfiat.governance-verified-bundle.v1",
+              entry: { ...entryBody, entry_sha256: entrySha256 },
+              packet: run.packet_json,
+              receipts,
+            },
+            { name: `${run.run_id}-verified-bundle.json` }
+          );
+          bundleCid = pinned?.cid || "";
+        } catch (err) {
+          console.warn("governance_reverify_bundle_pin_failed", { runId: run.run_id, error: err?.message });
+        }
+      }
+
+      const targetChannelId = String(body?.channelId || run.channel_id || HIVE_GROUP_ID).trim() || HIVE_GROUP_ID;
+      const verified = await store.updateRun(run.run_id, {
+        outcome: "verified",
+        channel_id: targetChannelId,
+        verification_json: check,
+        answer_text: check.answer_text,
+        reasoning_sha256: check.reasoning_sha256,
+        raw_output_sha256: check.raw_output_sha256,
+        output_token_ids_sha256: check.output_token_ids_sha256,
+        rendered_prompt_sha256: check.rendered_prompt_sha256,
+        bundle_cid: bundleCid,
+        entry_sha256: entrySha256,
+        public_reason: "Verified · 8/8 GPU ranks byte-identical across 2 distinct physical 4x B200 hosts",
+      });
+      await store.appendRunEvent(run.run_id, {
+        state: "verified",
+        summary: `Re-verified stored receipts · 8/8 ranks byte-identical across machines ${check.distinct_machine_ids.join(" & ")} (${check.output_tokens} output tokens)`,
+        payload: {
+          output_token_ids_sha256: check.output_token_ids_sha256,
+          raw_output_sha256: check.raw_output_sha256,
+          entry_sha256: entrySha256,
+          bundle_cid: bundleCid,
+          reverified: true,
+        },
+      });
+
+      let chatResult = { posted: false, reason: "skipped" };
+      if (body?.postToChat !== false) {
+        chatResult = await chatPost({
+          channelId: targetChannelId,
+          replyTo: run.packet_json?.reply_to_event_id || "",
+          content: formatVerifiedGovernanceChatPost({ run: verified, check, entrySha256, bundleCid }),
+          env,
+        }).catch((err) => ({ posted: false, reason: err?.message || "chat_post_failed" }));
+      }
+      const events = await store.listRunEvents(run.run_id);
+      json(res, 200, {
+        ok: true,
+        verified: true,
+        entry_sha256: entrySha256,
+        bundle_cid: bundleCid,
+        chat: chatResult,
+        run: publicGovernanceRun(verified),
+        events,
       });
       return true;
     }
@@ -500,6 +619,8 @@ export async function handleHiveGovernanceRunsRoute({
       const questionPrompt = buildQuestionPrompt({ title, questionText, snapshot });
       const prevHead = await store.getLatestVerifiedHead();
       const runId = `govrun-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${randomUUID().slice(0, 8)}`;
+      const replyToEventId = String(body?.replyToEventId || "").trim().slice(0, 128);
+      const targetChannelId = String(body?.channelId || HIVE_GROUP_ID).trim() || HIVE_GROUP_ID;
       const packet = {
         schema: "postfiat.governance-run-packet.v1",
         run_id: runId,
@@ -508,6 +629,7 @@ export async function handleHiveGovernanceRunsRoute({
         question_prompt: questionPrompt,
         profile: DEEPINFER_GOVERNANCE_PROFILE,
         prev_entry_sha256: prevHead,
+        reply_to_event_id: replyToEventId,
         snapshot,
         frozen_at_utc: new Date().toISOString(),
       };
@@ -566,7 +688,7 @@ export async function handleHiveGovernanceRunsRoute({
         {
           run_id: runId,
           session_id: body?.sessionId || null,
-          channel_id: String(body?.channelId || ""),
+          channel_id: targetChannelId,
           operator_account_id: session.accountId,
           idempotency_key: idempotencyKey,
           title,
@@ -613,6 +735,19 @@ export async function handleHiveGovernanceRunsRoute({
         const launchTokens = { primary: primaryToken, replay: replayToken };
         stashLaunchHostTokens(run.run_id, launchTokens);
         reconcile(run, { launchTokens });
+        await chatPost({
+          channelId: targetChannelId,
+          replyTo: replyToEventId,
+          content: [
+            `🏛️ @governance started dual 4× B200 DeepInfer run ${run.run_id}`,
+            `Topic: ${title}`,
+            `Machines: #${hostsInit.primary.machine_id} & #${hostsInit.replay.machine_id} · $${combinedHourlyUsd.toFixed(2)}/hr quoted · Cap $${spendCeilingUsd}`,
+            `Answer will post directly here once all 8 GPU ranks verify byte-identical (typically ~15 min).`,
+          ].join("\n"),
+          env,
+        }).catch((err) => {
+          console.warn("governance_start_chat_post_failed", { runId: run.run_id, error: err?.message });
+        });
       }
 
       const events = await store.listRunEvents(run.run_id);
