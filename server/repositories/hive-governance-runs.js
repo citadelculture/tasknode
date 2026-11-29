@@ -505,6 +505,7 @@ export function createPostgresGovernanceRunsStore() {
         "entry_sha256",
         "bundle_cid",
         "prompt_cid",
+        "posted_at",
       ];
       const jsonCols = new Set(["receipts_json", "verification_json"]);
       const sets = [];

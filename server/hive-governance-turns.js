@@ -539,19 +539,13 @@ export async function recordGovernanceTurnReceipts({
       output_token_ids_sha256: check.output_token_ids_sha256,
     },
   });
-  if (chatPost) {
-    await chatPost({
-      channelId,
-      replyTo: turn.event_id || "",
-      content: formatGovernanceTurnChatPost({ check, bundleCid }),
-      env,
-    }).catch((err) => {
-      console.warn("governance_turn_chat_post_failed", {
-        turnId: turn.turn_id,
-        error: err?.message,
-      });
-    });
-  }
+  await publishVerifiedGovernanceTurn({
+    store,
+    run,
+    turn: { ...turn, answer_text: check.answer_text, bundle_cid: bundleCid },
+    chatPost,
+    env,
+  });
   return {
     status: 200,
     json: {
@@ -563,4 +557,21 @@ export async function recordGovernanceTurnReceipts({
       bundle_cid: bundleCid,
     },
   };
+}
+
+// Posts a verified turn's answer to Hive Chat once, and records that it was posted.
+export async function publishVerifiedGovernanceTurn({ store, run, turn, chatPost = null, env = process.env } = {}) {
+  if (!chatPost || turn.posted_at || !turn.answer_text) return false;
+  const result = await chatPost({
+    channelId: run.channel_id || HIVE_GROUP_ID,
+    replyTo: turn.event_id || "",
+    content: formatGovernanceTurnChatPost({ check: { answer_text: turn.answer_text }, bundleCid: turn.bundle_cid || "" }),
+    env,
+  }).catch((err) => {
+    console.warn("governance_turn_chat_post_failed", { turnId: turn.turn_id, error: err?.message });
+    return null;
+  });
+  if (!result || result.posted === false) return false;
+  await store.updateTurn(run.run_id, turn.turn_id, { posted_at: new Date().toISOString() });
+  return true;
 }

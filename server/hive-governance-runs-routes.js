@@ -2,6 +2,7 @@
 
 import {
   hostTurnList,
+  publishVerifiedGovernanceTurn,
   queueGovernanceTurn,
   recordGovernanceTurnReceipts,
 } from "./hive-governance-turns.js";
@@ -255,6 +256,22 @@ export async function handleHiveGovernanceRunsRoute({
               channelId: run.channel_id || HIVE_GROUP_ID,
             });
             turns = await store.listTurns(run.run_id);
+          }
+          // An answer that was verified but never reached Hive Chat is posted now.
+          for (const t of turns) {
+            if (t.status === "verified" && !t.posted_at) {
+              await publishVerifiedGovernanceTurn({ store, run, turn: t, chatPost, env });
+            }
+          }
+          // If the run row missed a verified answer, copy the newest one onto it so the
+          // public log head moves forward.
+          const lastVerified = turns.filter((t) => t.status === "verified" && t.entry_sha256).pop();
+          if (lastVerified && run.entry_sha256 !== lastVerified.entry_sha256) {
+            patch.outcome = "verified";
+            patch.entry_sha256 = lastVerified.entry_sha256;
+            patch.answer_text = lastVerified.answer_text || "";
+            patch.bundle_cid = lastVerified.bundle_cid || "";
+            patch.verification_json = lastVerified.verification_json || {};
           }
           const bothReady =
             hosts.primary.stage === "ready" && hosts.replay.stage === "ready";

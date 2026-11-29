@@ -606,3 +606,17 @@ test("@governance mention in Hive Chat auto-starts dual-4xB200 run for founder o
   assert.equal(vast.instances.size, 0);
   assert.equal((await store.listTurns(runId)).length, 2);
 });
+
+test("the database state rule allows every state a live session uses", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const dir = new URL("../server/db/migrations/", import.meta.url);
+  const sql = readdirSync(dir)
+    .filter((name) => name.endsWith(".sql"))
+    .sort()
+    .map((name) => readFileSync(new URL(name, dir), "utf8"))
+    .filter((text) => text.includes("hive_governance_runs_state_check") || text.includes("CREATE TABLE IF NOT EXISTS hive_governance_runs "))
+    .pop();
+  for (const state of ["requested", "renting", "rented", "loading", "running", "verifying", "ready", "stopping", "releasing", "released"]) {
+    assert.ok(sql.includes(`'${state}'`), `state ${state} is missing from the latest state check`);
+  }
+});
