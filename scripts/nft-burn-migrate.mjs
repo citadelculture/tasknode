@@ -80,7 +80,7 @@ async function main() {
   }
   if (!dryRun) {
     throw new Error(
-      "live_chain_execute_requires_injected_rpc_and_wallet_signers: pass --dry-run to preview or invoke createBurnFirstNftMigrator() with live old-chain burn + postfiatl1v2 mint transports"
+      "this script only previews; run scripts/nft-migrate-live.mjs --execute for a real old-chain burn and postfiatl1v2 mint"
     );
   }
 

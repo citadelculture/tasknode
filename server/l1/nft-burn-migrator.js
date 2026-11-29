@@ -239,6 +239,7 @@ export function createBurnFirstNftMigrator({
   queryL1UsedSerial = null,
   mintL1Nft,
   anchorPinOnlyProvenance = null,
+  resolveImageDigest = null,
   policyOverrides = {},
   maxBatchSize = DEFAULT_MAX_MIGRATION_BATCH_SIZE,
 } = {}) {
@@ -540,6 +541,15 @@ export function createBurnFirstNftMigrator({
       });
     }
 
+    // The image's content hash is fetched and saved BEFORE the burn. If the image cannot be
+    // read, the migration stops here with the old NFT intact instead of after it is destroyed.
+    const preImageUri = allowed.imageCid ? `ipfs://${allowed.imageCid}` : allowed.originalUri || "";
+    if (preImageUri && typeof resolveImageDigest === "function" && !item.imageDigestHex) {
+      const digest = await resolveImageDigest({ nftokenId: tokenId, imageUri: preImageUri, imageCid: allowed.imageCid || "" });
+      if (!(digest?.length === 48)) throw new Error("image_digest_unavailable");
+      item = ledgerStore.saveItem(tokenId, { ...item, imageDigestHex: Buffer.from(digest).toString("hex") });
+    }
+
     // 4. Step B: Burn old-chain NFT FIRST with claim_hash in memo, then validate burn via history RPC.
     // A stop at any point resumes without loss: a durable burn_intent precedes the burner, an
     // old-chain look-up for this burn precedes every burn call, and a saved burn hash is never re-burned.
@@ -603,7 +613,17 @@ export function createBurnFirstNftMigrator({
     // 5. Step C: Build, sign & pin canonical `pf.nft.metadata.v1` envelope (One-Hash Rule).
     if (!item.metadataUri || !item.metadataHash) {
       const imageUri = allowed.imageCid ? `ipfs://${allowed.imageCid}` : allowed.originalUri || "";
-      const imageDigest = sha3_384Bytes(Buffer.from(imageUri, "utf8"));
+      // The content hash must be over the image's bytes. A caller with network access supplies
+      // it; without one the digest falls back to the URI text, which proves nothing about content.
+      const resolvedDigest = item.imageDigestHex
+        ? Buffer.from(item.imageDigestHex, "hex")
+        : imageUri && typeof resolveImageDigest === "function"
+          ? await resolveImageDigest({ nftokenId: tokenId, imageUri, imageCid: allowed.imageCid || "" })
+          : null;
+      if (typeof resolveImageDigest === "function" && imageUri && !(resolvedDigest?.length === 48)) {
+        throw new Error("image_digest_unavailable");
+      }
+      const imageDigest = resolvedDigest || sha3_384Bytes(Buffer.from(imageUri, "utf8"));
       const metadataBody = {
         schemaVersion: 1,
         name: allowed.title || `Post Fiat Profile NFT ${tokenId.slice(0, 8)}`,

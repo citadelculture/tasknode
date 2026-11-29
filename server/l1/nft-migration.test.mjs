@@ -765,3 +765,58 @@ test("findings 13, 14, 15: batch limit and chosen owner, Migrated only when fina
     rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("An unreadable image stops the migration before the old NFT is burned, and a readable one is hashed over its bytes", async () => {
+  const tmpDir = mkdtempSync(path.join(tmpdir(), "tn-nft-img-"));
+  try {
+    const { migrationIssuer, founder, oldWallet, mockNfts } = buildFixtureInventory();
+    const report = await scanFounderNftInventory({
+      wallets: [oldWallet],
+      migrationIssuerAccount: migrationIssuer.account,
+      cutoffLedgerIndex: 1200000,
+      tasknodeRecords: [{ id: "tn_1", nftTokenId: TOKEN_1, imageCid: "bafkreiimg1" }],
+      fetchWalletInventory: async () => ({ ok: true, accountExists: true, nfts: mockNfts }),
+    });
+    const frozen = freezeEligibilityAllowlist({ inventoryReport: report, founderSigner: founder });
+    let burnCalls = 0;
+    let imageReadable = false;
+    const minted = new Map();
+    const oldChain = oldChainBurnStub();
+    const build = () =>
+      createBurnFirstNftMigrator({
+        allowlist: frozen.allowlist,
+        allowlistCid: frozen.allowlistCid,
+        ledgerStore: new FileMigrationLedgerStore(path.join(tmpDir, "ledger.json")),
+        migrationIssuerSigner: migrationIssuer,
+        claimantSigner: founder,
+        newOwnerAccount: founder.account,
+        pinRawBlock: async () => {},
+        burnOldChainNft: async ({ nftokenId, oldOwner, claimHashHex }) => {
+          burnCalls += 1;
+          return oldChain.record({ txHash: `BURN_${nftokenId.slice(-8)}`, account: oldOwner, nftokenId, claimHashHex, ledgerIndex: 1250001, validated: true });
+        },
+        findOldChainBurn: oldChain.find,
+        verifyOldChainBurn: async () => null,
+        queryL1NftInfo: async (nftId) => minted.get(nftId) || null,
+        mintL1Nft: async (payload) => {
+          minted.set(payload.nft_id, { owner: payload.owner, issuer: payload.issuer, metadata_hash: payload.metadata_hash, final: true, height: 77 });
+          return { ok: true, txHash: "MINT_1" };
+        },
+        resolveImageDigest: async () => {
+          if (!imageReadable) throw new Error("ipfs_fetch_failed");
+          return Buffer.alloc(48, 7);
+        },
+      });
+
+    await assert.rejects(build().migrateOne(TOKEN_1, { mode: "burn_first" }), /ipfs_fetch_failed/);
+    assert.equal(burnCalls, 0, "nothing may be burned while the image is unreadable");
+
+    imageReadable = true;
+    const done = await build().migrateOne(TOKEN_1, { mode: "burn_first" });
+    assert.equal(done.ok, true);
+    assert.equal(burnCalls, 1);
+    assert.equal(done.item.imageDigestHex, "07".repeat(48));
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
