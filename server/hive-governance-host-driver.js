@@ -89,7 +89,15 @@ def answer(turn):
     time.sleep(1)
     receipts = {f'rank{i}': json.loads(ranks[i].read_text()) for i in range(4)}
     host = json.loads((ROOT / 'host-identity.json').read_text())
-    print('uploaded', tid, post_with_retry({'role': ROLE, 'turnId': tid, 'host': host, 'receipts': receipts}), flush=True)
+    # One rank per request: a receipt carries every prompt token, and the four together
+    # can exceed the size the server accepts for a single request body.
+    for i in range(4):
+        result = post_with_retry({'role': ROLE, 'turnId': tid, 'host': host, 'receipts': {f'rank{i}': receipts[f'rank{i}']}})
+        print('uploaded', tid, f'rank{i}', result, flush=True)
+        if not result.get('ok'):
+            # Say so in chat instead of leaving the question unanswered.
+            post_with_retry({'role': ROLE, 'turnId': tid, 'stage': 'turn_error', 'detail': 'the answer could not be uploaded'})
+            return
 
 
 def main():
