@@ -13,7 +13,7 @@ import {
 
 export const GOVERNANCE_TURN_PROMPT_MAX_CHARS = 150_000;
 export const GOVERNANCE_IDLE_KEEPALIVE_MS = 60 * 60 * 1000;
-const IPFS_GATEWAY = "https://pft-ipfs-testnet-clean.fly.dev/ipfs/";
+const IPFS_GATEWAY = "https://ipfs-testnet.postfiat.org/ipfs/";
 const BRIEF_MAX_CHARS = 60_000;
 const PRIOR_TURNS_MAX_CHARS = 40_000;
 const PRIOR_ANSWER_MAX_CHARS = 8_000;

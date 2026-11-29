@@ -19,7 +19,7 @@ import { requestJson } from "../../api";
 import { DEEPINFER_GOVERNANCE_PROFILE, GOVERNANCE_ENTRY_001 } from "../../../shared/governance-entry001.js";
 import "./hive-governance.css";
 
-const IPFS_GATEWAY = "https://pft-ipfs-testnet-clean.fly.dev/ipfs/";
+const IPFS_GATEWAY = "https://ipfs-testnet.postfiat.org/ipfs/";
 const MAX_QUESTION_CHARS = 18_000;
 const ACTIVE_RUN_STATES = new Set(["requested", "renting", "rented", "loading", "running", "verifying", "stopping", "releasing"]);
 

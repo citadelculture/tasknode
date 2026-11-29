@@ -12,7 +12,7 @@ import {
   recordHiveGroupEvent,
 } from "./repositories/hive-group.js";
 
-const IPFS_GATEWAY = "https://pft-ipfs-testnet-clean.fly.dev/ipfs/";
+const IPFS_GATEWAY = "https://ipfs-testnet.postfiat.org/ipfs/";
 const CHUNK_LIMIT = HIVE_MESSAGE_MAX - 500;
 
 function splitMessageChunks(text, limit = CHUNK_LIMIT) {
