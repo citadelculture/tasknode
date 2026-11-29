@@ -14,7 +14,7 @@ for (const name of [
 
 const { startBackgroundWorkers } = await import("../server/background-workers.js");
 const expected = {
-  "worker:hive": ["hive_group_chat", "hive_secretary", "hive_reports", "hive_board_secretary", "bm_narrator"],
+  "worker:hive": ["hive_group_chat", "hive_secretary", "hive_reports", "hive_board_secretary", "hive_governance_vast", "bm_narrator"],
   "worker:taskgen": ["network_task_generation", "task_generation"],
   "worker:task-review": ["task_review", "reinstatement"],
 };

@@ -184,6 +184,9 @@ resource membership, or other context beyond a generic identity class.
 | `hive_group_read` | `/api/hive/group/read` | `POST` | `session` | strict JSON ≤ 4096 bytes | — |
 | `hive_governance_sessions` | `/api/hive/governance/sessions` | `GET` `POST` | `handler` | POST: strict JSON ≤ 524288 bytes | 30 / 600s |
 | `hive_governance_session_actions` | `/api/hive/governance/sessions//…` | `GET` `POST` | `handler` | POST: strict JSON ≤ 524288 bytes | 60 / 600s |
+| `hive_governance_runs` | `/api/hive/governance/runs` | `GET` `POST` | `handler` | POST: strict JSON ≤ 524288 bytes | 30 / 600s |
+| `hive_governance_runs_quote` | `/api/hive/governance/runs/quote` | `POST` | `handler` | strict JSON ≤ 65536 bytes | 30 / 600s |
+| `hive_governance_run_actions` | `/api/hive/governance/runs//…` | `GET` `POST` | `handler` | POST: strict JSON ≤ 16777216 bytes | 120 / 600s |
 | `hive_chat` | `/api/hive/chat` | `GET` `POST` `PATCH` | `session` | POST: strict JSON ≤ 8388608 bytes<br>PATCH: strict JSON ≤ 1024 bytes | — |
 | `profile_daily_airdrop` | `/api/profile/daily-airdrop` | `GET` | `session` | — | — |
 | `profile_expert_evaluate` | `/api/profile/expert/evaluate` | `POST` | `session` | strict JSON ≤ 8192 bytes | 3 / 600s |
@@ -245,4 +248,4 @@ resource membership, or other context beyond a generic identity class.
 | `usage_admin_credit` | `/api/usage/credit/admin` | `POST` | `admin_bearer` | strict JSON ≤ 4096 bytes | 20 / 600s |
 | `usage_ledger` | `/api/usage/ledger` | `GET` | `session` | — | — |
 
-Total: **219 route policies** and **8 authentication modes**.
+Total: **222 route policies** and **8 authentication modes**.

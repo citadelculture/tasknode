@@ -12,6 +12,7 @@ import {
   createDeterministicGovernanceAgendaGenerator,
   isGovernanceAgendaConfigured,
 } from "./hive-governance-agenda.js";
+import { handleHiveGovernanceRunsRoute } from "./hive-governance-runs-routes.js";
 
 function sessionPathParts(pathname = "") {
   const prefix = "/api/hive/governance/sessions";
@@ -32,10 +33,28 @@ export async function handleHiveGovernanceRoute({
   readJson,
   engine = null,
   store = null,
+  runsStore = null,
   checkFounderAccess = hiveGovernanceFounderAccess,
   collectSnapshot = null,
   env = process.env,
 }) {
+  if (
+    await handleHiveGovernanceRunsRoute({
+      req,
+      res,
+      url,
+      session,
+      json,
+      readJson,
+      runsStore,
+      checkFounderAccess,
+      collectSnapshot,
+      env,
+    })
+  ) {
+    return true;
+  }
+
   const parts = sessionPathParts(url.pathname);
   if (!parts) return false;
 

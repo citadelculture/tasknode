@@ -400,6 +400,83 @@
   color: var(--hgov-warning);
 }
 
+.hgov-state-danger {
+  background: var(--hgov-danger-bg);
+  color: var(--hgov-danger);
+}
+
+/* Always-visible Governance Run Status Bar */
+.hgov-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  margin-bottom: 18px;
+  border: 1px solid var(--hgov-border-strong);
+  background: var(--hgov-surface);
+}
+
+.hgov-status-bar.is-active {
+  border-color: var(--hgov-warning);
+  background: var(--hgov-warning-bg);
+}
+
+.hgov-status-main {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.hgov-quote-box {
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: var(--hgov-surface-soft);
+  border: 1px solid var(--hgov-border-strong);
+}
+
+/* Live Rental Timeline */
+.hgov-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hgov-timeline-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--hgov-surface-soft);
+  border: 1px solid var(--hgov-border);
+  min-width: 0;
+}
+
+.hgov-timeline-seq {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--hgov-muted);
+  flex: 0 0 auto;
+  padding-top: 2px;
+}
+
+.hgov-timeline-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
 /* Anti-manipulation mandate box */
 .hgov-mandate-box {
   display: flex;

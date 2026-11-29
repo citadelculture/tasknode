@@ -33,3 +33,11 @@ regexes = [
   '''0x07ad118d6cc8642c86c03827f276d8b791a65e5c99a3845faf186be720a1455d''',
   '''0x003aa6418ef9f87dde386129a1464ea15daf9757849aa66f63cdb779e89266c6'''
 ]
+
+[[allowlists]]
+description = "Public Entry 001 (2026-11-09) DeepSeek-V4.1-Flash tokenizer SHA-256 and Run 18 output-token digest"
+regexTarget = "secret"
+regexes = [
+  '''c90dfa01249db1be4245780a052ede752e1361c612ac6d08e2bdada7d599476b''',
+  '''08b88a2ba0c54249904470569f7a98da1cdb38114ce5d78e3c5f1dd27dcfb43d'''
+]

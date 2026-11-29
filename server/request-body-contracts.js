@@ -368,6 +368,28 @@ export const hiveGovernanceActionBody = strictBody(512 * KiB, {
   blockHeight: integer(0, Number.MAX_SAFE_INTEGER),
   pinnerConfirmations: integer(0, 20),
 });
+export const hiveGovernanceRunQuoteBody = strictBody(64 * KiB, {
+  spendCeilingUsd: number(20, 200),
+  maxHostDphUsd: number(1, 100),
+});
+export const hiveGovernanceRunStartBody = strictBody(512 * KiB, {
+  title: text(240, 1),
+  questionText: text(18000, 1),
+  idempotencyKey: text(120, 1),
+  spendCeilingUsd: number(20, 200),
+  sessionId: text(120, 0),
+  channelId: text(120, 0),
+  quote: opaqueObject,
+  snapshotInput: opaqueObject,
+}, { required: ["title", "questionText", "idempotencyKey", "quote"] });
+export const hiveGovernanceRunActionBody = strictBody(16 * 1024 * KiB, {
+  reason: text(120, 0),
+  role: text(20, 0, { enum: ["primary", "replay"] }),
+  stage: text(40, 0),
+  detail: text(400, 0),
+  host: opaqueObject,
+  receipts: opaqueObject,
+});
 export const hiveHarvestResolveBody = strictBody(8192, {
   outcome: text(80), resolutionOutcome: text(80), note: text(4000), resolutionNote: text(4000),
 }, { requiredAny: [["outcome", "resolutionOutcome"]] });

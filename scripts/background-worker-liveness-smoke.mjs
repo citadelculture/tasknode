@@ -22,6 +22,7 @@ assert.deepEqual(hive.startedWorkerGroups, [
   "hive_secretary",
   "hive_reports",
   "hive_board_secretary",
+  "hive_governance_vast",
   "bm_narrator",
 ]);
 const taskgen = startBackgroundWorkers({ role: "worker:taskgen", runWorker: noOpWorker });
