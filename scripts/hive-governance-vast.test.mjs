@@ -84,6 +84,7 @@ function makeRankReceipt({
   content = "Verified governance guidance.",
   tamperToken = false,
   pythonJsonDumps = false,
+  question = undefined,
 }) {
   const tokens = tamperToken ? [...outputTokens.slice(0, -1), 999] : outputTokens;
   const rawBuf = Buffer.from(tamperToken ? `${content} (tampered)` : content, "utf8");
@@ -91,6 +92,7 @@ function makeRankReceipt({
   const serializedTokens = pythonJsonDumps ? `[${tokens.join(", ")}]` : JSON.stringify(tokens);
   return {
     schema: "postfiat.governance-question-receipt.v1",
+    ...(question === undefined ? {} : { question }),
     model_revision: DEEPINFER_GOVERNANCE_PROFILE.model_revision,
     base_native_profile_sha256: DEEPINFER_GOVERNANCE_PROFILE.native_profile_sha256,
     rendered_prompt_sha256: sha256Hex("frozen-prompt"),
@@ -295,15 +297,45 @@ test("Full dual-host Vast governance lifecycle: operator gating, idempotency, 8-
   assert.equal("host_tokens_sha256" in memberRead.body.run, false);
   assert.ok(memberRead.body.events.length >= 2);
 
-  // Both rented Vast hosts upload 4 identical rank receipts -> verifies 8/8 -> pins IPFS bundle -> auto-destroys both instances!
-  const primaryReceipts = Object.fromEntries([0, 1, 2, 3].map((rank) => [`rank${rank}`, makeRankReceipt({ role: "primary", rank, machineId: 137773 })]));
-  const replayReceipts = Object.fromEntries([0, 1, 2, 3].map((rank) => [`rank${rank}`, makeRankReceipt({ role: "replay", rank, machineId: 150403 })]));
+  // The run is a live session: the uploaded brief is turn 1, and the host sees it as pending.
+  const [turn1] = await store.listTurns(runId);
+  assert.equal(turn1.status, "pending");
+  assert.ok(turn1.question_prompt.includes("## Pinned session brief"));
+  const hostPacket = await callRoute({
+    method: "GET",
+    pathname: `/api/hive/governance/runs/${runId}/packet`,
+    headers: { authorization: `Bearer ${capturedTokens.primary}` },
+  });
+  assert.equal(hostPacket.body.turns.length, 1);
+  assert.equal(hostPacket.body.turns[0].question_prompt, turn1.question_prompt);
+  assert.ok(hostPacket.body.deadline_unix > 0);
+
+  // Both hosts upload 4 identical rank receipts for the turn -> verified 8/8 -> answer posted.
+  // The hosts are NOT released: the session stays up for follow-up questions.
+  const question = turn1.question_prompt;
+  const primaryReceipts = Object.fromEntries(
+    [0, 1, 2, 3].map((rank) => [
+      `rank${rank}`,
+      makeRankReceipt({ role: "primary", rank, machineId: 137773, question }),
+    ]),
+  );
+  const replayReceipts = Object.fromEntries(
+    [0, 1, 2, 3].map((rank) => [
+      `rank${rank}`,
+      makeRankReceipt({ role: "replay", rank, machineId: 150403, question }),
+    ]),
+  );
 
   const r1 = await callRoute({
     method: "POST",
     pathname: `/api/hive/governance/runs/${runId}/receipts`,
     headers: { authorization: `Bearer ${capturedTokens.primary}` },
-    body: { role: "primary", host: { machine_id: 137773 }, receipts: primaryReceipts },
+    body: {
+      role: "primary",
+      turnId: turn1.turn_id,
+      host: { machine_id: 137773 },
+      receipts: primaryReceipts,
+    },
   });
   assert.equal(r1.status, 200);
   assert.equal(r1.body.complete, false);
@@ -312,13 +344,53 @@ test("Full dual-host Vast governance lifecycle: operator gating, idempotency, 8-
     method: "POST",
     pathname: `/api/hive/governance/runs/${runId}/receipts`,
     headers: { authorization: `Bearer ${capturedTokens.replay}` },
-    body: { role: "replay", host: { machine_id: 150403 }, receipts: replayReceipts },
+    body: {
+      role: "replay",
+      turnId: turn1.turn_id,
+      host: { machine_id: 150403 },
+      receipts: replayReceipts,
+    },
   });
   assert.equal(r2.status, 200);
   assert.equal(r2.body.verified, true);
   assert.ok(r2.body.bundle_cid.startsWith("bafkrei"));
 
-  // Watchdog second tick confirms 0 owned instances remain -> state transitions to `released`
+  // A watchdog tick after the answer must leave both hosts running.
+  await reconcileGovernanceVastRun(await store.getRun(runId), {
+    store,
+    env,
+    fetchImpl: vast.fetchImpl,
+  });
+  const liveRun = await store.getRun(runId);
+  assert.equal(liveRun.state, "ready");
+  assert.equal(liveRun.outcome, "verified");
+  assert.equal(liveRun.stop_requested_at ?? null, null);
+  assert.equal(vast.instances.size, 2);
+  assert.equal(vast.deletedIds.length, 0);
+  assert.equal((await store.listTurns(runId))[0].status, "verified");
+
+  // A duplicate upload for a finished turn changes nothing.
+  const r3 = await callRoute({
+    method: "POST",
+    pathname: `/api/hive/governance/runs/${runId}/receipts`,
+    headers: { authorization: `Bearer ${capturedTokens.replay}` },
+    body: {
+      role: "replay",
+      turnId: turn1.turn_id,
+      host: { machine_id: 150403 },
+      receipts: replayReceipts,
+    },
+  });
+  assert.equal(r3.body.status, "verified");
+
+  // The founder stops the session -> both hosts destroyed -> released.
+  const stopLive = await callRoute({
+    method: "POST",
+    pathname: `/api/hive/governance/runs/${runId}/stop`,
+    session: { accountId: "acct_goodalexander" },
+    body: { reason: "operator_stop" },
+  });
+  assert.equal(stopLive.status, 200);
   const afterDestroy = await store.getRun(runId);
   await reconcileGovernanceVastRun(afterDestroy, {
     store,
@@ -334,9 +406,15 @@ test("Full dual-host Vast governance lifecycle: operator gating, idempotency, 8-
   assert.equal(finalRun.state, "released");
   assert.equal(vast.instances.size, 0);
   assert.equal(vast.deletedIds.length, 2);
-  assert.ok(chatPosts.some((m) => m.content.includes("@governance started dual 4× B200")));
-  assert.ok(chatPosts.some((m) => m.content.includes("@governance VERIFIED")));
-  assert.ok(chatPosts.some((m) => m.content.includes("@governance released both Vast 4× B200 hosts")));
+  assert.ok(
+    chatPosts.some((m) => m.content.includes("Starting two GPU servers")),
+  );
+  assert.ok(
+    chatPosts.some((m) => m.content.includes("identical token for token")),
+  );
+  assert.ok(
+    chatPosts.some((m) => m.content.includes("The GPU servers are shut down")),
+  );
 
   // Re-verify endpoint promotes stored Python-json.dumps receipts at $0 GPU spend and blocks non-founders
   await store.updateRun(runId, { outcome: "parity_failed", bundle_cid: "", answer_text: "" });
@@ -450,5 +528,81 @@ test("@governance mention in Hive Chat auto-starts dual-4xB200 run for founder o
   assert.equal(founder.created, true);
   assert.equal(vast.createdCalls.length, 2);
   assert.equal(chatPosts.length, 1);
-  assert.ok(chatPosts[0].content.includes("@governance started dual 4× B200"));
+  assert.ok(chatPosts[0].content.includes("Starting two GPU servers"));
+  const runId = founder.run.run_id;
+  const [turn1] = await store.listTurns(runId);
+  assert.ok(
+    turn1.question_prompt.includes("What are our top 3 priorities this week?"),
+  );
+
+  // A follow-up while the servers are up joins the same session: no new rental.
+  const mention = (eventId, content, extra = {}) =>
+    maybeStartGovernanceRunFromHiveMention({
+      session: { accountId: "acct_goodalexander" },
+      channelId: "tasknode-hive-v1",
+      eventId,
+      content,
+      runsStore: store,
+      env,
+      fetchImpl: vast.fetchImpl,
+      collectSnapshot: async () => ({}),
+      pinJson: async () => ({ cid: "bafkreimentiontest" }),
+      listMessages: async () => [
+        {
+          id: "evt-m1",
+          actor: "member",
+          author_json: { handle: "alice" },
+          event_json: { content: "I think validators come first." },
+        },
+      ],
+      postToHiveChat: async (m) => {
+        chatPosts.push(m);
+        return { posted: true };
+      },
+      triggerReconcile: (run, opts) => {
+        pending = reconcileGovernanceVastRun(run, {
+          store,
+          env,
+          fetchImpl: vast.fetchImpl,
+          ...opts,
+        });
+      },
+      ...extra,
+    });
+  await store.updateTurn(runId, turn1.turn_id, {
+    status: "verified",
+    answer_text: "Ship the validator program first.",
+  });
+  await store.updateRun(runId, { state: "ready", outcome: "verified" });
+  const followUp = await mention(
+    "evt-founder-2",
+    "@governance and what comes second?",
+  );
+  assert.equal(followUp.queued, true);
+  assert.equal(vast.createdCalls.length, 2);
+  const turns = await store.listTurns(runId);
+  assert.equal(turns.length, 2);
+  assert.ok(
+    turns[1].question_prompt.includes("Ship the validator program first."),
+  );
+  assert.ok(
+    turns[1].question_prompt.includes("@alice: I think validators come first."),
+  );
+  assert.ok(turns[1].question_prompt.endsWith("and what comes second?"));
+  assert.equal((await store.getRun(runId)).state, "running");
+
+  // The same chat event never becomes two turns.
+  const repeat = await mention(
+    "evt-founder-2",
+    "@governance and what comes second?",
+  );
+  assert.equal(repeat.queued, false);
+  assert.equal((await store.listTurns(runId)).length, 2);
+
+  // "@governance stop" shuts the servers down from chat.
+  const stop = await mention("evt-founder-3", "@governance stop");
+  await pending;
+  assert.equal(stop.stopped, true);
+  assert.equal(vast.instances.size, 0);
+  assert.equal((await store.listTurns(runId)).length, 2);
 });

@@ -392,6 +392,7 @@ export const hiveGovernanceRunActionBody = strictBody(16 * 1024 * KiB, {
   postToChat: boolean,
   host: opaqueObject,
   receipts: opaqueObject,
+  turnId: text(160, 0),
 });
 export const hiveHarvestResolveBody = strictBody(8192, {
   outcome: text(80), resolutionOutcome: text(80), note: text(4000), resolutionNote: text(4000),

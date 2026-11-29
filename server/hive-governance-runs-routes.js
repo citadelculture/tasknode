@@ -1,5 +1,10 @@
 // Pillar 1 — HTTP Routes for Dual-Host 4x B200 DeepInfer Vast Governance Runs
 
+import {
+  hostTurnList,
+  queueGovernanceTurn,
+  recordGovernanceTurnReceipts,
+} from "./hive-governance-turns.js";
 import { randomUUID } from "node:crypto";
 import { canonicalJson } from "../shared/canonical-json.js";
 import { DEEPINFER_GOVERNANCE_PROFILE, GOVERNANCE_ENTRY_001 } from "../shared/governance-entry001.js";
@@ -22,6 +27,7 @@ import {
 } from "./hive-governance-vast.js";
 import { reconcileGovernanceVastRun, stashLaunchHostTokens } from "./hive-governance-vast-worker.js";
 import { getDefaultGovernanceRunsStore } from "./repositories/hive-governance-runs.js";
+import { listHiveGroupMessages } from "./repositories/hive-group.js";
 
 function runsPathParts(pathname = "") {
   const prefix = "/api/hive/governance/runs";
@@ -171,12 +177,18 @@ export async function handleHiveGovernanceRunsRoute({
         json(res, 409, { ok: false, error: "governance_run_stopped" });
         return true;
       }
+      const turns = await store.listTurns(run.run_id);
       json(res, 200, {
         ok: true,
         run_id: run.run_id,
         role,
+        stop: false,
+        deadline_unix: Math.floor(
+          (Date.parse(run.deadline_at || 0) || 0) / 1000,
+        ),
         packet_sha256: run.packet_sha256,
         question_prompt: run.packet_json?.question_prompt || run.question_text,
+        turns: hostTurnList(turns),
         model_id: run.model_id,
         model_revision: run.model_revision,
       });
@@ -207,13 +219,17 @@ export async function handleHiveGovernanceRunsRoute({
         primary: { ...(run.hosts_json?.primary || {}) },
         replay: { ...(run.hosts_json?.replay || {}) },
       };
+      const stageChanged = hosts[role].stage !== stage;
       hosts[role].stage = stage;
       hosts[role].last_detail = detail;
       hosts[role].last_seen_utc = new Date().toISOString();
 
       let nextState = run.state;
       let patch = { hosts_json: hosts };
-      if (!run.stop_requested_at && run.outcome === "pending") {
+      if (
+        !run.stop_requested_at &&
+        (run.outcome === "pending" || run.outcome === "verified")
+      ) {
         if (stage === "error") {
           nextState = "stopping";
           patch = {
@@ -224,6 +240,34 @@ export async function handleHiveGovernanceRunsRoute({
             stop_reason: `host_${role}_error`,
             public_reason: `Host ${role} reported failure: ${detail || "error"}. Releasing both hosts.`,
           };
+        } else if (stage === "ready") {
+          // The model is loaded and waiting. The hosts stay up until the founder stops them.
+          let turns = await store.listTurns(run.run_id);
+          if (turns.length === 0 && run.question_text) {
+            // A run rented before turns existed: its original question becomes turn 1.
+            await queueGovernanceTurn({
+              store,
+              run,
+              eventId: run.packet_json?.reply_to_event_id || "",
+              questionText: run.question_text,
+              pinner,
+              listMessages: listHiveGroupMessages,
+              channelId: run.channel_id || HIVE_GROUP_ID,
+            });
+            turns = await store.listTurns(run.run_id);
+          }
+          const bothReady =
+            hosts.primary.stage === "ready" && hosts.replay.stage === "ready";
+          if (
+            bothReady &&
+            !turns.some((t) => t.status === "pending") &&
+            run.state !== "ready"
+          ) {
+            nextState = "ready";
+            patch.state = "ready";
+            patch.public_reason =
+              "Servers are up and ready for the next question";
+          }
         } else if (stage === "running") {
           nextState = "running";
           patch.state = "running";
@@ -233,11 +277,14 @@ export async function handleHiveGovernanceRunsRoute({
         }
       }
       const updated = await store.updateRun(run.run_id, patch);
-      await store.appendRunEvent(run.run_id, {
-        state: nextState,
-        summary: `${role} host · ${stage}${detail ? ` — ${detail}` : ""}`,
-        payload: { role, stage, detail },
-      });
+      // A warm host repeats "ready" as a heartbeat; record a timeline entry only on a change.
+      if (stageChanged || stage === "error") {
+        await store.appendRunEvent(run.run_id, {
+          state: nextState,
+          summary: `${role} host · ${stage}${detail ? ` — ${detail}` : ""}`,
+          payload: { role, stage, detail },
+        });
+      }
       if (stage === "error") {
         reconcile(updated, {});
       }
@@ -258,8 +305,21 @@ export async function handleHiveGovernanceRunsRoute({
         json(res, 401, { ok: false, error: "governance_host_token_invalid" });
         return true;
       }
-      if (run.stop_requested_at && run.outcome === "cancelled") {
-        json(res, 409, { ok: false, error: "governance_run_cancelled" });
+      if (run.stop_requested_at) {
+        json(res, 409, { ok: false, error: "governance_run_stopped" });
+        return true;
+      }
+      if (body?.turnId) {
+        const result = await recordGovernanceTurnReceipts({
+          store,
+          run,
+          role,
+          body,
+          pinner,
+          chatPost,
+          env,
+        });
+        json(res, result.status, result.json);
         return true;
       }
       const incoming = body?.receipts && typeof body.receipts === "object" ? body.receipts : {};
@@ -734,15 +794,28 @@ export async function handleHiveGovernanceRunsRoute({
       if (created) {
         const launchTokens = { primary: primaryToken, replay: replayToken };
         stashLaunchHostTokens(run.run_id, launchTokens);
+        // The uploaded description is the session brief. The first turn asks for a read of it;
+        // the servers then stay up for follow-up questions in Hive Chat.
+        await queueGovernanceTurn({
+          store,
+          run,
+          eventId: replyToEventId,
+          questionText: "Give your opening read of the session brief.",
+          snapshot,
+          pinner,
+          channelId: targetChannelId,
+        });
         reconcile(run, { launchTokens });
         await chatPost({
           channelId: targetChannelId,
           replyTo: replyToEventId,
           content: [
-            `🏛️ @governance started dual 4× B200 DeepInfer run ${run.run_id}`,
-            `Topic: ${title}`,
-            `Machines: #${hostsInit.primary.machine_id} & #${hostsInit.replay.machine_id} · $${combinedHourlyUsd.toFixed(2)}/hr quoted · Cap $${spendCeilingUsd}`,
-            `Answer will post directly here once all 8 GPU ranks verify byte-identical (typically ~15 min).`,
+            "🏛️ @governance",
+            "",
+            `The session brief "${title}" is pinned${packetCid ? ` (IPFS ${packetCid})` : ""}.`,
+            "Starting two GPU servers. This takes about 15 minutes, once. I will post my opening read here.",
+            `After that they stay up for follow-up questions. They cost $${combinedHourlyUsd.toFixed(2)} an hour.`,
+            'They shut down when you send "@governance stop", or after an hour with no question.',
           ].join("\n"),
           env,
         }).catch((err) => {

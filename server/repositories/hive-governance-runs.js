@@ -12,10 +12,32 @@ function parseRow(row) {
   };
 }
 
+// The session brief is the description the founder uploaded on the governance page.
+// A run started from that page (not from a chat mention) carries it as its question text.
+const BRIEF_MIN_CHARS = 2000;
+
+function isUploadedBriefKey(key = "") {
+  const k = String(key || "");
+  return !k.startsWith("nostr-") && !k.startsWith("mention-");
+}
+
+function briefFromRun(row) {
+  if (!row) return null;
+  return {
+    run_id: row.run_id,
+    title: row.title || "",
+    text: row.question_text || "",
+    packet_cid: row.packet_cid || "",
+    packet_sha256: row.packet_sha256 || "",
+    created_at: row.created_at || null,
+  };
+}
+
 export function createInMemoryGovernanceRunsStore() {
   const runs = new Map();
   const byIdempotency = new Map();
   const events = new Map();
+  const turns = new Map();
 
   return {
     async createOrGetRun(record, initialEvent) {
@@ -118,11 +140,105 @@ export function createInMemoryGovernanceRunsStore() {
       return [...runs.values()].filter((r) => r.state !== "released");
     },
 
+    async listTurns(runId) {
+      return [...(turns.get(runId) || [])].sort((a, b) => a.seq - b.seq);
+    },
+
+    async addTurn(runId, turn) {
+      const list = turns.get(runId) || [];
+      const dup = turn.event_id
+        ? list.find((t) => t.event_id === turn.event_id)
+        : null;
+      if (dup) return { created: false, turn: dup };
+      const seq = list.length + 1;
+      const nowIso = new Date().toISOString();
+      const row = {
+        run_id: runId,
+        turn_id: `${runId}-t${seq}`,
+        seq,
+        event_id: turn.event_id || "",
+        question_text: turn.question_text || "",
+        question_prompt: turn.question_prompt || "",
+        prompt_sha256: turn.prompt_sha256 || "",
+        prompt_cid: turn.prompt_cid || "",
+        status: "pending",
+        receipts_json: {},
+        verification_json: {},
+        answer_text: "",
+        prev_entry_sha256: "",
+        entry_sha256: "",
+        bundle_cid: "",
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      list.push(row);
+      turns.set(runId, list);
+      return { created: true, turn: row };
+    },
+
+    async updateTurn(runId, turnId, patch = {}) {
+      const list = turns.get(runId) || [];
+      const idx = list.findIndex((t) => t.turn_id === turnId);
+      if (idx < 0) return null;
+      list[idx] = {
+        ...list[idx],
+        ...patch,
+        updated_at: new Date().toISOString(),
+      };
+      return list[idx];
+    },
+
+    async mergeTurnReceipts(runId, turnId, incoming = {}) {
+      const list = turns.get(runId) || [];
+      const idx = list.findIndex((t) => t.turn_id === turnId);
+      if (idx < 0) return null;
+      list[idx] = {
+        ...list[idx],
+        receipts_json: { ...(list[idx].receipts_json || {}), ...incoming },
+        updated_at: new Date().toISOString(),
+      };
+      return list[idx];
+    },
+
+    async claimTurnStatus(runId, turnId, fromStatus, toStatus) {
+      const list = turns.get(runId) || [];
+      const idx = list.findIndex(
+        (t) => t.turn_id === turnId && t.status === fromStatus,
+      );
+      if (idx < 0) return null;
+      list[idx] = {
+        ...list[idx],
+        status: toStatus,
+        updated_at: new Date().toISOString(),
+      };
+      return list[idx];
+    },
+
+    async getLatestUploadedBrief() {
+      const uploaded = [...runs.values()]
+        .filter(
+          (r) =>
+            isUploadedBriefKey(r.idempotency_key) &&
+            String(r.question_text || "").length >= BRIEF_MIN_CHARS,
+        )
+        .sort(
+          (a, b) =>
+            Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0),
+        );
+      return briefFromRun(uploaded[0]);
+    },
+
     async getLatestVerifiedHead() {
       const verified = [...runs.values()]
         .filter((r) => r.outcome === "verified" && r.entry_sha256)
-        .sort((a, b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
-      return verified[0]?.entry_sha256 || GOVERNANCE_ENTRY_001.head_entry_sha256;
+        .sort(
+          (a, b) =>
+            Date.parse(b.updated_at || b.created_at || 0) -
+            Date.parse(a.updated_at || a.created_at || 0),
+        );
+      return (
+        verified[0]?.entry_sha256 || GOVERNANCE_ENTRY_001.head_entry_sha256
+      );
     },
 
     async getRolling30DayReservedUsd() {
@@ -269,6 +385,7 @@ export function createPostgresGovernanceRunsStore() {
         "released_at",
         "billing_json",
         "public_reason",
+        "deadline_at",
       ];
       const jsonCols = new Set(["hosts_json", "receipts_json", "verification_json", "billing_json"]);
       const sets = [];
@@ -335,9 +452,114 @@ export function createPostgresGovernanceRunsStore() {
       return res.rows.map(parseRow);
     },
 
+    async listTurns(runId) {
+      const res = await query(
+        "SELECT * FROM hive_governance_run_turns WHERE run_id = $1 ORDER BY seq ASC",
+        [runId],
+      );
+      return res.rows;
+    },
+
+    async addTurn(runId, turn) {
+      return transactionCommand(async () => {
+        await query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+          `gov-run-turn:${runId}`,
+        ]);
+        if (turn.event_id) {
+          const dup = await query(
+            "SELECT * FROM hive_governance_run_turns WHERE run_id = $1 AND event_id = $2",
+            [runId, turn.event_id],
+          );
+          if (dup.rows[0]) return { created: false, turn: dup.rows[0] };
+        }
+        const seqRes = await query(
+          "SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq FROM hive_governance_run_turns WHERE run_id = $1",
+          [runId],
+        );
+        const seq = Number(seqRes.rows[0]?.next_seq || 1);
+        const res = await query(
+          `INSERT INTO hive_governance_run_turns(run_id, turn_id, seq, event_id, question_text, question_prompt, prompt_sha256, prompt_cid)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+          [
+            runId,
+            `${runId}-t${seq}`,
+            seq,
+            turn.event_id || "",
+            turn.question_text || "",
+            turn.question_prompt || "",
+            turn.prompt_sha256 || "",
+            turn.prompt_cid || "",
+          ],
+        );
+        return { created: true, turn: res.rows[0] };
+      });
+    },
+
+    async updateTurn(runId, turnId, patch = {}) {
+      const allowed = [
+        "status",
+        "receipts_json",
+        "verification_json",
+        "answer_text",
+        "prev_entry_sha256",
+        "entry_sha256",
+        "bundle_cid",
+        "prompt_cid",
+      ];
+      const jsonCols = new Set(["receipts_json", "verification_json"]);
+      const sets = [];
+      const values = [runId, turnId];
+      for (const key of allowed) {
+        if (!(key in patch)) continue;
+        values.push(
+          jsonCols.has(key) ? JSON.stringify(patch[key] ?? {}) : patch[key],
+        );
+        sets.push(
+          `${key} = $${values.length}${jsonCols.has(key) ? "::jsonb" : ""}`,
+        );
+      }
+      if (!sets.length) return null;
+      sets.push("updated_at = now()");
+      const res = await query(
+        `UPDATE hive_governance_run_turns SET ${sets.join(", ")} WHERE run_id = $1 AND turn_id = $2 RETURNING *`,
+        values,
+      );
+      return res.rows[0] || null;
+    },
+
+    async mergeTurnReceipts(runId, turnId, incoming = {}) {
+      const res = await query(
+        `UPDATE hive_governance_run_turns SET receipts_json = receipts_json || $3::jsonb, updated_at = now()
+         WHERE run_id = $1 AND turn_id = $2 RETURNING *`,
+        [runId, turnId, JSON.stringify(incoming || {})],
+      );
+      return res.rows[0] || null;
+    },
+
+    async claimTurnStatus(runId, turnId, fromStatus, toStatus) {
+      const res = await query(
+        `UPDATE hive_governance_run_turns SET status = $4, updated_at = now()
+         WHERE run_id = $1 AND turn_id = $2 AND status = $3 RETURNING *`,
+        [runId, turnId, fromStatus, toStatus],
+      );
+      return res.rows[0] || null;
+    },
+
+    async getLatestUploadedBrief() {
+      const res = await query(
+        `SELECT run_id, title, question_text, packet_cid, packet_sha256, idempotency_key, created_at
+         FROM hive_governance_runs
+         WHERE idempotency_key NOT LIKE 'nostr-%' AND idempotency_key NOT LIKE 'mention-%'
+           AND length(question_text) >= $1
+         ORDER BY created_at DESC LIMIT 1`,
+        [BRIEF_MIN_CHARS],
+      );
+      return briefFromRun(res.rows[0]);
+    },
+
     async getLatestVerifiedHead() {
       const res = await query(
-        "SELECT entry_sha256 FROM hive_governance_runs WHERE outcome = 'verified' AND entry_sha256 <> '' ORDER BY created_at DESC LIMIT 1"
+        "SELECT entry_sha256 FROM hive_governance_runs WHERE outcome = 'verified' AND entry_sha256 <> '' ORDER BY updated_at DESC LIMIT 1",
       );
       return res.rows[0]?.entry_sha256 || GOVERNANCE_ENTRY_001.head_entry_sha256;
     },

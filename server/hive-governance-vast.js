@@ -5,6 +5,10 @@
 // verifies byte-identical output tokens & raw bytes across all 8 ranks on 2 distinct physical
 // machines, and enforces strict spend ceilings + guaranteed Vast teardown until confirmed absent.
 
+import {
+  GOVERNANCE_HOST_DRIVER_PY,
+  GOVERNANCE_QUESTION_MAX_CHARS,
+} from "./hive-governance-host-driver.js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { DEEPINFER_GOVERNANCE_PROFILE } from "../shared/governance-entry001.js";
 
@@ -275,52 +279,30 @@ export function buildVastDeepInferOnstartScript({
     "wait \"$model_pid\"",
     "/workspace/di-venv/bin/python patch_runtime.py /workspace/DeepInfer",
     "python3 /workspace/trial/report_event.py loading 'Loading DeepSeek-V4.1-Flash-1017 across 4 B200 ranks with DEEPINFER_BATCH_INVARIANT=1'",
+    // A live session sends the pinned brief plus the conversation so far as one prompt.
+    // The pinned runner caps a question at 20,000 characters; raise only that cap, on both
+    // hosts identically, and record the patched file's hash. The token-window check stays.
     "python3 - <<'PYEOF'",
-    "import hashlib, json, os, pathlib, urllib.request",
-    "url = f\"{os.environ['GOV_BASE_URL']}/api/hive/governance/runs/{os.environ['GOV_RUN_ID']}/packet\"",
-    "req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + os.environ['GOV_HOST_TOKEN']})",
-    "with urllib.request.urlopen(req, timeout=30) as r: payload = json.load(r)",
-    "assert payload['packet_sha256'] == os.environ['GOV_PACKET_SHA256'], 'packet_sha256 mismatch'",
-    "cmd = {'round': os.environ['GOV_RUN_ID'], 'mode': 'question', 'question': payload['question_prompt']}",
-    "pathlib.Path('/workspace/trial/commands/' + os.environ['GOV_RUN_ID'] + '.json').write_text(json.dumps(cmd))",
+    "import hashlib, json, pathlib",
+    "p = pathlib.Path('/workspace/trial/run_questions.py')",
+    "src = p.read_text()",
+    "old = '1 <= len(question) <= 20000'",
+    "assert src.count(old) == 1, 'run_questions.py question cap not found'",
+    `p.write_text(src.replace(old, '1 <= len(question) <= ${GOVERNANCE_QUESTION_MAX_CHARS}'))`,
+    `pathlib.Path('/workspace/trial/evidence/runner-patch.json').write_text(json.dumps({'file': 'run_questions.py', 'change': 'question cap 20000 -> ${GOVERNANCE_QUESTION_MAX_CHARS} characters', 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()}))`,
     "PYEOF",
     "export DEEPINFER_ACCELERATOR=nvidia DEEPINFER_BATCH_INVARIANT=1 DEEPINFER_ENABLE_MTP_VARLEN=0 DEEPINFER_USE_NEXTN_DECODE=0 DEEPINFER_OVERRIDE_NUM_EXTRA_EXPERTS=0 DEEPINFER_EXPERT_REARRANGEMENT_STEP_INTERVAL=0 DEEPINFER_ENGRAM_LOCAL=1 DEEPINFER_NCCL_NVLS_ENABLE=0 DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE=off DEEPINFER_LOGGING_INTERVAL_STEP=100",
     "export DG_JIT_CACHE_DIR=/workspace/jit-cache/deep_gemm TILELANG_CACHE_DIR=/workspace/jit-cache/tilelang PYTHONPATH=/workspace/DeepInfer RANK=0 WORLD_SIZE=1 PYTHONUNBUFFERED=1",
-    "python3 /workspace/trial/report_event.py running 'Executing 4-rank batch-invariant inference on 4x B200'",
     "/workspace/di-venv/bin/python run_questions.py --round boot-smoke --mode canary --copies 1 > evidence/ready-engine.log 2>&1 &",
     "engine_pid=$!",
-    "export ENGINE_PID=\"$engine_pid\"",
-    "python3 - <<'PYEOF'",
-    "import json, os, pathlib, subprocess, sys, time, urllib.request",
-    "run_id = os.environ['GOV_RUN_ID']",
-    "engine_pid = int(os.environ['ENGINE_PID'])",
-    "qdir = pathlib.Path('/workspace/trial/evidence/questions') / run_id",
-    "edir = pathlib.Path('/workspace/trial/evidence/command-errors')",
-    "deadline = int(os.environ['GOV_DEADLINE_UNIX'])",
-    "while time.time() < deadline:",
-    "    ranks = [qdir / f'rank{i}.json' for i in range(4)]",
-    "    if all(p.exists() for p in ranks):",
-    "        receipts = {f'rank{i}': json.loads(ranks[i].read_text()) for i in range(4)}",
-    "        host = json.loads(pathlib.Path('/workspace/trial/host-identity.json').read_text())",
-    "        body = json.dumps({'role': os.environ['GOV_ROLE'], 'host': host, 'receipts': receipts}).encode()",
-    "        url = f\"{os.environ['GOV_BASE_URL']}/api/hive/governance/runs/{run_id}/receipts\"",
-    "        req = urllib.request.Request(url, data=body, method='POST', headers={'Authorization': 'Bearer ' + os.environ['GOV_HOST_TOKEN'], 'Content-Type': 'application/json'})",
-    "        with urllib.request.urlopen(req, timeout=60) as r: print(r.read().decode())",
-    "        break",
-    "    errs = [edir / f'{run_id}-rank{i}.json' for i in range(4) if (edir / f'{run_id}-rank{i}.json').exists()]",
-    "    if errs:",
-    "        msg = json.loads(errs[0].read_text()).get('error', 'command_error')",
-    "        subprocess.run(['python3', '/workspace/trial/report_event.py', 'error', f'run_questions error: {msg}'])",
-    "        sys.exit(1)",
-    "    if not pathlib.Path('/proc', str(engine_pid)).exists():",
-    "        tail = ''",
-    "        logp = pathlib.Path('/workspace/trial/evidence/ready-engine.log')",
-    "        if logp.exists(): tail = logp.read_text(errors='replace')[-300:]",
-    "        subprocess.run(['python3', '/workspace/trial/report_event.py', 'error', f'engine exited early: {tail}'])",
-    "        sys.exit(1)",
-    "    time.sleep(5)",
+    'export ENGINE_PID="$engine_pid"',
+    "cat > /workspace/trial/gov_driver.py <<'PYEOF'",
+    GOVERNANCE_HOST_DRIVER_PY.trimEnd(),
     "PYEOF",
-    "kill \"$engine_pid\" 2>/dev/null || true",
+    // The driver serves turns until Task Node says stop, the lease ends, or the engine dies.
+    "python3 /workspace/trial/gov_driver.py",
+    "touch /workspace/trial/stop",
+    'kill "$engine_pid" 2>/dev/null || true',
   ].join("\n");
 }
 

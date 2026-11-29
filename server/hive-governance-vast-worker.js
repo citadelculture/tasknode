@@ -15,7 +15,8 @@ import {
 import { getDefaultGovernanceRunsStore } from "./repositories/hive-governance-runs.js";
 
 const ROLES = ["primary", "replay"];
-const TERMINAL_OUTCOMES = new Set(["verified", "parity_failed", "failed", "cancelled"]);
+// "verified" is not terminal: a live session keeps its two hosts up between questions.
+const TERMINAL_OUTCOMES = new Set(["parity_failed", "failed", "cancelled"]);
 
 // Ephemeral in-memory host tokens for newly requested runs awaiting initial Vast launch.
 // Tokens are generated when the operator starts a run and cleared immediately after launch.
@@ -85,9 +86,11 @@ export async function reconcileGovernanceVastRun(
         hosts[role].released = !stillPresent;
         if (stillPresent) hosts[role].stage = "releasing";
       }
-      const nextReason =
-        run.public_reason ||
-        (run.deadline_at && Date.parse(run.deadline_at) <= nowMs ? "Lease deadline reached" : "Releasing rented Vast hosts");
+      const nextReason = run.stop_requested_at
+        ? "Shutting down the GPU servers"
+        : run.deadline_at && Date.parse(run.deadline_at) <= nowMs
+          ? "No questions for an hour, shutting down the GPU servers"
+          : run.public_reason || "Shutting down the GPU servers";
       const updated = await store.updateRun(run.run_id, {
         state: "releasing",
         outcome: run.outcome === "pending" ? "cancelled" : run.outcome,
@@ -141,7 +144,7 @@ export async function reconcileGovernanceVastRun(
       await postToHiveChat({
         channelId: run.channel_id,
         replyTo: run.packet_json?.reply_to_event_id || "",
-        content: `🏛️ @governance released both Vast 4× B200 hosts for ${run.run_id} (0 owned instances remaining · est. $${estUsd.toFixed(2)} · outcome: ${finalOutcome}).`,
+        content: `🏛️ @governance\n\nThe GPU servers are shut down. Nothing is still being billed. Estimated cost of this session: $${estUsd.toFixed(2)}.`,
         env,
       }).catch((err) => {
         logger.warn?.("governance_release_chat_post_failed", { runId: run.run_id, error: err?.message });
@@ -254,10 +257,37 @@ export async function reconcileGovernanceVastRun(
     const label = hosts[role].label || `postfiat-gov-${run.run_id}-${role}`;
     const inst = ownedByLabel.get(label);
     hosts[role].active = Boolean(inst);
+    // One empty answer from Vast is not proof a host is gone; count consecutive misses.
+    hosts[role].missing_ticks = inst ? 0 : Number(hosts[role].missing_ticks || 0) + 1;
     if (inst) {
       hosts[role].actual_status = inst.actual_status;
       hosts[role].machine_id = inst.machine_id || hosts[role].machine_id;
     }
+  }
+  // A live session needs both hosts. If Vast took one away, end the session and say so.
+  const lost = ROLES.filter((role) => hosts[role].leased && Number(hosts[role].missing_ticks || 0) >= 3);
+  if (lost.length > 0 && ["loading", "running", "verifying", "ready"].includes(run.state)) {
+    const stopped = await store.updateRun(run.run_id, {
+      state: "stopping",
+      hosts_json: hosts,
+      stop_requested_at: new Date(nowMs).toISOString(),
+      stop_reason: `host_lost_${lost.join("_")}`,
+      public_reason: "A GPU server went away. Shutting the session down.",
+    });
+    await store.appendRunEvent(run.run_id, {
+      state: "stopping",
+      summary: `Vast no longer lists the ${lost.join(" and ")} host. Ending the session.`,
+      payload: { lost },
+    });
+    if (run.channel_id && postToHiveChat) {
+      await postToHiveChat({
+        channelId: run.channel_id,
+        content:
+          "🏛️ @governance\n\nOne of the GPU servers went away, so I am shutting the session down. Tag @governance again to start a new one.",
+        env,
+      }).catch(() => null);
+    }
+    return reconcileGovernanceVastRun(stopped, { store, env, fetchImpl, callbackBaseUrl, postToHiveChat, now, logger });
   }
   await store.updateRun(run.run_id, { hosts_json: hosts });
   return store.getRun(run.run_id);
