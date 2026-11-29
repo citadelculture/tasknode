@@ -5,6 +5,7 @@ import { ProfileIdentityCard } from "./ProfileIdentityCard.jsx";
 import { TodaysBriefing, latestAvatarNft } from "./ProfileBriefing.jsx";
 import { ConnectionsCard } from "./ProfileConnections.jsx";
 import { ProfileHero } from "./ProfileHero.jsx";
+import { NftMigrationDialog } from "./NftMigrationDialog.jsx";
 import { NFTGallery, PFTTimeseries, ProfileStudio } from "./ProfileStudioPanels.jsx";
 import { providerConnectionState } from "./provider-connection-state.js";
 import {
@@ -543,6 +544,12 @@ export function PrivateProfile({
     setProfileNfts(nextNfts);
     if (typeof onProfileAvatarChange === "function") onProfileAvatarChange(latestAvatarNft(nextNfts));
   }, [onProfileAvatarChange]);
+  const [migratingNfts, setMigratingNfts] = useState([]);
+  // After a move, read the list again so the portrait shows as migrated with its proof links.
+  const reloadProfileNfts = useCallback(async () => {
+    const result = await requestJson("/api/profile/nfts?limit=240");
+    if (result.ok && Array.isArray(result.body?.nfts)) handleNftsChange(result.body.nfts);
+  }, [handleNftsChange]);
   const scrollToNftGallery = useCallback(() => {
     document.getElementById("profile-nft-gallery")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
@@ -670,9 +677,23 @@ export function PrivateProfile({
       {nftSelectionError && <p className="pf-note is-error">{nftSelectionError}</p>}
       <NFTGallery
         minted={profileNfts}
+        onMigrateAll={setMigratingNfts}
+        onMigrateNft={(nft) => setMigratingNfts([nft])}
         onSetProfilePicture={setProfilePicture}
+        pftlExplorerUrl={pftlExplorerUrl}
         selectingNftId={selectingNftId}
       />
+      {migratingNfts.length > 0 && (
+        <NftMigrationDialog
+          linkedWalletAddress={linkedWalletAddress}
+          nfts={migratingNfts}
+          onClose={() => setMigratingNfts([])}
+          onFinished={reloadProfileNfts}
+          onWalletUnlock={onWalletUnlock}
+          pftlExplorerUrl={pftlExplorerUrl}
+          walletSecret={walletSecret}
+        />
+      )}
       <ProfileIdentityCard
         onProfileIdentityChange={onProfileIdentityChange}
         session={session}

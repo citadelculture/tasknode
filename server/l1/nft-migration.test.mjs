@@ -820,3 +820,88 @@ test("An unreadable image stops the migration before the old NFT is burned, and 
     rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("Relay finishes a migration only for a claim the owner signed and a burn the owner made", async () => {
+  const { createNftMigrationRelay } = await import("./nft-migration-relay.js");
+  const { buildUnsignedMigrationClaim, assembleSignedMigrationClaim } = await import("./nft-protocol.js");
+  const { deriveL1AccountFromSeedPhrase, signL1Bytes } = await import("../../shared/l1-unified-kdf.js");
+  const tmpDir = mkdtempSync(path.join(tmpdir(), "tn-nft-relay-"));
+  try {
+    const { migrationIssuer } = buildFixtureInventory();
+    const owner = deriveL1AccountFromSeedPhrase("abandon ".repeat(11) + "about");
+    const oldOwner = "rPo8GkCA9YMKzuJGTHbj11kdVfPqSJHxNx";
+    const settings = { chainId: "postfiat-wan-devnet-2", collectionId: "TASKNODE-PROFILE-V1", ledgerFile: path.join(tmpDir, "ledger.json") };
+    const minted = new Map();
+    let mintCalls = 0;
+    let burnOnChain = null;
+    const connect = async () => ({
+      pinRawBlock: async () => {},
+      verifyOldChainBurn: async ({ txHash }) => (burnOnChain && burnOnChain.txHash === txHash ? burnOnChain : null),
+      findOldChainBurn: async () => null,
+      queryL1NftInfo: async (nftId) => minted.get(nftId) || null,
+      mintL1Nft: async (payload) => {
+        mintCalls += 1;
+        minted.set(payload.nft_id, { owner: payload.owner, issuer: payload.issuer, metadata_hash: payload.metadata_hash, final: true, height: 9 });
+        return { ok: true, txHash: "MINT_A" };
+      },
+      resolveImageDigest: async () => Buffer.alloc(48, 3),
+      close: async () => {},
+    });
+    const relay = createNftMigrationRelay(settings, { connect, issuer: migrationIssuer, ledgerStore: new FileMigrationLedgerStore(settings.ledgerFile) });
+    const unsigned = buildUnsignedMigrationClaim({
+      targetChainId: settings.chainId, sourceChain: "postfiat-legacy-xrpl", nftokenId: TOKEN_1, oldOwner,
+      newOwnerAccount: owner.account, targetCollectionId: settings.collectionId, migrationIssuerAccount: migrationIssuer.account,
+    });
+    const signed = assembleSignedMigrationClaim({
+      headerBytes: unsigned.headerBytes, bodyBytes: unsigned.bodyBytes, publicKey: owner.publicKey,
+      signature: signL1Bytes(owner.secretKey, new Uint8Array(unsigned.preimage)), expectedSenderAccount: owner.account, expectedChainId: settings.chainId,
+    });
+    const burnTxHash = "AB".repeat(32);
+    const job = {
+      entry: { nftokenId: TOKEN_1, oldOwner, title: "Test", imageCid: "bafkreiimg1" },
+      newOwnerAccount: owner.account, claimEnvelopeBase64: signed.rawEnvelopeBytes.toString("base64"), burnTxHash,
+    };
+
+    // No burn on the old chain: nothing is minted.
+    relay.start(job);
+    await relay.idle();
+    assert.equal(mintCalls, 0);
+    assert.match(relay.status({ nftokenId: TOKEN_1 }).error, /old_chain_burn_not_validated/);
+
+    // A burn by someone else, or with a different claim in its memo: nothing is minted.
+    burnOnChain = { validated: true, account: "rSomeoneElse", nftokenId: TOKEN_1, claimHashHex: signed.claimHashHex, txHash: burnTxHash, ledgerIndex: 5 };
+    relay.start(job);
+    await relay.idle();
+    assert.equal(mintCalls, 0);
+    burnOnChain = { validated: true, account: oldOwner, nftokenId: TOKEN_1, claimHashHex: "00".repeat(32), txHash: burnTxHash, ledgerIndex: 5 };
+    relay.start(job);
+    await relay.idle();
+    assert.equal(mintCalls, 0);
+
+    // The owner's burn with the claim hash in its memo: minted once, to the claim's signer.
+    burnOnChain = { validated: true, account: oldOwner, nftokenId: TOKEN_1, claimHashHex: signed.claimHashHex, txHash: burnTxHash, ledgerIndex: 5 };
+    relay.start(job);
+    await relay.idle();
+    const done = relay.status({ nftokenId: TOKEN_1 });
+    assert.equal(done.error, "");
+    assert.equal(done.item.status, "minted");
+    assert.equal(done.item.newOwnerAccount, owner.account);
+    assert.equal(mintCalls, 1);
+    relay.start(job);
+    await relay.idle();
+    assert.equal(mintCalls, 1, "a repeat request never mints twice");
+
+    // A claim altered after signing is refused.
+    const tampered = Buffer.from(signed.rawEnvelopeBytes);
+    tampered[40] ^= 1;
+    assert.throws(() => relay.start({ ...job, entry: { ...job.entry, nftokenId: "ZZ" } }), /nft_token_id_invalid/);
+    minted.clear(); // a fresh chain view, so the only thing that can stop the mint is the bad claim
+    const other = createNftMigrationRelay({ ...settings, ledgerFile: path.join(tmpDir, "l2.json") }, { connect, issuer: migrationIssuer });
+    other.start({ ...job, claimEnvelopeBase64: tampered.toString("base64") });
+    await other.idle();
+    assert.match(other.status({ nftokenId: TOKEN_1 }).error, /claim_envelope_invalid|claim_field_mismatch/);
+    assert.equal(mintCalls, 1);
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

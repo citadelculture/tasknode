@@ -1,5 +1,7 @@
 import { profileNftGenerateStart } from "./profile-nft-generation.js";
 import { profileNftMintStart } from "./profile-nft-mint.js";
+import { profileNftMigrate, publicNftMigration } from "./profile-nft-migrate.js";
+import { listNftMigrationsForAccount } from "./repositories/profile-nft-migrations.js";
 import { buildDualChainProfileNftsView } from "./l1/dual-chain-nfts.js";
 import { createHash } from "node:crypto";
 import { loadPrompt } from "./prompt-registry.js";
@@ -108,6 +110,7 @@ export async function handleProfileRoute({ getState, json, readJson, req, res, s
       "/api/profile/nfts",
       "/api/profile/nft/generate",
       "/api/profile/nft/mint",
+      "/api/profile/nft/migrate",
       "/api/profile/nft/select",
     ].includes(url.pathname)
   ) {
@@ -798,8 +801,12 @@ export async function handleProfileRoute({ getState, json, readJson, req, res, s
       accountId: session.accountId,
       ...(walletAddress ? { walletAddress } : {}),
     });
+    // What this account has moved, or is moving, to the new chain. A failure to read it must
+    // not hide the gallery.
+    const migrationRecords = (await listNftMigrationsForAccount(session.accountId).catch(() => [])).map(publicNftMigration);
     const dualChainView = buildDualChainProfileNftsView({
-      legacyNfts: nfts,
+      legacyNfts: nfts.map((nft) => ({ ...nft, migrationAvailable: Boolean(nft.nftTokenId) })),
+      migrationRecords,
       filter: url.searchParams.get("chain") || "all",
     });
     json(res, 200, {
@@ -808,6 +815,7 @@ export async function handleProfileRoute({ getState, json, readJson, req, res, s
       walletScoped: Boolean(walletAddress),
       nfts: dualChainView.nfts,
       total,
+      migrations: migrationRecords,
       dualChainSummary: dualChainView.counts,
       latest: latestProfileStudioNft(dualChainView.allNfts, { walletAddress }),
     });
@@ -859,6 +867,31 @@ export async function handleProfileRoute({ getState, json, readJson, req, res, s
       ok: true,
       nft,
     });
+    return true;
+  }
+
+  if (url.pathname === "/api/profile/nft/migrate") {
+    const migratePayload = req.method === "POST" ? await readJson(req, 131072) : {};
+    const linked = session?.accountId ? await getLinkedWallet({ accountId: session.accountId }) : null;
+    const migrated = await profileNftMigrate({
+      method: req.method,
+      payload: migratePayload,
+      session,
+      linkedWalletAddress: linked?.status === "linked" ? linked.address || "" : "",
+    });
+    if (session?.accountId) {
+      await recordProfileObservabilityEvent({
+        eventType: "user.profile.nft_migration_step",
+        accountId: session.accountId,
+        resultStatus: migrated.body?.ok ? safeEventText(migrated.body.phase, 40) : "failed",
+        sourceRoute: "server/profile-routes.js::/api/profile/nft/migrate",
+        metadata: {
+          requestedPhase: safeEventText(migratePayload?.phase || "status", 40),
+          error: migrated.body?.ok ? "" : safeEventText(migrated.body?.error, 120),
+        },
+      }).catch(() => null);
+    }
+    json(res, migrated.status, migrated.body);
     return true;
   }
 

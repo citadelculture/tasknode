@@ -434,6 +434,10 @@ export const profileNftGenerateBody = strictBody(64 * KiB, {
 export const profileNftMintBody = strictBody(128 * KiB, {
   phase: text(40), nftId: text(120), signedTxBlob: text(100_000),
 }, { required: ["nftId"] });
+export const profileNftMigrateBody = strictBody(128 * KiB, {
+  phase: text(20, 1, { enum: ["start", "claim", "burn", "status"] }), nftId: text(120, 1),
+  newOwnerPublicKeyHex: text(3904), signatureHex: text(8000), signedTxBlob: text(100_000),
+}, { required: ["phase", "nftId"] });
 export const profileNftSelectBody = strictBody(64 * KiB, { nftId: text(180, 1) }, { required: ["nftId"] });
 
 export const walletPrepareBody = strictBody(8192, {

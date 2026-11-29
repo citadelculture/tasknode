@@ -209,6 +209,7 @@ resource membership, or other context beyond a generic identity class.
 | `profile_nft_generate` | `/api/profile/nft/generate` | `POST` | `session` | strict JSON ≤ 65536 bytes | 5 / 600s |
 | `profile_nfts` | `/api/profile/nfts` | `GET` | `session` | — | — |
 | `profile_nft_mint` | `/api/profile/nft/mint` | `POST` | `session` | strict JSON ≤ 131072 bytes | 10 / 600s |
+| `profile_nft_migrate` | `/api/profile/nft/migrate` | `POST` | `session` | strict JSON ≤ 131072 bytes | 240 / 600s |
 | `profile_nft_select` | `/api/profile/nft/select` | `POST` | `session` | strict JSON ≤ 65536 bytes | 30 / 600s |
 | `profile_nft_image` | `/api/profile/nft/image//…` | `GET` | `none` | — | 300 / 600s |
 | `profile_nft_pfp` | `/api/profile/nft/pfp//…` | `GET` | `none` | — | 600 / 600s |
@@ -248,4 +249,4 @@ resource membership, or other context beyond a generic identity class.
 | `usage_admin_credit` | `/api/usage/credit/admin` | `POST` | `admin_bearer` | strict JSON ≤ 4096 bytes | 20 / 600s |
 | `usage_ledger` | `/api/usage/ledger` | `GET` | `session` | — | — |
 
-Total: **222 route policies** and **8 authentication modes**.
+Total: **223 route policies** and **8 authentication modes**.

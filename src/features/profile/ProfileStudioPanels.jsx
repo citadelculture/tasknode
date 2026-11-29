@@ -4,6 +4,9 @@ import { PROFILE_NFT_TITLE } from "../../../shared/profile-nft-art.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { requestJson } from "../../api";
 import { profileNftImageCandidates } from "./profile-nft-images.js";
+import { transactionExplorerHref } from "../../pftl-explorer.js";
+import { nftCanMigrate } from "./nft-migration.js";
+import "./profile-nft-migration.css";
 import {
   dualChainNftCounts,
   filterDualChainNfts,
@@ -352,6 +355,8 @@ export function NFTGallery({
   emptyCopy = "Portraits you generate appear here.",
   onSetProfilePicture = null,
   onMigrateNft = null,
+  onMigrateAll = null,
+  pftlExplorerUrl = "",
   selectingNftId = "",
 } = {}) {
   const [page, setPage] = useState(0);
@@ -363,6 +368,7 @@ export function NFTGallery({
   const effectiveFilter = showChainTabs ? chainFilter : "all";
   const records = useMemo(() => filterDualChainNfts(allRecords, effectiveFilter), [allRecords, effectiveFilter]);
   const mintedCount = allRecords.filter((nft) => profileNftStatus(nft) === "minted").length;
+  const movable = useMemo(() => allRecords.filter((nft) => nftCanMigrate(nft)), [allRecords]);
   const pageCount = Math.max(1, Math.ceil(records.length / NFT_GALLERY_PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
   const start = currentPage * NFT_GALLERY_PAGE_SIZE;
@@ -385,6 +391,11 @@ export function NFTGallery({
               : emptyCopy}
           </p>
         </div>
+        {movable.length > 0 && typeof onMigrateAll === "function" && (
+          <button className="pf-button" onClick={() => onMigrateAll(movable)} type="button">
+            Move {movable.length === 1 ? "1 portrait" : `all ${movable.length}`} to the new chain
+          </button>
+        )}
         {showChainTabs && (
           <div className="pf-tabs" role="tablist" aria-label="NFT chain filter">
             {[
@@ -417,6 +428,7 @@ export function NFTGallery({
                 nft={nft}
                 onMigrateNft={onMigrateNft}
                 onSetProfilePicture={onSetProfilePicture}
+                pftlExplorerUrl={pftlExplorerUrl}
                 selecting={selectingNftId === nft.id}
               />
             ))}
@@ -457,7 +469,7 @@ export function nftDateLabel(nft = {}) {
   return "";
 }
 
-export function NFTTile({ nft, onSetProfilePicture = null, onMigrateNft = null, selecting = false }) {
+export function NFTTile({ nft, onSetProfilePicture = null, onMigrateNft = null, pftlExplorerUrl = "", selecting = false }) {
   const imageCandidates = useMemo(() => imageCandidatesForNft(nft), [nft]);
   const [imageIndex, setImageIndex] = useState(0);
   const imageSrc = imageCandidates[imageIndex] || "";
@@ -495,7 +507,21 @@ export function NFTTile({ nft, onSetProfilePicture = null, onMigrateNft = null, 
       {issuerCollection && (
         <div className="pf-tile-issuer tn-mono" title={issuerCollection}>{issuerCollection}</div>
       )}
-      {badge.canMigrate && typeof onMigrateNft === "function" && (
+      {badge.isMigratedLiveNft && (
+        <div className="pf-tile-proof">
+          {nft.origin?.burnTx && transactionExplorerHref(nft.origin.burnTx, pftlExplorerUrl) && (
+            <a href={transactionExplorerHref(nft.origin.burnTx, pftlExplorerUrl)} onClick={(event) => event.stopPropagation()} rel="noreferrer" target="_blank">
+              Old copy destroyed
+            </a>
+          )}
+          {nft.nftId && (
+            <a href={`https://postfiat.org/explorer/#/nft/${nft.nftId}`} onClick={(event) => event.stopPropagation()} rel="noreferrer" target="_blank">
+              New copy
+            </a>
+          )}
+        </div>
+      )}
+      {nftCanMigrate(nft) && typeof onMigrateNft === "function" && (
         <button
           className="pf-text-button"
           onClick={(event) => {
@@ -504,7 +530,7 @@ export function NFTTile({ nft, onSetProfilePicture = null, onMigrateNft = null, 
           }}
           type="button"
         >
-          Migrate
+          {badge.status === "migrating" ? "Finish moving" : "Move to the new chain"}
         </button>
       )}
       {canBecomeProfilePicture && !selected && typeof onSetProfilePicture === "function" && (

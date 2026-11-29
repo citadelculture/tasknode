@@ -1,0 +1,24 @@
+# systemd --user unit for the NFT migration relay on the relay host.
+# Copy to ~/.config/systemd/user/ and adjust the paths. The environment file is 0600 and holds:
+#   L1_RELAY_TOKEN                  same credential as the L1 relay
+#   NFT_MIGRATION_ENABLED=true
+#   NFT_MIGRATION_ISSUER_KEY_FILE   migration issuer key (transparent-0.key.json)
+#   NFT_MIGRATION_ISSUER_WALLET_DIR directory holding that key and its backup file
+#   NFT_MIGRATION_LEDGER_FILE       durable record of finished and in-flight migrations
+#   NFT_MIGRATION_L1_TOOL           path to scripts/l1-nft-settle.py
+#   NFT_MIGRATION_OLD_CHAIN_WSS     old-chain websocket
+#   NFT_MIGRATION_PINATA_KEYS_FILE  "key:secret", 0600
+# Public entry: tailscale funnel --bg --https=10000 --set-path /nft http://127.0.0.1:8872/nft
+[Unit]
+Description=Task Node NFT migration relay (old chain -> postfiatl1v2)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/var/nft-migration/tasknode
+EnvironmentFile=%h/.config/tasknode/nft-migration-relay.env
+ExecStart=%h/.nvm/versions/node/v24.22.1/bin/node server/l1/nft-migration-relay-server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

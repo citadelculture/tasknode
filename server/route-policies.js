@@ -771,6 +771,15 @@ export const apiRoutePolicies = [
     body: requestBodies.profileNftMintBody,
   },
   {
+    id: "profile_nft_migrate",
+    path: "/api/profile/nft/migrate",
+    methods: ["POST"],
+    auth: "session",
+    unauthenticatedError: "profile_nft_login_required",
+    rateLimit: { limit: 240, windowMs: tenMinutes },
+    body: requestBodies.profileNftMigrateBody,
+  },
+  {
     id: "profile_nft_select",
     path: "/api/profile/nft/select",
     methods: ["POST"],

@@ -1,0 +1,219 @@
+
+/* NFT migration: old chain -> postfiatl1v2 */
+
+.pf-tile-proof {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 4px;
+  font-size: 11.5px;
+}
+
+.pf-tile-proof a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--tn-text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.pf-mig-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(10, 12, 16, 0.55);
+}
+
+.pf-mig-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(86vh, 760px);
+  border: 1px solid var(--tn-border);
+  border-radius: 12px;
+  background: var(--tn-surface);
+  color: var(--tn-text);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.28);
+}
+
+.pf-mig-dialog > header,
+.pf-mig-dialog > footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+}
+
+.pf-mig-dialog > header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--tn-border);
+}
+
+.pf-mig-dialog > header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pf-mig-dialog > footer {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--tn-border);
+}
+
+.pf-mig-close {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tn-text-muted);
+  cursor: pointer;
+}
+
+.pf-mig-close:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pf-mig-intro,
+.pf-mig-summary {
+  margin: 0;
+  padding: 14px 18px 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.pf-mig-intro p {
+  margin: 0 0 8px;
+}
+
+.pf-mig-account {
+  color: var(--tn-text-secondary);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.pf-mig-summary.is-ok {
+  color: var(--tn-success);
+  font-weight: 600;
+}
+
+.pf-mig-summary.has-failed {
+  color: var(--tn-warning);
+  font-weight: 600;
+}
+
+.pf-mig-list {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 12px 18px 14px;
+  overflow: auto;
+  list-style: none;
+}
+
+.pf-mig-row {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--tn-border);
+}
+
+.pf-mig-row:last-child {
+  border-bottom: 0;
+}
+
+.pf-mig-thumb {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  background: var(--tn-surface-hover);
+  overflow: hidden;
+}
+
+.pf-mig-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pf-mig-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.pf-mig-steps {
+  display: grid;
+  gap: 3px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pf-mig-steps li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--tn-text-muted);
+}
+
+.pf-mig-steps li.is-active {
+  color: var(--tn-text);
+  font-weight: 600;
+}
+
+.pf-mig-steps li.is-done {
+  color: var(--tn-success);
+}
+
+.pf-mig-steps li.is-failed {
+  color: var(--tn-danger);
+}
+
+.pf-mig-spin {
+  animation: pf-mig-spin 0.9s linear infinite;
+}
+
+@keyframes pf-mig-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pf-mig-proof {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  color: var(--tn-success);
+  font-weight: 600;
+}
+
+.pf-mig-proof a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--tn-text-secondary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.pf-mig-error {
+  margin: 6px 0 0;
+  color: var(--tn-danger);
+  overflow-wrap: anywhere;
+}
+
+.pf-mig-note {
+  margin-right: auto;
+  color: var(--tn-text-muted);
+  font-size: 12.5px;
+}

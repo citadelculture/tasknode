@@ -42,6 +42,13 @@ export default defineConfig({
               priority: 10,
             },
             {
+              // ML-DSA, used only when a user moves an NFT to the new chain. Kept out of the
+              // key-cryptography chunk so nobody else downloads it.
+              name: "post-quantum-signing",
+              test: /node_modules[\\/]@noble[\\/]post-quantum[\\/]/,
+              priority: 20,
+            },
+            {
               name: "key-cryptography",
               test: /node_modules[\\/](?:@scure|@noble)[\\/]/,
               priority: 10,

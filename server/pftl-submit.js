@@ -759,3 +759,102 @@ export async function readPftlTransaction({ txHash, env = process.env } = {}) {
     if (client.isConnected()) await client.disconnect();
   }
 }
+
+// Pillar 4: the owner burns their old-chain NFT themselves, with the hash of their signed
+// migration claim in the memo. The server prepares the transaction and checks what comes back.
+export async function preparePftNftBurnTransaction({ account, nftokenId, memoTypeHex, memoDataHex, env = process.env } = {}) {
+  const source = String(account || "").trim();
+  if (!isValidClassicAddress(source)) {
+    const error = new Error("source_wallet_invalid");
+    error.status = 400;
+    throw error;
+  }
+  const tokenId = String(nftokenId || "").trim().toUpperCase();
+  const memoType = String(memoTypeHex || "").trim().toUpperCase();
+  const memoData = String(memoDataHex || "").trim().toUpperCase();
+  if (tokenId.length !== 64 || !isHex(tokenId) || !isHex(memoType) || memoData.length !== 64 || !isHex(memoData)) {
+    const error = new Error("nft_burn_fields_invalid");
+    error.status = 400;
+    throw error;
+  }
+  const networkId = configuredNetworkId(env);
+  const timeoutMs = Math.max(3000, Number(env.PFTL_SUBMIT_TIMEOUT_MS || DEFAULT_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS);
+  const { client, endpoint } = await connectPftlClient({ env, timeoutMs });
+  try {
+    const burnTx = applyNetworkId({
+      TransactionType: "NFTokenBurn",
+      Account: source,
+      NFTokenID: tokenId,
+      Memos: [{ Memo: { MemoType: memoType, MemoData: memoData } }],
+    }, networkId);
+    const prepared = applyNetworkId(await client.autofill(burnTx), networkId);
+    const serverInfo = await client.request({ command: "server_info" });
+    applyLastLedgerBuffer(prepared, serverInfo?.result?.info?.validated_ledger?.seq);
+    return { txJson: prepared, fromAddress: source, endpoint, networkId };
+  } finally {
+    try {
+      if (client.isConnected()) await client.disconnect();
+    } catch {
+      // Disconnect errors are non-actionable after prepare.
+    }
+  }
+}
+
+export async function submitSignedPftNftBurnTransaction({
+  signedTxBlob,
+  expectedAccount = "",
+  expectedNftokenId = "",
+  expectedMemoDataHex = "",
+  env = process.env,
+} = {}) {
+  const blob = String(signedTxBlob || "").trim();
+  const fail = (message) => {
+    const error = new Error(message);
+    error.status = 400;
+    return error;
+  };
+  if (!isHex(blob)) throw fail("signed_transaction_blob_invalid");
+  let decoded;
+  try {
+    decoded = decode(blob);
+  } catch {
+    throw fail("signed_transaction_blob_invalid");
+  }
+  const networkId = configuredNetworkId(env);
+  if (!txNetworkIdValid(decoded, networkId)) throw fail(`Signed transaction must include NetworkID ${networkId}.`);
+  const account = String(decoded?.Account || "").trim();
+  if (!account || (expectedAccount && account !== expectedAccount)) throw fail("Signed transaction does not match the linked wallet.");
+  if (decoded?.TransactionType !== "NFTokenBurn") throw fail("Only an NFT burn can be submitted here.");
+  if (String(decoded.NFTokenID || "").toUpperCase() !== String(expectedNftokenId || "").toUpperCase()) {
+    throw fail("Signed transaction burns a different NFT than the one being migrated.");
+  }
+  const memoData = String(decoded?.Memos?.[0]?.Memo?.MemoData || "").toUpperCase();
+  if (!memoData || memoData !== String(expectedMemoDataHex || "").toUpperCase()) {
+    throw fail("Signed transaction does not carry this migration's claim.");
+  }
+  const timeoutMs = Math.max(3000, Number(env.PFTL_SUBMIT_TIMEOUT_MS || DEFAULT_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS);
+  const { client, endpoint } = await connectPftlClient({ env, timeoutMs });
+  try {
+    const result = await client.submitAndWait(blob);
+    const engineResult = result?.result?.meta?.TransactionResult || result?.result?.engine_result || "";
+    if (engineResult !== "tesSUCCESS") {
+      const error = fail(describeEngineResult(engineResult || "unknown"));
+      error.engineResult = engineResult;
+      throw error;
+    }
+    return {
+      ok: true,
+      txHash: result?.result?.hash || result?.result?.tx_json?.hash || null,
+      ledgerIndex: result?.result?.ledger_index || result?.result?.ledgerIndex || null,
+      endpoint,
+      networkId,
+      account,
+    };
+  } finally {
+    try {
+      if (client.isConnected()) await client.disconnect();
+    } catch {
+      // Keep the submit result/error as the actionable outcome.
+    }
+  }
+}

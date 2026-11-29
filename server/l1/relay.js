@@ -10,6 +10,7 @@ import { localRpc } from './read-rpc.js';
 import { getNavcoinRegistry } from './navcoin-registry.js';
 import { L1_SERVER_READ_METHODS, relaySettings } from './release-config.js';
 import { findCustodyMaterial } from '../../src/features/wallet/l1/lib/custody-boundary.js';
+import { createNftMigrationRelay, nftMigrationRelaySettings } from './nft-migration-relay.js';
 
 function json(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -27,8 +28,10 @@ async function readJson(req, maxBytes = 16384) {
 
 // Run only on the trusted host which already reaches wallet-proxy and its
 // validator tunnels. A TLS reverse proxy must forward to this loopback listener.
-// No wallet keys, signer, governance methods or arbitrary destinations exist here.
-export function createRelayServer(env = process.env, injectedRead) {
+// No user wallet keys, governance methods or arbitrary destinations exist here. One service key
+// may be configured: the NFT migration issuer, which can only mint into the migrated-NFT
+// collection and only after this host has itself seen the owner's burn on the old chain.
+export function createRelayServer(env = process.env, injectedRead, injectedNftMigration) {
   const settings = relaySettings({ ...env, L1_RELAY_URL: env.L1_RELAY_PUBLIC_ORIGIN });
   if (!settings || !env.L1_WALLET_PROXY_URL || !env.L1_WALLET_PROXY_ORIGIN
       || (!env.L1_WALLET_PROXY_TOKEN && !env.L1_WALLET_PROXY_TOKEN_FILE)) throw Error('L1 relay configuration incomplete');
@@ -48,6 +51,8 @@ export function createRelayServer(env = process.env, injectedRead) {
   const registry = () => injectedRead ? Promise.reject(Error('unavailable')) : getNavcoinRegistry({ ...env, L1_RELAY_URL: '' });
   const warm = injectedRead ? null : setInterval(() => { registry().catch(() => {}); }, 10000);
   warm?.unref();
+  const nftSettings = injectedNftMigration ? null : nftMigrationRelaySettings(env);
+  const nftMigration = injectedNftMigration || (nftSettings ? createNftMigrationRelay(nftSettings) : null);
   let activeReads = 0;
   const sockets = new Set();
   const server = createServer((req, res) => {
@@ -58,6 +63,15 @@ export function createRelayServer(env = process.env, injectedRead) {
         if (JSON.stringify(coins).includes(settings.token)) throw Error('Unsafe response');
         json(res, 200, { ok: true, coins });
       }).catch(() => { if (!res.headersSent) json(res, 502, { error: 'relay_registry_unavailable' }); else res.destroy(); });
+      return;
+    }
+    if ((req.url === '/nft/migrate' || req.url === '/nft/status') && req.method === 'POST') {
+      if (!nftMigration) { json(res, 404, { error: 'relay_nft_migration_disabled' }); return; }
+      void (async () => {
+        const body = await readJson(req, 65536);
+        const result = req.url === '/nft/migrate' ? nftMigration.start(body) : nftMigration.status(body);
+        json(res, req.url === '/nft/migrate' ? 202 : 200, { ok: true, ...result });
+      })().catch(error => { if (!res.headersSent) json(res, 400, { error: 'relay_nft_request_invalid', reason: String(error?.message || '').slice(0, 80) }); else res.destroy(); });
       return;
     }
     if (req.url === '/read' && req.method === 'POST') {

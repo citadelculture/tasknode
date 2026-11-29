@@ -17,9 +17,15 @@ import {
   CONTENT_KIND,
   SCHEMA_ID,
   VISIBILITY,
+  SIGNATURE_ALGORITHM,
   addressFromPublicKey,
+  computeRawCidV1,
+  encodeEnvelope,
   encodeMessageHeader,
+  envelopeSigningPreimage,
+  sha256Bytes,
   signEnvelopeMlDsa65,
+  verifyEnvelopeRaw,
 } from "./message-protocol.js";
 
 export const MAX_NFT_METADATA_URI_BYTES = 256;
@@ -362,4 +368,68 @@ export function buildSignedNftMetadataEnvelope({
     metadataHash: signed.metadataHashSha3_384,
     issuerAccount: derived,
   };
+}
+
+// A migration claim is signed by the owner's new-chain key, which lives in their wallet. The
+// server builds the exact bytes, the wallet signs the preimage, and the server assembles and
+// verifies the envelope. Nothing secret crosses the wire.
+export function buildUnsignedMigrationClaim({
+  targetChainId,
+  sourceChain,
+  nftokenId,
+  oldOwner,
+  newOwnerAccount,
+  targetCollectionId,
+  migrationIssuerAccount,
+  nowMs = Date.now(),
+} = {}) {
+  const migratedSerial = computeMigratedSerial(sourceChain, nftokenId);
+  const bodyBytes = encodeMigrationClaim({
+    schemaVersion: 1,
+    targetChainId,
+    sourceChain,
+    nftokenId,
+    oldOwner,
+    newOwnerAccount,
+    targetCollectionId,
+    migrationIssuerAccount,
+    migratedSerial,
+    retirementMode: RETIREMENT_MODE.BURN_FIRST,
+    cutoffLedgerIndex: 0,
+    claimedAtUnixMs: nowMs,
+    allowlistCid: null,
+  });
+  const headerBytes = encodeMessageHeader({
+    protocolVersion: 1,
+    chainId: targetChainId,
+    schemaName: "pf.nft.claim.v1",
+    schemaId: SCHEMA_ID.NFT_CLAIM_V1,
+    kind: CONTENT_KIND.NFT,
+    visibility: VISIBILITY.PUBLIC,
+    bodyEncoding: BODY_ENCODING.PROTOBUF,
+    senderAccount: newOwnerAccount,
+    createdAtUnixMs: nowMs,
+  });
+  return {
+    headerBytes,
+    bodyBytes,
+    preimage: envelopeSigningPreimage({ version: 1, headerBytes, bodyBytes }),
+    migratedSerial,
+    targetNftId: computeL1NftId({ chainId: targetChainId, issuer: migrationIssuerAccount, collectionId: targetCollectionId, serial: migratedSerial }),
+  };
+}
+
+export function assembleSignedMigrationClaim({ headerBytes, bodyBytes, publicKey, signature, expectedSenderAccount, expectedChainId }) {
+  const rawEnvelopeBytes = encodeEnvelope({
+    version: 1,
+    headerBytes,
+    encryptionHeaderBytes: Buffer.alloc(0),
+    bodyBytes,
+    signatureAlgorithm: SIGNATURE_ALGORITHM.ML_DSA_65,
+    senderPubkey: Buffer.from(publicKey),
+    signature: Buffer.from(signature),
+  });
+  const check = verifyEnvelopeRaw(rawEnvelopeBytes, { expectedSenderAccount, expectedChainId });
+  if (!check.ok) throw new Error(`claim_signature_invalid:${check.reason}`);
+  return { rawEnvelopeBytes, cid: computeRawCidV1(rawEnvelopeBytes), claimHashHex: sha256Bytes(rawEnvelopeBytes).toString("hex") };
 }
