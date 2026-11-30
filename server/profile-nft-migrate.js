@@ -17,10 +17,22 @@ import { getProfileNft } from "./repositories/profile-nfts.js";
 const HEX = "0123456789abcdefABCDEF";
 const isHex = (value) => typeof value === "string" && value.length > 0 && value.length % 2 === 0 && [...value].every((c) => HEX.includes(c));
 
-function fail(message, status = 400) {
+function fail(message, status = 400, publicMessage = "") {
   const error = new Error(message);
   error.status = status;
+  error.publicMessage = publicMessage;
   return error;
+}
+
+// Moving an NFT burns it on the old chain, which cannot be undone, and the chain it moves to today
+// is a test chain. So new moves are closed unless NFT_MIGRATION_OPEN is set to "true". A move whose
+// burn was already submitted is never blocked: it is owed and must finish.
+const CLOSED_MESSAGE =
+  "Moving NFTs to the new chain is paused until the new chain is live. Nothing was changed. "
+  + "NFTs you have already moved are safe and finish on their own.";
+const OWED_STATUSES = ["burn_submitted", "minting", "minted"];
+export function nftMigrationOpen(env = process.env) {
+  return String(env.NFT_MIGRATION_OPEN || "").toLowerCase() === "true";
 }
 
 export function publicNftMigration(row) {
@@ -191,6 +203,10 @@ export async function profileNftMigrate({
       return { status: 200, body: { ok: true, phase: row?.status || "not_started", migration: publicNftMigration(row) } };
     }
 
+    if (!nftMigrationOpen(env) && !OWED_STATUSES.includes(row?.status)) {
+      throw fail("nft_migration_closed", 403, CLOSED_MESSAGE);
+    }
+
     if (phase === "start") {
       if (row?.status === "minted") return { status: 200, body: { ok: true, phase: "minted", migration: publicNftMigration(row) } };
       if (row && ["burn_submitted", "minting"].includes(row.status)) {
@@ -292,7 +308,11 @@ export async function profileNftMigrate({
   } catch (error) {
     return {
       status: error?.status || 500,
-      body: { ok: false, error: error?.message || "profile_nft_migration_failed", message: error?.message || "NFT migration failed." },
+      body: {
+        ok: false,
+        error: error?.message || "profile_nft_migration_failed",
+        message: error?.publicMessage || error?.message || "NFT migration failed.",
+      },
     };
   }
 }
