@@ -152,6 +152,8 @@ Start here:
 5. [`docs/open-source-readiness.md`](docs/open-source-readiness.md) — publication
    blockers and release checklist.
 
+For public task evidence, see the [URL forms and resolution limits](docs/evidence-url-guide.md).
+
 Production deployment instructions are operator-only until official operations
 are extracted from the candidate public repository. Do not run the Fly deploy
 scripts from an untrusted checkout or against credentials whose target has not

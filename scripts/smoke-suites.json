@@ -5,6 +5,7 @@
     "scripts/task-evidence-file-processing-smoke.mjs"
   ],
   "unit": [
+    "scripts/evidence-url-forms-smoke.mjs",
     "scripts/validator-encrypted-bundle.test.mjs",
     "scripts/account-unlink-provider-smoke.mjs",
     "scripts/agent-quality-gates-smoke.mjs",
