@@ -129,7 +129,16 @@ export function l1Participation(participation, asOf = new Date()) {
 export async function l1BindingParticipation(binding, asOf = new Date(), registryOptions) {
   const registry = await fetchL1Registry(registryOptions);
   const row = registeredL1Validator(registry, { validatorId: binding.validator_id, publicKey: binding.ml_dsa_public_key, chainId: binding.chain_id });
-  return l1RewardEligibility(row, asOf);
+  const evidence = l1RewardEligibility(row, asOf);
+  // A still-fresh pre-rollover snapshot can contain a valid earlier window.
+  // Keep the worker retrying instead of marking the month finally ineligible.
+  // Invalid/insufficient data and the uptime policy keep their existing result.
+  if (evidence.policy === "l1-participation-v1" &&
+      Date.parse(registry.generated_at) < Date.parse(evidence.windowEnd) &&
+      l1Participation(row.participation, registry.generated_at).available) {
+    throw validatorError("l1_registry_window_pending", 503);
+  }
+  return evidence;
 }
 
 export function l1RewardEligibility(row, asOf = new Date(), env = process.env) {
