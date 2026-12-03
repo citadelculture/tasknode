@@ -28,6 +28,7 @@ import {
   formatPftBalance,
   groupWalletTransactions,
   walletBalanceStatusLabel,
+  walletInitiationGiftBannerState,
   walletVaultDisplayState,
 } from "./wallet-state";
 import {
@@ -159,25 +160,21 @@ export function WalletView({
     usage?.availableCreditUsd ??
     wallet?.chatCreditUsd ??
     0;
-  const grantAlreadySent =
-    usdcTopUpGift.reason === "account_registered" ||
-    usdcTopUpGift.grant?.status === "completed";
-  const completedUsdcGrant =
-    usdcTopUpGift.grant?.status === "completed" ? usdcTopUpGift.grant : null;
-  const canClaimUsdcGrant =
-    signedIn &&
-    walletLinked &&
-    vaultUnlocked &&
-    linkedWallet.walletCreatedInAccount === true &&
-    usdcTopUpGift.eligible === true;
-  const showGrantClaimRow = canClaimUsdcGrant && !grantAlreadySent;
-  const showGrantVaultRequiredRow =
-    signedIn &&
-    walletLinked &&
-    !vaultUnlocked &&
-    linkedWallet.walletCreatedInAccount === true &&
-    usdcTopUpGift.eligible === true &&
-    !grantAlreadySent;
+  const {
+    grantAlreadySent,
+    completedGrant,
+    eligibleSource: eligibleGrantSource,
+    amountPft: eligibleGrantAmountPft,
+    showGrantClaimRow,
+    showGrantVaultRequiredRow,
+  } = walletInitiationGiftBannerState({
+    signedIn,
+    walletLinked,
+    linkedWallet,
+    vaultUnlocked,
+    initiationGift,
+    usdcTopUpGift,
+  });
   const showEmailTopUpGrantHint =
     showsEmailTopUpGrantHint({
       initiationGift,
@@ -764,14 +761,14 @@ export function WalletView({
           </p>
         )}
 
-        {grantAlreadySent && completedUsdcGrant && (
+        {grantAlreadySent && completedGrant && (
           <div className="wallet-grant-sent-row" role="status">
             <p>
-              {Number(completedUsdcGrant.amountPft || 12).toLocaleString("en-US")} PFT initiation grant sent to this
+              {Number(completedGrant.amountPft || 12).toLocaleString("en-US")} PFT initiation grant sent to this
               wallet.
             </p>
-            {completedUsdcGrant.txHash && (
-              <small>Tx {shortWalletAddress(completedUsdcGrant.txHash)}</small>
+            {completedGrant.txHash && (
+              <small>Tx {shortWalletAddress(completedGrant.txHash)}</small>
             )}
           </div>
         )}
@@ -780,16 +777,16 @@ export function WalletView({
           <div className="wallet-grant-claim-row">
             <p className="wallet-email-topup-hint">
               Your account qualifies for the{" "}
-              {Number(usdcTopUpGift.amountPft || 12).toLocaleString("en-US")} PFT initiation grant. Unlock the
-              matching local seed vault before sending it.
+              {Number(eligibleGrantAmountPft || 12).toLocaleString("en-US")} PFT initiation{" "}
+              {eligibleGrantSource === "wallet_create" ? "gift" : "grant"}. Unlock the matching local seed vault before
+              sending it.
             </p>
             <button
               className="wallet-mini-action"
-              disabled={!vaultAvailable}
-              onClick={() => setUnlockOpen(true)}
+              onClick={openVaultControl}
               type="button"
             >
-              {vaultAvailable ? "Unlock vault" : "Vault missing"}
+              {vaultAvailable ? "Unlock vault" : "Restore vault"}
             </button>
           </div>
         )}
@@ -798,7 +795,8 @@ export function WalletView({
           <div className="wallet-grant-claim-row">
             <p className="wallet-email-topup-hint">
               Your account qualifies for the{" "}
-              {Number(usdcTopUpGift.amountPft || 12).toLocaleString("en-US")} PFT initiation grant.
+              {Number(eligibleGrantAmountPft || 12).toLocaleString("en-US")} PFT initiation{" "}
+              {eligibleGrantSource === "wallet_create" ? "gift" : "grant"}.
             </p>
             <button
               className="wallet-mini-action"
@@ -806,7 +804,11 @@ export function WalletView({
               onClick={() => claimInitiationGrant()}
               type="button"
             >
-              {grantClaiming ? "Sending..." : "Send 12 PFT grant"}
+              {grantClaiming
+                ? "Sending..."
+                : eligibleGrantSource === "wallet_create"
+                  ? `Retry ${Number(eligibleGrantAmountPft || 12).toLocaleString("en-US")} PFT gift`
+                  : `Send ${Number(eligibleGrantAmountPft || 12).toLocaleString("en-US")} PFT grant`}
             </button>
           </div>
         )}

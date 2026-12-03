@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  loadDurableWalletInitiationContext,
   mergeWalletInitiationGrantStatus,
   reserveWalletInitiationGrantRecord,
   updateWalletInitiationGrantRecord,
@@ -11,13 +12,44 @@ import {
   walletInitiationGrantStatusForState,
 } from "./wallet-initiation-eligibility.js";
 
-export function createRuntimeWalletGrantStore({ state, saveState, safeId, walletCreatedInAccountForRecord } = {}) {
-  function walletInitiationGrantStatus({ accountId = "", walletAddress = "", source = "wallet_create" } = {}) {
-    return walletInitiationGrantStatusForState({ accountId, walletAddress, source, state, safeId, walletCreatedInAccountForRecord });
+export function createRuntimeWalletGrantStore({
+  state,
+  saveState,
+  safeId,
+  walletCreatedInAccountForRecord,
+  loadDurableContext = loadDurableWalletInitiationContext,
+  mergeDurableStatus = mergeWalletInitiationGrantStatus,
+  reserveDurableGrant = reserveWalletInitiationGrantRecord,
+  updateDurableGrant = updateWalletInitiationGrantRecord,
+} = {}) {
+  function walletInitiationGrantStatus({ accountId = "", walletAddress = "", source = "wallet_create", accountOverride, linkedWalletOverride } = {}) {
+    return walletInitiationGrantStatusForState({
+      accountId,
+      walletAddress,
+      source,
+      state,
+      safeId,
+      walletCreatedInAccountForRecord,
+      accountOverride,
+      linkedWalletOverride,
+    });
   }
 
   async function resolveWalletInitiationGrantStatus(params = {}) {
-    return mergeWalletInitiationGrantStatus(walletInitiationGrantStatus(params), params);
+    const normalizedAccountId = params.accountId ? safeId(params.accountId, "account") : "";
+    const durable = normalizedAccountId
+      ? await loadDurableContext({ accountId: normalizedAccountId })
+      : { enabled: false, account: null, linkedWallet: null };
+    const status = walletInitiationGrantStatus({
+      ...params,
+      ...(durable?.enabled
+        ? {
+            accountOverride: durable.account || null,
+            linkedWalletOverride: durable.linkedWallet || null,
+          }
+        : {}),
+    });
+    return mergeDurableStatus(status, params);
   }
 
   async function reserveWalletInitiationGrant({
@@ -43,7 +75,7 @@ export function createRuntimeWalletGrantStore({ state, saveState, safeId, wallet
       createdAt: now, updatedAt: now,
     };
     if (trigger && typeof trigger === "object" && !Array.isArray(trigger)) grant.trigger = trigger;
-    const durable = await reserveWalletInitiationGrantRecord(grant);
+    const durable = await reserveDurableGrant(grant);
     if (!durable.ok) {
       const reason = durable.error || eligibility.reason || "wallet_initiation_not_eligible";
       return {
@@ -58,26 +90,41 @@ export function createRuntimeWalletGrantStore({ state, saveState, safeId, wallet
 
   async function completeWalletInitiationGrant({ grantId = "", txHash = "", faucetAddress = "" } = {}) {
     const grant = (state.walletInitiationGrants || []).find((item) => item?.id === grantId);
-    if (!grant) return { ok: false, status: 404, error: "wallet_initiation_grant_not_found" };
-    grant.status = "completed";
-    grant.txHash = txHash || grant.txHash || null;
-    grant.faucetAddress = faucetAddress || grant.faucetAddress || null;
-    grant.error = "";
-    grant.updatedAt = new Date().toISOString();
-    saveState();
-    await updateWalletInitiationGrantRecord({ grantId, status: "completed", txHash: grant.txHash || "", faucetAddress: grant.faucetAddress || "" });
-    return { ok: true, grant: publicWalletInitiationGrant(grant) };
+    if (grant) {
+      grant.status = "completed";
+      grant.txHash = txHash || grant.txHash || null;
+      grant.faucetAddress = faucetAddress || grant.faucetAddress || null;
+      grant.error = "";
+      grant.updatedAt = new Date().toISOString();
+      saveState();
+    }
+    const durable = await updateDurableGrant({
+      grantId,
+      status: "completed",
+      txHash: grant?.txHash || txHash || "",
+      faucetAddress: grant?.faucetAddress || faucetAddress || "",
+    });
+    if (!grant && (!durable?.ok || durable?.skipped || !durable?.grant)) {
+      return { ok: false, status: 404, error: "wallet_initiation_grant_not_found" };
+    }
+    return { ok: true, grant: durable?.grant || publicWalletInitiationGrant(grant) };
   }
 
   async function failWalletInitiationGrant({ grantId = "", error = "", unknown = false } = {}) {
     const grant = (state.walletInitiationGrants || []).find((item) => item?.id === grantId);
-    if (!grant) return { ok: false, status: 404, error: "wallet_initiation_grant_not_found" };
-    grant.status = unknown ? "unknown" : "failed";
-    grant.error = String(error || "wallet_initiation_failed").slice(0, 240);
-    grant.updatedAt = new Date().toISOString();
-    saveState();
-    await updateWalletInitiationGrantRecord({ grantId, status: grant.status, error: grant.error });
-    return { ok: true, grant: publicWalletInitiationGrant(grant) };
+    const nextStatus = unknown ? "unknown" : "failed";
+    const nextError = String(error || "wallet_initiation_failed").slice(0, 240);
+    if (grant) {
+      grant.status = nextStatus;
+      grant.error = nextError;
+      grant.updatedAt = new Date().toISOString();
+      saveState();
+    }
+    const durable = await updateDurableGrant({ grantId, status: nextStatus, error: nextError });
+    if (!grant && (!durable?.ok || durable?.skipped || !durable?.grant)) {
+      return { ok: false, status: 404, error: "wallet_initiation_grant_not_found" };
+    }
+    return { ok: true, grant: durable?.grant || publicWalletInitiationGrant(grant) };
   }
 
   return {

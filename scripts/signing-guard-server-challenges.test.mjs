@@ -145,6 +145,7 @@ test("every wallet challenge the server issues passes the guard at the browser c
   const transactionClient = { query: async () => ({ rows: [], rowCount: 1 }), on() {}, off() {}, release() {} };
   t.mock.method(pg.Pool.prototype, "connect", async () => transactionClient);
   t.mock.method(pg.Pool.prototype, "query", async (sql) => {
+    if (sql.includes("FROM app_accounts")) return { rows: [] };
     if (sql.includes("FROM account_linked_wallets")) return { rows: [linkedWalletRow(wallet)] };
     if (sql.includes("FROM account_password_credentials")) return { rows: [] };
     if (sql.includes("INSERT INTO auth_challenges")) return { rows: [], rowCount: 1 };

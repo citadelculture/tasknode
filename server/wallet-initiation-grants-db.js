@@ -20,6 +20,48 @@ function publicGrantFromRow(row) {
   };
 }
 
+export async function loadDurableWalletInitiationContext({ accountId = "" } = {}) {
+  if (!databaseEnabled()) return { enabled: false, account: null, linkedWallet: null };
+  const normalizedAccountId = String(accountId || "").trim();
+  if (!normalizedAccountId) return { enabled: true, account: null, linkedWallet: null };
+
+  const [accountResult, walletResult] = await Promise.all([
+    query(
+      `SELECT account_json, status
+         FROM app_accounts
+        WHERE account_id = $1
+        LIMIT 1`,
+      [normalizedAccountId]
+    ),
+    query(
+      `SELECT account_id, wallet_address, status, proof_purpose, wallet_created_in_account, proof_json
+         FROM account_linked_wallets
+        WHERE account_id = $1 AND status = 'linked'
+        LIMIT 1`,
+      [normalizedAccountId]
+    ),
+  ]);
+
+  const accountRow = accountResult.rows[0] || null;
+  const account = accountRow && accountRow.status !== "merged" && accountRow.account_json && typeof accountRow.account_json === "object"
+    ? accountRow.account_json
+    : null;
+  const walletRow = walletResult.rows[0] || null;
+  const proof = walletRow?.proof_json && typeof walletRow.proof_json === "object" ? walletRow.proof_json : {};
+  const linkedWallet = walletRow
+    ? {
+        accountId: walletRow.account_id,
+        address: walletRow.wallet_address,
+        status: walletRow.status || "linked",
+        proofPurpose: walletRow.proof_purpose || proof.purpose || null,
+        walletCreatedInAccount: walletRow.wallet_created_in_account === true,
+        proof,
+      }
+    : null;
+
+  return { enabled: true, account, linkedWallet };
+}
+
 export async function findBlockingWalletInitiationGrant({ accountId = "", walletAddress = "" } = {}) {
   if (!databaseEnabled()) return null;
 
@@ -126,17 +168,19 @@ export async function updateWalletInitiationGrantRecord({
   faucetAddress = "",
   error = "",
 } = {}) {
-  if (!databaseEnabled() || !grantId) return { ok: true, skipped: true };
+  if (!databaseEnabled() || !grantId) return { ok: true, skipped: true, grant: null };
 
-  await query(
+  const result = await query(
     `UPDATE wallet_initiation_grants
         SET status = $2,
             tx_hash = COALESCE(NULLIF($3, ''), tx_hash),
             faucet_address = COALESCE(NULLIF($4, ''), faucet_address),
             error_message = COALESCE(NULLIF($5, ''), error_message),
             updated_at = now()
-      WHERE id = $1`,
+      WHERE id = $1
+      RETURNING *`,
     [grantId, status, txHash || "", faucetAddress || "", error || ""]
   );
-  return { ok: true };
+  const grant = publicGrantFromRow(result.rows[0]);
+  return { ok: Boolean(grant), grant };
 }

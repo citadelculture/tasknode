@@ -240,3 +240,49 @@ export async function copyLinkedWalletAddress({ address, linked, getClipboard, i
   }
   return isCurrent() ? result : "stale";
 }
+
+export function walletInitiationGiftBannerState({
+  signedIn = false,
+  walletLinked = false,
+  linkedWallet = null,
+  vaultUnlocked = false,
+  initiationGift = null,
+  usdcTopUpGift = null,
+} = {}) {
+  const oauthGift = initiationGift || {};
+  const usdcGift = usdcTopUpGift || {};
+  const grantAlreadySent =
+    oauthGift.reason === "account_registered"
+    || oauthGift.grant?.status === "completed"
+    || usdcGift.reason === "account_registered"
+    || usdcGift.grant?.status === "completed";
+  const completedGrant =
+    oauthGift.grant?.status === "completed"
+      ? oauthGift.grant
+      : usdcGift.grant?.status === "completed"
+        ? usdcGift.grant
+        : null;
+  const oauthCreateEligible =
+    Boolean(signedIn)
+    && Boolean(walletLinked)
+    && linkedWallet?.proofPurpose === "wallet_create"
+    && oauthGift.eligible === true
+    && !grantAlreadySent;
+  const usdcTopUpEligible =
+    Boolean(signedIn)
+    && Boolean(walletLinked)
+    && linkedWallet?.walletCreatedInAccount === true
+    && usdcGift.eligible === true
+    && !grantAlreadySent;
+  const eligibleSource = oauthCreateEligible ? "wallet_create" : usdcTopUpEligible ? "usdc_top_up" : null;
+  const activeGift = eligibleSource === "wallet_create" ? oauthGift : eligibleSource === "usdc_top_up" ? usdcGift : null;
+  const amountPft = Number(activeGift?.amountPft || oauthGift.amountPft || usdcGift.amountPft || 12);
+  return {
+    grantAlreadySent,
+    completedGrant,
+    eligibleSource,
+    amountPft,
+    showGrantClaimRow: Boolean(eligibleSource && vaultUnlocked),
+    showGrantVaultRequiredRow: Boolean(eligibleSource && !vaultUnlocked),
+  };
+}

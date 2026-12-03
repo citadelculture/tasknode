@@ -5,6 +5,7 @@ import {
   copyLinkedWalletAddress,
   markWalletBalanceChecking,
   mergeAppStateWithClientWalletBalance,
+  walletInitiationGiftBannerState,
   walletVaultPersistenceDecision,
   walletRestoreAddressDecision,
 } from "../src/features/wallet/wallet-state.js";
@@ -151,4 +152,68 @@ for (const reject of [false, true]) {
   assert.equal(await pendingCopy, "stale");
 }
 
-console.log("wallet state regression ok (including clipboard failure, success and stale completion)");
+const oauthCreateBannerUnlocked = walletInitiationGiftBannerState({
+  signedIn: true,
+  walletLinked: true,
+  linkedWallet: { status: "linked", address: linkedAddress, proofPurpose: "wallet_create", walletCreatedInAccount: true },
+  vaultUnlocked: true,
+  initiationGift: { eligible: true, amountPft: 12 },
+  usdcTopUpGift: { eligible: false, reason: "usdc_top_up_required", amountPft: 12 },
+});
+assert.equal(oauthCreateBannerUnlocked.eligibleSource, "wallet_create");
+assert.equal(oauthCreateBannerUnlocked.showGrantClaimRow, true);
+assert.equal(oauthCreateBannerUnlocked.showGrantVaultRequiredRow, false);
+assert.equal(oauthCreateBannerUnlocked.grantAlreadySent, false);
+
+const oauthCreateBannerLocked = walletInitiationGiftBannerState({
+  signedIn: true,
+  walletLinked: true,
+  linkedWallet: { status: "linked", address: linkedAddress, proofPurpose: "wallet_create", walletCreatedInAccount: true },
+  vaultUnlocked: false,
+  initiationGift: { eligible: true, amountPft: 12 },
+  usdcTopUpGift: { eligible: false, reason: "usdc_top_up_required", amountPft: 12 },
+});
+assert.equal(oauthCreateBannerLocked.eligibleSource, "wallet_create");
+assert.equal(oauthCreateBannerLocked.showGrantClaimRow, false);
+assert.equal(oauthCreateBannerLocked.showGrantVaultRequiredRow, true);
+
+const relinkedBanner = walletInitiationGiftBannerState({
+  signedIn: true,
+  walletLinked: true,
+  linkedWallet: { status: "linked", address: linkedAddress, proofPurpose: "wallet_link", walletCreatedInAccount: false },
+  vaultUnlocked: true,
+  initiationGift: { eligible: true, amountPft: 12 },
+  usdcTopUpGift: { eligible: false, reason: "wallet_create_proof_required", amountPft: 12 },
+});
+assert.equal(relinkedBanner.eligibleSource, null);
+assert.equal(relinkedBanner.showGrantClaimRow, false);
+
+const completedOauthBanner = walletInitiationGiftBannerState({
+  signedIn: true,
+  walletLinked: true,
+  linkedWallet: { status: "linked", address: linkedAddress, proofPurpose: "wallet_create", walletCreatedInAccount: true },
+  vaultUnlocked: true,
+  initiationGift: {
+    eligible: false,
+    reason: "account_registered",
+    amountPft: 12,
+    grant: { status: "completed", amountPft: 12, txHash: "ABCD1234" },
+  },
+  usdcTopUpGift: { eligible: false, reason: "account_registered", amountPft: 12 },
+});
+assert.equal(completedOauthBanner.grantAlreadySent, true);
+assert.equal(completedOauthBanner.completedGrant?.txHash, "ABCD1234");
+assert.equal(completedOauthBanner.showGrantClaimRow, false);
+
+const usdcBanner = walletInitiationGiftBannerState({
+  signedIn: true,
+  walletLinked: true,
+  linkedWallet: { status: "linked", address: linkedAddress, proofPurpose: "wallet_create", walletCreatedInAccount: true },
+  vaultUnlocked: true,
+  initiationGift: { eligible: false, reason: "email_ineligible", amountPft: 12 },
+  usdcTopUpGift: { eligible: true, amountPft: 12 },
+});
+assert.equal(usdcBanner.eligibleSource, "usdc_top_up");
+assert.equal(usdcBanner.showGrantClaimRow, true);
+
+console.log("wallet state regression ok (including clipboard failure, success, stale completion and initiation gift retry state)");

@@ -60,6 +60,8 @@ export function walletInitiationGrantStatusForState({
   state = {},
   safeId,
   walletCreatedInAccountForRecord,
+  accountOverride,
+  linkedWalletOverride,
 } = {}) {
   const normalizedAccountId = accountId ? safeId(accountId, "account") : "";
   const normalizedWalletAddress = String(walletAddress || "").trim();
@@ -69,7 +71,7 @@ export function walletInitiationGrantStatusForState({
   const unavailable = (reason, message, extra = {}) => ({ eligible: false, reason, amountPft, amountDrops, message, ...extra });
   const available = (extra = {}) => ({ eligible: true, reason: null, amountPft, amountDrops, ...extra });
   if (!normalizedAccountId) return unavailable("login_required", "Sign in with GitHub, X, Telegram, or Discord before claiming the wallet initiation gift.");
-  const account = state.accounts?.[normalizedAccountId];
+  const account = accountOverride !== undefined ? accountOverride : state.accounts?.[normalizedAccountId];
   if (!account) return unavailable("account_not_found", "The signed-in account was not found.");
   const identities = walletInitiationIdentities(account);
   const emailHash = walletInitiationEmailHash(account);
@@ -106,10 +108,17 @@ export function walletInitiationGrantStatusForState({
     return walletGrant ? unavailable("wallet_registered", "This wallet address is already registered for a wallet initiation gift.", { grant: publicWalletInitiationGrant(walletGrant) }) : null;
   };
   if (normalizedSource === "usdc_top_up") {
-    const linkedWallet = state.accountWallets?.[normalizedAccountId] || null;
+    const linkedWallet = linkedWalletOverride !== undefined
+      ? linkedWalletOverride
+      : (state.accountWallets?.[normalizedAccountId] || null);
     if (!linkedWallet?.address || linkedWallet.status !== "linked") return unavailable("wallet_not_linked", "Create and link a PFT wallet before the USDC top-up grant can be sent.");
     if (normalizedWalletAddress && linkedWallet.address !== normalizedWalletAddress) return unavailable("wallet_mismatch", "The linked wallet does not match the wallet selected for the USDC top-up grant.");
-    if (linkedWallet.proof?.purpose !== "wallet_create" && !walletCreatedInAccountForRecord(normalizedAccountId, linkedWallet)) return unavailable("wallet_create_proof_required", "The USDC top-up PFT grant is only available for wallets created in this account.");
+    const createdInAccount =
+      linkedWallet.walletCreatedInAccount === true
+      || linkedWallet.proofPurpose === "wallet_create"
+      || linkedWallet.proof?.purpose === "wallet_create"
+      || Boolean(walletCreatedInAccountForRecord?.(normalizedAccountId, linkedWallet));
+    if (!createdInAccount) return unavailable("wallet_create_proof_required", "The USDC top-up PFT grant is only available for wallets created in this account.");
     const walletBlock = walletRegistered(linkedWallet.address);
     if (walletBlock) return walletBlock;
     return available({ source: "usdc_top_up", provider: "ethereum_usdc_top_up", identities: [], emailHash, message: `${amountPft.toLocaleString("en-US")} PFT grant available after a qualifying USDC top-up.` });

@@ -15,7 +15,10 @@
     "ripple-binary-codec": "^2.7.0",
     "ripple-keypairs": "^2.0.0",
     "sharp": "^0.35.5",
-    "ws": "^8.21.3",
+    "ws": "^8.23.1",
     "xrpl": "^4.6.0"
+  },
+  "overrides": {
+    "ws": "$ws"
   }
 }
