@@ -76,7 +76,14 @@ assert.equal(namedReviewCalls, 1, "Naming must share the image review call");
 assert.equal(reviewedImage.title, "The Folded Circuit");
 const unnamedReview = await reviewRenderedProfileNftImage({ imageBase64: "fixture", env, fetchImpl: async () => respond({ approved: true, privacy_violations: [], art_direction_violations: [], title: "Profile Pic NFT" }) });
 assert.equal(unnamedReview.title, "", "An invalid name must trigger naming recovery, not discard an approved image");
-await assert.rejects(reviewRenderedProfileNftImage({ imageBase64: "fixture", env, fetchImpl: async () => respond({ approved: "true", privacy_violations: [], art_direction_violations: [], title: "The Folded Circuit" }) }));
+// Pressing generate must produce a portrait: an art-direction opinion is recorded and never stops the picture.
+const opinion = await reviewRenderedProfileNftImage({ imageBase64: "fixture", env, fetchImpl: async () => respond({ approved: false, privacy_violations: [], art_direction_violations: ["prompt_mismatch", "palette_or_style_mismatch"], title: "The Folded Circuit" }) });
+assert.equal(opinion.approved, true);
+assert.equal(opinion.title, "The Folded Circuit");
+assert.deepEqual(opinion.artDirectionNotes, ["prompt_mismatch", "palette_or_style_mismatch"]);
+// A privacy finding, or a reply with no usable privacy list, still stops it.
+await assert.rejects(reviewRenderedProfileNftImage({ imageBase64: "fixture", env, fetchImpl: async () => respond({ approved: false, privacy_violations: ["text"], art_direction_violations: [], title: "The Folded Circuit" }) }), { code: "profile_nft_generated_image_privacy_rejected" });
+await assert.rejects(reviewRenderedProfileNftImage({ imageBase64: "fixture", env, fetchImpl: async () => respond({ approved: true, art_direction_violations: [], title: "The Folded Circuit" }) }), { code: "profile_nft_generated_image_privacy_rejected" });
 for (const title of [undefined, "", "ab", "x".repeat(81), "Profile Pic NFT", "Task Node Profile Picture", "Techno Mordor", "Contact @private_handle", "https://private.example/name", "Hidden\nTitle"]) {
   assert.throws(() => validateProfileNftTitle(title), { message: "profile_nft_title_invalid" });
 }

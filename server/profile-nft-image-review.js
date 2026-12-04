@@ -41,19 +41,22 @@ export async function reviewRenderedProfileNftImage({ imageBase64, mimeType = "i
   const artDirectionViolations = Array.isArray(review.art_direction_violations)
     ? [...new Set(review.art_direction_violations)]
     : ["review_invalid"];
-  if (review.approved !== true || Object.keys(review).length !== 4 || privacyViolations.length || artDirectionViolations.length) {
-    const code = privacyViolations.length ? "profile_nft_generated_image_privacy_rejected" : "profile_nft_generated_image_art_direction_rejected";
-    throw Object.assign(new Error(code), {
-      code,
+  // Pressing generate must produce a portrait. Only a privacy finding (text, a logo, a real person, a wallet…) stops a
+  // picture, because that cannot be undone once it is public. An art-direction opinion never does: it is recorded and
+  // the picture is kept. Rejecting on taste cost members three paid renders and a failed generation.
+  if (privacyViolations.length) {
+    throw Object.assign(new Error("profile_nft_generated_image_privacy_rejected"), {
+      code: "profile_nft_generated_image_privacy_rejected",
       privacyViolations,
       artDirectionViolations,
     });
   }
+  if (artDirectionViolations.length) console.info("profile_nft_image_art_direction_noted", { findings: artDirectionViolations });
   let title = "";
   try { title = validateProfileNftTitle(review.title); } catch (error) {
     if (error.message !== "profile_nft_title_invalid") throw error;
     // Preserve the approved image. The worker checkpoints it before obtaining
     // a replacement model title, and never publishes an invalid name.
   }
-  return { approved: true, model: result.model, title, titlePromptDigest: profileNftTitlePromptDigest };
+  return { approved: true, model: result.model, title, titlePromptDigest: profileNftTitlePromptDigest, artDirectionNotes: artDirectionViolations };
 }

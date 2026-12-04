@@ -77,8 +77,8 @@ await assert.rejects(composeProfileNftBadge({ imageBytes: await fakeRender({ tra
 const empty = await sharp({ create: { width: 256, height: 256, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
 await assert.rejects(composeProfileNftBadge({ imageBytes: empty, artSpec: spec }), { code: "profile_nft_badge_cutout_failed" });
 await assert.rejects(composeProfileNftBadge({ imageBytes: Buffer.alloc(0), artSpec: spec }), { code: "profile_nft_badge_image_missing" });
-// A figure with no light in the member's second color is refused: the badge would lose half its identity.
-await assert.rejects(composeProfileNftBadge({ imageBytes: await fakeRender({ light: null }), artSpec: spec }), { code: "profile_nft_badge_light_missing" });
+// A figure with no light in the member's second color is still a portrait: it composes, and reports no light.
+assert.equal((await composeProfileNftBadge({ imageBytes: await fakeRender({ light: null }), artSpec: spec })).light, 0);
 // Every pair of the five colors composes, including black as the light (drawn as cored ticks) and black or white as the disc.
 for (const first of Object.keys(PROFILE_NFT_BADGE.colors)) for (const second of Object.keys(PROFILE_NFT_BADGE.colors)) {
   if (first === second) continue;
@@ -115,8 +115,8 @@ assert.notEqual(profileNftArtSeed("acct_email_x", secretEnv), profileNftArtSeed(
 for (const code of ["profile_nft_badge_cutout_failed", "profile_nft_badge_light_missing"]) assert.equal(classifyProfileNftGenerationFailure(Object.assign(new Error(code), { code })).code, code);
 // Bluish steel and warm skin are not mistaken for a blue or red light; a teal-green and a slightly off white still count.
 const lightOnly = (color, second) => composeProfileNftBadge({ imageBytes: fakeRenderSync(color), artSpec: { ...spec, colors: ["blue" === second ? "red" : "blue", second] } });
-await assert.rejects(async () => lightOnly([92, 104, 128], "blue"), { code: "profile_nft_badge_light_missing" });
-await assert.rejects(async () => lightOnly([196, 148, 110], "red"), { code: "profile_nft_badge_light_missing" });
+assert.equal((await lightOnly([92, 104, 128], "blue")).light, 0);
+assert.equal((await lightOnly([196, 148, 110], "red")).light, 0);
 assert.ok((await lightOnly([20, 170, 120], "green")).light >= PROFILE_NFT_BADGE.minLight);
 assert.ok((await lightOnly([236, 236, 230], "white")).light >= PROFILE_NFT_BADGE.minLight);
 // The top rank and near-total machines have no face at all: a hashed human face must never appear under a faceless helm.
@@ -142,4 +142,4 @@ assert.deepEqual(profileNftColors({ red: 50, green: 50, black: 50, blue: 50, whi
 assert.ok(renderProfileNftArtPrompt(fixture).includes(`COLORS: first (added by software, do not draw it) ${spec.colors[0]}; second (the one light on the figure) ${spec.colors[1]}.`));
 // Black as the second color is drawn as a dead light, and the prompt says so.
 assert.ok(renderProfileNftArtPrompt({ ...fixture, color_scores: { red: 0, green: 0, black: 50, blue: 100, white: 0 } }).includes("black: the light is dead"));
-console.log(JSON.stringify({ ok: true, checks: ["frame drawn in code", "drawing kept as drawn", "ring never covered", "rank ring", "refuses opaque or empty render", "missing light refused", "all color pairs", "fixed rank gear", "assigned feature", "keyed seed", "badge failure codes", "light by hue", "oversized figure clipped", "colors picked against the community average", "deterministic face"] }));
+console.log(JSON.stringify({ ok: true, checks: ["frame drawn in code", "drawing kept as drawn", "ring never covered", "rank ring", "refuses opaque or empty render", "missing light kept", "all color pairs", "fixed rank gear", "assigned feature", "keyed seed", "badge failure codes", "light by hue", "oversized figure clipped", "colors picked against the community average", "deterministic face"] }));

@@ -234,7 +234,8 @@ assert.ok(!JSON.stringify(reviewRequest.messages).includes("SecretProjectZephyr"
 assert.ok(JSON.stringify(reviewRequest.messages).includes("fictional illustrated central avatar"));
 assert.ok(JSON.stringify(reviewRequest.messages).includes("identifiable_real_person"));
 
-await assert.rejects(
+// An art-direction opinion is recorded and never stops the picture.
+const artOpinion = await
   reviewRenderedProfileNftImage({
     imageBase64: "aW1hZ2U=",
     sanitizedPrompt: alternate.prompt,
@@ -261,9 +262,10 @@ await assert.rejects(
         { status: 200 }
       );
     },
-  }),
-  /profile_nft_generated_image_art_direction_rejected/
-);
+  });
+assert.deepEqual(artOpinion.artDirectionNotes, ["generic_or_stock", "no_clear_action"]);
+assert.equal(artOpinion.approved, true);
+
 
 console.log(
   JSON.stringify({ ok: true, ambientCalls, promptDigest: rendered.promptDigest.slice(0, 12) })

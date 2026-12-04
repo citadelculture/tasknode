@@ -4,8 +4,8 @@ import { PROFILE_NFT_BADGE } from "../shared/profile-nft-art.js";
 // The image model draws the member: a pixel-art head and shoulders on a transparent
 // background. That drawing is kept as drawn. This step adds what must be the same
 // for everyone and exact: a flat disc in the member's first color behind the head,
-// and a ring of twelve ticks, lit up to the rank, in the second. It also refuses a
-// render with no cut-out figure or without the member's light.
+// and a ring of twelve ticks, lit up to the rank, in the second. It refuses only a
+// render with no cut-out figure at all.
 
 const { grid: GRID, scale: SCALE, colors: COLORS, greys: GREYS, skin: SKIN, discs: DISCS, frame: FRAME, dim: DIM, fit: FIT, minLight: MIN_LIGHT } = PROFILE_NFT_BADGE;
 const fail = (code) => { throw Object.assign(new Error(code), { code }); };
@@ -112,7 +112,8 @@ export async function composeProfileNftBadge({ imageBytes, artSpec } = {}) {
   // No transparent background came back, or almost nothing was drawn: do not mint it.
   if (raw.info.channels < 4 || coverage < 0.1 || filled > 0.9) fail("profile_nft_badge_cutout_failed");
   const light = palette.second === "black" ? 0 : cells.reduce((n, color) => n + (color === palette.accent ? 1 : 0), 0);
-  if (palette.second !== "black" && light < MIN_LIGHT) fail("profile_nft_badge_light_missing");
+  // A drawing without the member's light is still a portrait: it is kept, and the ring carries the second color.
+  if (palette.second !== "black" && light < MIN_LIGHT) console.info("profile_nft_badge_light_missing", { light });
   // The frame is drawn here on the coarse grid: disc in the first color, ring of rank ticks in the second.
   const size = GRID * SCALE, frame = Buffer.alloc(GRID * GRID * 3);
   for (let cy = 0; cy < GRID; cy++) for (let cx = 0; cx < GRID; cx++) frame.set(frameCell(cx, cy, palette, artSpec.creature_level), (cy * GRID + cx) * 3);
