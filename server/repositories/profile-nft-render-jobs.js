@@ -56,7 +56,7 @@ export function withProfileNftRenderClaim(job, work) {
 
 export function saveProfileNftArtSpec(job, prepared) {
   return withProfileNftRenderClaim(job, (client) => client.query(`UPDATE profile_nft_render_jobs
-    SET sanitized_prompt=$2,art_spec=$3::jsonb,prompt_digest=$4,template_digest=$5,style_preference='',updated_at=now() WHERE id=$1`,
+    SET sanitized_prompt=$2,art_spec=$3::jsonb,prompt_digest=$4,template_digest=$5,style_preference='',render_asset='{}'::jsonb,updated_at=now() WHERE id=$1`,
   [job.id,prepared.prompt,JSON.stringify(prepared.artSpec),prepared.promptDigest,prepared.templateDigest]));
 }
 

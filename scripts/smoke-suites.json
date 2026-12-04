@@ -116,6 +116,7 @@
     "scripts/profile-daily-airdrop-recovery-smoke.mjs",
     "scripts/profile-daily-airdrop-worker-smoke.mjs",
     "scripts/profile-nft-art-smoke.mjs",
+    "scripts/profile-nft-badge-smoke.mjs",
     "scripts/profile-nft-cid-repin-smoke.mjs",
     "scripts/profile-nft-daily-worker-smoke.mjs",
     "scripts/profile-nft-flow-smoke.mjs",

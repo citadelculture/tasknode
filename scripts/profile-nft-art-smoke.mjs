@@ -24,15 +24,15 @@ const fetchImpl = async (url, init) => {
 };
 const prepared = await createProfileNftArtSpec({ sourcePacket, env, fetchImpl });
 assert.equal(calls, 2);
-assert.equal(prepared.artSpec.creature, "Wyvern");
-assert.equal(prepared.artSpec.version, "techno-mordor-v2");
+assert.equal(prepared.artSpec.creature, "Overwatch");
+assert.equal(prepared.artSpec.version, "pft-operator-v1");
 for (const value of ["SecretProject", "work_1", "Private completion evidence", "evidence_refs"]) assert.equal(prepared.prompt.includes(value), false);
 assert.equal(Object.hasOwn(prepared.artSpec, "evidence_refs"), false);
 assert.ok(prepared.prompt.length > 2000);
 for (const [hyperstition, creature_level] of [[1,0],[95,2],[30,8],[100,11]]) {
   assert.equal(validateProfileNftArtSpec({ ...spec, hyperstition, creature_level }).creature_level, creature_level);
 }
-for (const patch of [{ hyperstition: 101 }, { creature_level: 12 }, { creature_level: "6" }, { colors: ["red","red"] }, { colors: ["cyan","green"] }, { evidence_refs: ["task_other_account"] }, { accountId: "private" }]) {
+for (const patch of [{ hyperstition: 101 }, { creature_level: 12 }, { creature_level: "6" }, { colors: ["red","green"] }, { color_scores: { red: 1, green: 2, black: 3, blue: 4 } }, { color_scores: { red: 1, green: 2, black: 3, blue: 4, white: 101 } }, { color_scores: { red: 1, green: 2, black: 3, blue: 4, white: 5, cyan: 6 } }, { color_scores: ["red","green"] }, { evidence_refs: ["task_other_account"] }, { accountId: "private" }]) {
   assert.throws(() => validateProfileNftArtSpec({ ...spec, ...patch }, sourcePacket));
 }
 for (const leak of ["SecretProjectZephyr9081726354", "https://private.example/document", "@private_handle", "work_1"]) {
@@ -52,11 +52,12 @@ assert.equal(profileNftCompletionTimeoutMs({ PROFILE_NFT_COMPLETION_TIMEOUT_MS: 
 assert.equal(profileNftCompletionTimeoutMs({ PROFILE_NFT_COMPLETION_TIMEOUT_MS: "5000000" }), 900_000);
 assert.equal(profileNftCompletionTimeoutMs({ PROFILE_NFT_COMPLETION_TIMEOUT_MS: "nope" }), 600_000);
 let imageRequests = 0;
-await renderProfileNftImage({ prompt: prepared.prompt, size: "1024x1024", quality: "high", outputFormat: "png", env: { PROFILE_NFT_OPENAI_API_KEY: "fixture-image" }, fetchImpl: async (url, init) => {
+await renderProfileNftImage({ prompt: prepared.prompt, size: "1024x1024", quality: "high", outputFormat: "png", background: "transparent", env: { PROFILE_NFT_OPENAI_API_KEY: "fixture-image" }, fetchImpl: async (url, init) => {
   imageRequests++;
   assert.equal(url, "https://api.openai.com/v1/images/generations");
   const body = JSON.parse(init.body);
-  assert.deepEqual(Object.keys(body).sort(), ["model","n","output_format","prompt","quality","size"]);
+  assert.deepEqual(Object.keys(body).sort(), ["background","model","n","output_format","prompt","quality","size"]);
+  assert.equal(body.background, "transparent");
   assert.equal(body.prompt, renderProfileNftArtPrompt(spec));
   assert.equal(init.body.includes("SecretProject"), false);
   return new Response(JSON.stringify({ data: [{ b64_json: "fixture" }] }));
@@ -93,6 +94,6 @@ assert.equal(failure.retryable, true);
 assert.equal(classifyProfileNftGenerationFailure({ status: 401 }).retryable, false);
 const minted = metadataForNft({ title: reviewedImage.title, metadataJson: { art: prepared.artSpec }, imageCid: "fixture" });
 assert.equal(minted.name, reviewedImage.title);
-assert.equal(minted.attributes.find((trait) => trait.trait_type === "Creature").value, "Wyvern");
+assert.equal(minted.attributes.find((trait) => trait.trait_type === "Rank").value, "Overwatch");
 assert.equal(minted.art.hyperstition, 74);
 console.log(JSON.stringify({ ok: true, checks: ["Kimi K3 pinned", "ZDR request", "no Ambient fallback", "independent axes", "typed schema rejection", "privacy and injection rejection", "OpenAI allowlist", "vision review", "safe errors", "mint traits"] }));

@@ -3,6 +3,8 @@ const privateFailures = new Set([
   "profile_nft_spec_invalid", "profile_nft_spec_grounding_invalid", "profile_nft_spec_digest_mismatch",
   "profile_nft_generated_image_privacy_rejected", "profile_nft_generated_image_art_direction_rejected",
   "profile_nft_title_invalid",
+  // The render could not be made into a badge: no cut-out figure, or no light in the member's second color.
+  "profile_nft_badge_cutout_failed", "profile_nft_badge_light_missing",
 ]);
 const configFailures = new Set(["profile_nft_openai_not_configured", "profile_nft_zdr_not_configured", "pinata_not_configured"]);
 

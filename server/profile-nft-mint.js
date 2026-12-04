@@ -32,8 +32,9 @@ export function metadataForNft(nft = {}) {
     attributes: [
       ...(nft.metadataJson?.art ? [
         { trait_type: "Collection", value: PROFILE_NFT_TITLE },
-        { trait_type: "Creature", value: nft.metadataJson.art.creature },
-        { trait_type: "Creature level", value: nft.metadataJson.art.creature_level },
+        // Operator badges have ranks; the earlier ink portraits had creatures. The stored field names are shared.
+        { trait_type: nft.metadataJson.art.color_scores ? "Rank" : "Creature", value: nft.metadataJson.art.creature },
+        { trait_type: nft.metadataJson.art.color_scores ? "Rank level" : "Creature level", value: nft.metadataJson.art.creature_level },
         { trait_type: "Hyperstition", value: nft.metadataJson.art.hyperstition, max_value: 100 },
         { trait_type: "Bread and Circuses", value: nft.metadataJson.art.bread_and_circuses, max_value: 100 },
         { trait_type: "Hostile AGI", value: nft.metadataJson.art.hostile_agi, max_value: 100 },

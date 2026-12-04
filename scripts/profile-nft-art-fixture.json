@@ -4,15 +4,18 @@
   "hostile_agi": 79,
   "creature_level": 6,
   "momentum": "rapid",
-  "colors": [
-    "green",
-    "blue"
-  ],
-  "form": "A sharp faced wyvern with folded mechanical wings and an asymmetric armored jaw, drawn as a single powerful central figure.",
-  "pose": "Leaning over an abstract jointed mechanism, one talon bracing the tool and the other extending forward in decisive motion.",
-  "details": "Interlocking unmarked rings, etched feather plates and an irregular mantle of cables suggest coordinated work without showing any readable artifacts.",
-  "environment": "A sparse industrial arch opens behind the head, with generous warm paper negative space separating the wings from the frame.",
-  "ink": "Deep expressive cross hatching and blue shadows meet green sparks along the leading edge of the wings, with swift broken lines conveying momentum.",
+  "color_scores": {
+    "red": 20,
+    "green": 75,
+    "black": 10,
+    "blue": 60,
+    "white": 35
+  },
+  "form": "A wide flat lens housing bolted to the left side of the skull, as large as an ear and standing well clear of the outline. The left half of the face from brow to cheekbone is steel plate; the rest is skin.",
+  "pose": "The head is level and turned slightly to the viewer's right.",
+  "details": "A thick cable from the housing down into the collar, and a narrow steel jaw brace on the left side.",
+  "environment": "Transparent background; nothing behind the figure.",
+  "ink": "The single light is the lens over the left eye. The plate and housing are steel grey, the collar and cable black.",
   "evidence_refs": [
     "work_1"
   ]

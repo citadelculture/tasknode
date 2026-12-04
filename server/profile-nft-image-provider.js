@@ -6,7 +6,7 @@ function safeText(value = "", max = 10000) {
   return String(value || "").trim().slice(0, max);
 }
 
-export async function renderProfileNftImage({ prompt, model = PROFILE_NFT_IMAGE_MODEL, size, quality, outputFormat, env = process.env, fetchImpl = fetch, signal } = {}) {
+export async function renderProfileNftImage({ prompt, model = PROFILE_NFT_IMAGE_MODEL, size, quality, outputFormat, background, env = process.env, fetchImpl = fetch, signal } = {}) {
   const apiKey = safeText(env.PROFILE_NFT_OPENAI_API_KEY, 10000);
   if (!apiKey) throw Object.assign(new Error("profile_nft_openai_not_configured"), { status: 503 });
   const sanitizedPrompt = safeText(prompt, 8000);
@@ -20,7 +20,7 @@ export async function renderProfileNftImage({ prompt, model = PROFILE_NFT_IMAGE_
       method: "POST",
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
       signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
-      body: JSON.stringify({ model, prompt: sanitizedPrompt, size, quality, output_format: outputFormat, n: 1 }),
+      body: JSON.stringify({ model, prompt: sanitizedPrompt, size, quality, output_format: outputFormat, n: 1, ...(background ? { background } : {}) }),
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error("profile_nft_openai_http_error"), { status: response.status });

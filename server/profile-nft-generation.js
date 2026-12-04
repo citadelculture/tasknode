@@ -33,7 +33,7 @@ export async function profileNftGenerateStart({ method, payload = {}, session = 
       const nft = await createGeneratingProfileNft({
         accountId: session.accountId,
         walletAddress: safeText(state?.wallet?.pftWallet?.address || state?.session?.walletLink?.address, 120),
-        title: PROFILE_NFT_TITLE, description: "An original ink profile picture inspired by completed work. The art guide and anonymous art traits are public; task history stays private.",
+        title: PROFILE_NFT_TITLE, description: "An original pixel-art operator badge earned through completed work. The art guide and anonymous art traits are public; task history stays private.",
         promptSource: PROFILE_NFT_ART_VERSION, model: PROFILE_NFT_IMAGE_MODEL, size, quality, outputFormat,
       });
       // Ignore client history, context documents, identity and claimed scores.

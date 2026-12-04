@@ -14,8 +14,10 @@ import { claimProfileNftRenderJob, withProfileNftRenderClaim, completeProfileNft
 import { createGeneratedProfileNft, getProfileNft, getPublicProfileHeroNft, setSelectedProfileNft } from "../server/repositories/profile-nfts.js";
 import { listDailyProfileNftCandidates, createDailyProfileNftAward, markDailyProfileNftAwardRunning } from "../server/repositories/profile-nft-daily-awards.js";
 import { metadataForNft } from "../server/profile-nft-mint.js";
+import { PROFILE_NFT_BADGE } from "../shared/profile-nft-art.js";
 
 assert.ok(databaseEnabled(), "Run against an isolated fixture database");
+process.env.PROFILE_NFT_ART_SECRET = "fixture-art-secret-".padEnd(64, "x");
 assert.ok(new URL(process.env.DATABASE_URL).pathname.endsWith("_test"), "Use a disposable *_test database");
 const prefix = `nft_pipeline_${randomUUID()}`;
 const ids = ["zero","two","mixed","personal","network","rejected","with_art"].map((name) => `${prefix}_${name}`);
@@ -64,7 +66,7 @@ try {
   assert.equal((await query("SELECT profile_nft_id FROM profile_nft_daily_awards WHERE id=$1", [award.id])).rows[0].profile_nft_id, nftId);
   let preparations = 0;
   const deps = {
-    prepare: async ({ sourcePacket }) => { preparations++; assert.equal(sourcePacket.metrics.completed_tasks, 3); assert.equal(JSON.stringify(sourcePacket).includes("FORGED"), false); return prepared; },
+    prepare: async ({ sourcePacket, seed }) => { preparations++; assert.match(seed, /^[0-9a-f]{64}$/, "the worker passes the keyed seed, never the account id"); assert.equal(sourcePacket.metrics.completed_tasks, 3); assert.equal(JSON.stringify(sourcePacket).includes("FORGED"), false); return prepared; },
     render: async () => { throw Object.assign(new Error("temporary image outage"), { status: 503 }); },
     review: async () => ({ approved: true, title: "The Folded Circuit", model: "moonshotai/kimi-k3", titlePromptDigest: "title_fixture" }),
     name: async () => { throw new Error("New renders must be named in image review"); },
@@ -74,10 +76,11 @@ try {
   assert.equal(first.ok, false);
   const saved = (await query("SELECT * FROM profile_nft_render_jobs WHERE profile_nft_id=$1", [nftId])).rows[0];
   assert.equal(saved.status, "queued");
-  assert.equal(saved.art_spec.version, "techno-mordor-v2");
+  assert.equal(saved.art_spec.version, "pft-operator-v1");
   assert.equal(saved.style_preference, "");
   await query("UPDATE profile_nft_render_jobs SET available_at=now() WHERE id=$1", [saved.id]);
-  deps.render = async ({ prompt: received }) => { assert.equal(received,prompt); return { data: [{ b64_json: (await sharp({ create: { width: 512, height: 512, channels: 3, background: "#537449" } }).png().toBuffer()).toString("base64") }] }; };
+  // The worker asks for a transparent background and mints the badge it composes from the render, so the fixture is a grey figure on transparency carrying a light in the member's second color.
+  deps.render = async ({ prompt: received, background, outputFormat }) => { assert.equal(received,prompt); assert.equal(background, "transparent"); assert.equal(outputFormat, "png"); return { data: [{ b64_json: (await sharp({ create: { width: 512, height: 512, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: await sharp({ create: { width: 320, height: 360, channels: 4, background: "#6c717b" } }).png().toBuffer(), left: 96, top: 120 }, { input: await sharp({ create: { width: 48, height: 24, channels: 4, background: PROFILE_NFT_BADGE.colors[prepared.artSpec.colors[1]] } }).png().toBuffer(), left: 200, top: 240 }]).png().toBuffer()).toString("base64") }] }; };
   assert.equal((await runProfileNftRenderWorkerOnce({ deps })).ok, true);
   assert.equal(preparations, 1, "Retry must reuse the approved spec");
   const nft = await getProfileNft({ accountId: withArt, nftId });
@@ -85,7 +88,7 @@ try {
   assert.equal(nft.title, "The Folded Circuit");
   assert.equal(metadataForNft(nft).name, nft.title);
   assert.equal(nft.metadataJson.naming.promptDigest, "title_fixture");
-  assert.equal(nft.metadataJson.art.creature, "Wyvern");
+  assert.equal(nft.metadataJson.art.creature, "Overwatch");
   const thumbnail = await readStoredProfileNftThumbnail({ cid: nft.imageCid, size: 96, format: "webp" });
   assert.equal(thumbnail.cache, "render_checkpoint");
   assert.equal((await sharp(thumbnail.bytes).metadata()).width, 96);
@@ -101,12 +104,25 @@ try {
   // A pre-naming image checkpoint can gain a model title without an image call.
   await query("UPDATE profile_nft_render_jobs SET status='queued',attempt_count=0,available_at=now(),render_asset=render_asset-'title' WHERE id=$1", [saved.id]);
   let legacyNames = 0;
-  deps.name = async ({ artSpec }) => { legacyNames++; assert.equal(artSpec.creature, "Wyvern"); return { title: "Keeper of the Bent Wing", model: "moonshotai/kimi-k3", titlePromptDigest: "title_fixture" }; };
+  deps.name = async ({ artSpec }) => { legacyNames++; assert.equal(artSpec.creature, "Overwatch"); return { title: "Keeper of the Bent Wing", model: "moonshotai/kimi-k3", titlePromptDigest: "title_fixture" }; };
   assert.equal((await runProfileNftRenderWorkerOnce({ deps })).ok, true);
   assert.equal(legacyNames, 1);
   const namedLegacy = await getProfileNft({ accountId: withArt, nftId });
   assert.equal(namedLegacy.title, "Keeper of the Bent Wing");
   assert.equal(namedLegacy.imageCid, nft.imageCid);
+  // A picture checkpointed under an earlier art version is never published under a new spec, even when the attempt that
+  // writes the new spec then fails: saving the spec clears the checkpoint, so the next attempt must render again.
+  const before = (await query("SELECT status,attempt_count,art_spec,render_asset,available_at,sanitized_prompt,prompt_digest,template_digest FROM profile_nft_render_jobs WHERE id=$1", [saved.id])).rows[0];
+  assert.ok(before.render_asset.cid, "the job holds a checkpointed picture");
+  await query(`UPDATE profile_nft_render_jobs SET status='queued',attempt_count=0,available_at=now(),art_spec=jsonb_set(art_spec,'{version}','"techno-mordor-v2"') WHERE id=$1`, [saved.id]);
+  deps.name = async () => { throw new Error("A stale checkpoint must not be named and published"); };
+  deps.render = async () => { throw Object.assign(new Error("temporary image outage"), { status: 503 }); };
+  assert.equal((await runProfileNftRenderWorkerOnce({ deps })).ok, false);
+  const respecced = (await query("SELECT art_spec,render_asset FROM profile_nft_render_jobs WHERE id=$1", [saved.id])).rows[0];
+  assert.equal(respecced.art_spec.version, "pft-operator-v1");
+  assert.deepEqual(respecced.render_asset, {}, "the old picture is gone from the job once a new spec is saved");
+  await query("UPDATE profile_nft_render_jobs SET status=$2,attempt_count=$3,art_spec=$4::jsonb,render_asset=$5::jsonb,available_at=$6,sanitized_prompt=$7,prompt_digest=$8,template_digest=$9 WHERE id=$1",
+    [saved.id, before.status, before.attempt_count, JSON.stringify(before.art_spec), JSON.stringify(before.render_asset), before.available_at, before.sanitized_prompt, before.prompt_digest, before.template_digest]);
   const next = await profileNftGenerateStart({ method: "POST", session: { accountId: mixed } });
   const workerA = await claimProfileNftRenderJob();
   assert.equal(workerA.profileNftId,next.body.nft.id);
