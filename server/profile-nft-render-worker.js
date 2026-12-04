@@ -1,7 +1,8 @@
 import { createProfileNftArtSpec, profileNftArtSeed, PROFILE_NFT_SPEC_MODEL } from "./profile-nft-art-spec.js";
 import { profileNftTaskSource } from "./profile-nft-task-source.js";
 import { promptDigest } from "./prompt-registry.js";
-import { PROFILE_NFT_ART_VERSION, PROFILE_NFT_RENDER_REVIEW_NOTE } from "../shared/profile-nft-art.js";
+import { PROFILE_NFT_ART_VERSION, PROFILE_NFT_RENDER_REVIEW_NOTE, profileNftFaceChoice } from "../shared/profile-nft-art.js";
+import { getProfileNftFaceChoice } from "./repositories/profile-nfts.js";
 import { createProfileNftThumbnail } from "./profile-nft-thumbnails.js";
 import { pinIpfsFile } from "./context-ipfs.js";
 import { renderProfileNftImage } from "./profile-nft-image-provider.js";
@@ -34,11 +35,13 @@ export async function runProfileNftRenderWorkerOnce({ env = process.env, deps = 
     // A picture checkpointed under an earlier spec must never be published under the new spec's traits: saving a new spec clears it.
     const respecced = job.artSpec.version !== PROFILE_NFT_ART_VERSION || !job.sanitizedPrompt;
     if (respecced) {
-      const sourcePacket = await (deps.taskSource || profileNftTaskSource)({ accountId: job.accountId, style: job.stylePreference });
+      const sourcePacket = await (deps.taskSource || profileNftTaskSource)({ accountId: job.accountId, style: "" });
+      // The member's face choice: from this request, else the one they made for an earlier portrait (daily portraits carry none).
+      const face = profileNftFaceChoice(String(job.stylePreference || "").startsWith("face:") ? String(job.stylePreference).slice(5) : "") || profileNftFaceChoice(job.artSpec?.face) || await (deps.faceChoice || getProfileNftFaceChoice)({ accountId: job.accountId });
       const seed = profileNftArtSeed(job.accountId, env);
       // Without the secret the badge is still made, but the member gets no assigned feature and no stable face: say so loudly.
       if (!seed) console.warn("profile_nft_art_secret_missing", { jobId: job.id });
-      const prepared = await (deps.prepare || createProfileNftArtSpec)({ sourcePacket, seed, env, signal: controller.signal });
+      const prepared = await (deps.prepare || createProfileNftArtSpec)({ sourcePacket, seed, face, env, signal: controller.signal });
       await saveProfileNftArtSpec(job, prepared);
       Object.assign(job, { artSpec: prepared.artSpec, sanitizedPrompt: prepared.prompt, promptDigest: prepared.promptDigest, templateDigest: prepared.templateDigest, renderAsset: {} });
     }

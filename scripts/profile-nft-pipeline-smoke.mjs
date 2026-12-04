@@ -11,7 +11,7 @@ import { publicProfileNftArtSpec, renderProfileNftArtPrompt } from "../server/pr
 import { readStoredProfileNftThumbnail } from "../server/profile-nft-thumbnails.js";
 import { promptDigest } from "../server/prompt-registry.js";
 import { claimProfileNftRenderJob, withProfileNftRenderClaim, completeProfileNftRenderJob, renewProfileNftRenderClaim } from "../server/repositories/profile-nft-render-jobs.js";
-import { createGeneratedProfileNft, getProfileNft, getPublicProfileHeroNft, setSelectedProfileNft } from "../server/repositories/profile-nfts.js";
+import { createGeneratedProfileNft, getProfileNft, getProfileNftFaceChoice, getPublicProfileHeroNft, setSelectedProfileNft } from "../server/repositories/profile-nfts.js";
 import { listDailyProfileNftCandidates, createDailyProfileNftAward, markDailyProfileNftAwardRunning } from "../server/repositories/profile-nft-daily-awards.js";
 import { metadataForNft } from "../server/profile-nft-mint.js";
 import { PROFILE_NFT_BADGE } from "../shared/profile-nft-art.js";
@@ -48,7 +48,7 @@ try {
   assert.equal(JSON.stringify(source).includes(personal), false);
   const award = await createDailyProfileNftAward({ accountId: withArt, personalCompletedCount: 3 });
   await markDailyProfileNftAwardRunning({ awardId: award.id });
-  const request = { method: "POST", session: { accountId: withArt }, payload: { nftUserData: "FORGED_HISTORY", contextDocument: "FORGED_PRIVATE_CONTEXT", creature_level: 11 } };
+  const request = { method: "POST", session: { accountId: withArt }, payload: { nftUserData: "FORGED_HISTORY", contextDocument: "FORGED_PRIVATE_CONTEXT", creature_level: 11, style: "FORGED_STYLE", note: "FORGED_NOTE", face: "man" } };
   const originalFetch = globalThis.fetch;
   let networkCalls = 0;
   let results;
@@ -66,7 +66,7 @@ try {
   assert.equal((await query("SELECT profile_nft_id FROM profile_nft_daily_awards WHERE id=$1", [award.id])).rows[0].profile_nft_id, nftId);
   let preparations = 0;
   const deps = {
-    prepare: async ({ sourcePacket, seed }) => { preparations++; assert.match(seed, /^[0-9a-f]{64}$/, "the worker passes the keyed seed, never the account id"); assert.equal(sourcePacket.metrics.completed_tasks, 3); assert.equal(JSON.stringify(sourcePacket).includes("FORGED"), false); return prepared; },
+    prepare: async ({ sourcePacket, seed, face }) => { preparations++; assert.equal(face, "man", "the member's face choice reaches the art spec"); assert.equal(sourcePacket.untrusted_style_preference, "", "free-text style never reaches the model"); assert.match(seed, /^[0-9a-f]{64}$/, "the worker passes the keyed seed, never the account id"); assert.equal(sourcePacket.metrics.completed_tasks, 3); assert.equal(JSON.stringify(sourcePacket).includes("FORGED"), false); return { ...prepared, artSpec: { ...prepared.artSpec, face } }; },
     render: async () => { throw Object.assign(new Error("temporary image outage"), { status: 503 }); },
     review: async () => ({ approved: true, title: "The Folded Circuit", model: "moonshotai/kimi-k3", titlePromptDigest: "title_fixture" }),
     name: async () => { throw new Error("New renders must be named in image review"); },
@@ -89,6 +89,10 @@ try {
   assert.equal(metadataForNft(nft).name, nft.title);
   assert.equal(nft.metadataJson.naming.promptDigest, "title_fixture");
   assert.equal(nft.metadataJson.art.creature, "Overwatch");
+  // The choice is stored with the portrait and is what a later portrait (a daily one carries no choice) falls back to.
+  assert.equal(nft.metadataJson.art.face, "man");
+  assert.equal(await getProfileNftFaceChoice({ accountId: withArt }), "man");
+  assert.equal(await getProfileNftFaceChoice({ accountId: zero }), "");
   const thumbnail = await readStoredProfileNftThumbnail({ cid: nft.imageCid, size: 96, format: "webp" });
   assert.equal(thumbnail.cache, "render_checkpoint");
   assert.equal((await sharp(thumbnail.bytes).metadata()).width, 96);

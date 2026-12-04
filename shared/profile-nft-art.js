@@ -90,3 +90,8 @@ export function profileNftColors(scores, baseline = PROFILE_NFT_COLOR_BASELINE) 
     .sort((a, b) => b.above - a.above || b.raw - a.raw || PROFILE_NFT_COLORS.indexOf(a.color) - PROFILE_NFT_COLORS.indexOf(b.color))
     .slice(0, 2).map((entry) => entry.color);
 }
+
+// A member may choose how their fictional face is drawn. No choice means the keyed hash decides.
+// "none" draws a faceless machine head. The choice is stored in the public art spec and reused for later portraits.
+export const PROFILE_NFT_FACE_CHOICES = Object.freeze(["man", "woman", "none"]);
+export const profileNftFaceChoice = (value) => (PROFILE_NFT_FACE_CHOICES.includes(value) ? value : "");

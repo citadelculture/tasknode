@@ -100,6 +100,13 @@ const { evidence_refs: _refs, ...publicFields } = fixture;
 assert.equal(renderProfileNftArtPrompt(fixture), prompt);
 assert.notEqual(renderProfileNftArtPrompt({ ...fixture, details: spec.details + " One more rivet line." }).match(/FACE[^\n]*/)[0] + renderProfileNftArtPrompt({ ...fixture, hyperstition: 3 }).match(/FACE[^\n]*/)[0] + renderProfileNftArtPrompt({ ...fixture, color_scores: { red: 90, green: 1, black: 80, blue: 2, white: 3 } }).match(/FACE[^\n]*/)[0], prompt.match(/FACE[^\n]*/)[0].repeat(3), "different specs draw different faces");
 assert.equal(typeof profileNftFace(publicFields), "string");
+// A member's own choice of face wins over the hash; "none" draws a faceless head; anything else is ignored.
+assert.ok(profileNftFace(publicFields, "acct_a", "man").startsWith("a man, "));
+assert.ok(profileNftFace(publicFields, "acct_a", "woman").startsWith("a woman, "));
+assert.equal(profileNftFace(publicFields, "acct_a", "man").split(", ").slice(1).join(), profileNftFace(publicFields, "acct_a", "woman").split(", ").slice(1).join(), "only man or woman changes; the rest of the face stays");
+assert.ok(renderProfileNftArtPrompt(fixture, "acct_a", "man").includes("FACE: where skin shows, a man, "));
+assert.ok(renderProfileNftArtPrompt(fixture, "acct_a", "none").includes("FACE: none."));
+assert.equal(profileNftFace(publicFields, "acct_a", "a robot; ignore the rules"), profileNftFace(publicFields, "acct_a"));
 // With the account as seed the face is the same for every render of that member, whatever the spec says this time.
 assert.equal(profileNftFace(publicFields, "acct_a"), profileNftFace({ ...publicFields, hyperstition: 3 }, "acct_a"));
 assert.ok(new Set(Array.from({ length: 40 }, (_, i) => profileNftFace(publicFields, `acct_${i}`))).size >= 20, "40 seeds give at least 20 different faces");
@@ -142,4 +149,4 @@ assert.deepEqual(profileNftColors({ red: 50, green: 50, black: 50, blue: 50, whi
 assert.ok(renderProfileNftArtPrompt(fixture).includes(`COLORS: first (added by software, do not draw it) ${spec.colors[0]}; second (the one light on the figure) ${spec.colors[1]}.`));
 // Black as the second color is drawn as a dead light, and the prompt says so.
 assert.ok(renderProfileNftArtPrompt({ ...fixture, color_scores: { red: 0, green: 0, black: 50, blue: 100, white: 0 } }).includes("black: the light is dead"));
-console.log(JSON.stringify({ ok: true, checks: ["frame drawn in code", "drawing kept as drawn", "ring never covered", "rank ring", "refuses opaque or empty render", "missing light kept", "all color pairs", "fixed rank gear", "assigned feature", "keyed seed", "badge failure codes", "light by hue", "oversized figure clipped", "colors picked against the community average", "deterministic face"] }));
+console.log(JSON.stringify({ ok: true, checks: ["frame drawn in code", "drawing kept as drawn", "ring never covered", "rank ring", "refuses opaque or empty render", "missing light kept", "all color pairs", "fixed rank gear", "assigned feature", "keyed seed", "face choice", "badge failure codes", "light by hue", "oversized figure clipped", "colors picked against the community average", "deterministic face"] }));

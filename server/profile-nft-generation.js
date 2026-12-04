@@ -1,5 +1,5 @@
 import { transactionCommand, databaseEnabled, query } from "./db/pool.js";
-import { PROFILE_NFT_ART_VERSION, PROFILE_NFT_IMAGE_MODEL, PROFILE_NFT_TITLE } from "../shared/profile-nft-art.js";
+import { PROFILE_NFT_ART_VERSION, PROFILE_NFT_IMAGE_MODEL, PROFILE_NFT_TITLE, profileNftFaceChoice } from "../shared/profile-nft-art.js";
 import { markDailyProfileNftAwardGenerated } from "./repositories/profile-nft-daily-awards.js";
 import { enqueueProfileNftRenderJob } from "./repositories/profile-nft-render-jobs.js";
 import { createGeneratingProfileNft, getProfileNft } from "./repositories/profile-nfts.js";
@@ -36,9 +36,10 @@ export async function profileNftGenerateStart({ method, payload = {}, session = 
         title: PROFILE_NFT_TITLE, description: "An original pixel-art operator badge earned through completed work. The art guide and anonymous art traits are public; task history stays private.",
         promptSource: PROFILE_NFT_ART_VERSION, model: PROFILE_NFT_IMAGE_MODEL, size, quality, outputFormat,
       });
-      // Ignore client history, context documents, identity and claimed scores.
+      // Ignore client history, context documents, identity, claimed scores and free-text style. The only thing a
+      // member chooses is how the face is drawn (man, woman, none), carried to the worker as a fixed token.
       // The worker reads account-owned canonical task evidence after claiming.
-      await enqueueProfileNftRenderJob({ profileNftId: nft.id, stylePreference: safeText(payload.style || payload.note, 1200), model: nft.model, size, quality, outputFormat });
+      await enqueueProfileNftRenderJob({ profileNftId: nft.id, stylePreference: profileNftFaceChoice(payload.face) ? `face:${profileNftFaceChoice(payload.face)}` : "", model: nft.model, size, quality, outputFormat });
       return receipt(nft, false);
     });
     return { status: 202, body: { ok: true, action: "profile_nft_render_queued", ...result, model: result.nft.model, size: result.nft.size, quality: result.nft.quality, outputFormat: result.nft.outputFormat, promptSource: PROFILE_NFT_ART_VERSION } };

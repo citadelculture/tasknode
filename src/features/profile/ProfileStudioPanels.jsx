@@ -139,6 +139,12 @@ export function ProfileStudio({
     return () => window.clearInterval(interval);
   }, [generating, loadNfts]);
 
+  // How the member's face is drawn: their own choice, remembered from their last portrait. Empty means the system picks.
+  const [faceChoice, setFaceChoice] = useState("");
+  const [faceTouched, setFaceTouched] = useState(false);
+  const rememberedFace = shownNft?.metadataJson?.art?.face || "";
+  useEffect(() => { if (!faceTouched && rememberedFace) setFaceChoice(rememberedFace); }, [faceTouched, rememberedFace]);
+
   const regenerate = async () => {
     if (minting || generating) return;
     setGenerationError("");
@@ -147,7 +153,7 @@ export function ProfileStudio({
     const result = await requestJson("/api/profile/nft/generate", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ size: "1024x1024", quality: "high" }),
+      body: JSON.stringify({ size: "1024x1024", quality: "high", ...(faceChoice ? { face: faceChoice } : {}) }),
     });
     if (result.ok && result.body?.nft) {
       const nextNft = { ...result.body.nft, imageDataUrl: result.body.imageDataUrl };
@@ -283,6 +289,16 @@ export function ProfileStudio({
           <p className="pf-note">{statusLine}</p>
           {!minting && (
             <div className="pf-studio-actions">
+              <label className="pf-muted" style={{ alignItems: "center", display: "inline-flex", fontSize: 12, gap: 6 }}>
+                Face
+                <select aria-label="How your face is drawn" disabled={generating} value={faceChoice}
+                  onChange={(event) => { setFaceTouched(true); setFaceChoice(event.target.value); }}>
+                  <option value="">Random</option>
+                  <option value="man">Man</option>
+                  <option value="woman">Woman</option>
+                  <option value="none">No face</option>
+                </select>
+              </label>
               <button className="pf-button" disabled={generating} onClick={regenerate} type="button">
                 {generating ? "Generating…" : "Generate new portrait"}
               </button>

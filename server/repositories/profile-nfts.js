@@ -553,6 +553,17 @@ export async function setSelectedProfileNft({ accountId = "", nftId = "" } = {})
   });
 }
 
+// The face a member last chose (man, woman or none), read from their most recent portrait that carries one.
+export async function getProfileNftFaceChoice({ accountId = "" } = {}) {
+  const normalizedAccountId = safeAccountId(accountId);
+  if (!normalizedAccountId || !databaseEnabled()) return "";
+  const result = await query(
+    `SELECT metadata_json->'art'->>'face' AS face FROM profile_nfts
+      WHERE account_id=$1 AND metadata_json->'art'->>'face' IN ('man','woman','none')
+      ORDER BY created_at DESC LIMIT 1`, [normalizedAccountId]);
+  return result.rows[0]?.face || "";
+}
+
 export async function getProfileNft({ accountId = "", nftId = "" } = {}) {
   const normalizedAccountId = safeAccountId(accountId);
   const normalizedNftId = safeText(nftId, 120);
