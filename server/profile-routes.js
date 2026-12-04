@@ -1,6 +1,6 @@
 import { profileNftGenerateStart } from "./profile-nft-generation.js";
 import { profileNftMintStart } from "./profile-nft-mint.js";
-import { profileNftMigrate, publicNftMigration, refreshPendingNftMigrations } from "./profile-nft-migrate.js";
+import { nftMigrationOpen, profileNftMigrate, publicNftMigration, refreshPendingNftMigrations } from "./profile-nft-migrate.js";
 import { listNftMigrationsForAccount } from "./repositories/profile-nft-migrations.js";
 import { buildDualChainProfileNftsView } from "./l1/dual-chain-nfts.js";
 import { createHash } from "node:crypto";
@@ -808,7 +808,9 @@ export async function handleProfileRoute({ getState, json, readJson, req, res, s
       publicNftMigration
     );
     const dualChainView = buildDualChainProfileNftsView({
-      legacyNfts: nfts.map((nft) => ({ ...nft, migrationAvailable: Boolean(nft.nftTokenId) })),
+      // While new moves are closed the page must not offer one: the server would only refuse it. A move already
+      // under way keeps its own status and is still shown.
+      legacyNfts: nfts.map((nft) => ({ ...nft, migrationAvailable: Boolean(nft.nftTokenId) && nftMigrationOpen() })),
       migrationRecords,
       filter: url.searchParams.get("chain") || "all",
     });
