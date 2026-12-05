@@ -1,9 +1,6 @@
-export const PROFILE_NFT_TITLE = "Profile Pic NFT";
-export const PROFILE_NFT_CREATURES = Object.freeze([
-  "Civilian", "Recruit", "Trooper", "Shock Trooper", "Heavy", "Endurance Unit",
-  "Overwatch", "Architect", "Commander", "Replicator", "Legion", "Sovereign",
-]);
-export const PROFILE_NFT_ART_VERSION = "pft-operator-v1";
+export { PROFILE_NFT_TITLE, PROFILE_NFT_CREATURES } from "./profile-nft-labels.js";
+
+export const PROFILE_NFT_ART_VERSION = "pft-operator-v2";
 // OpenAI Images model for the isolated renderer. GPT Image 2.5 Sunburst
 // (2026-09-08) is the premium/edit-precision variant; Flare is the fast one.
 export const PROFILE_NFT_IMAGE_MODEL = "gpt-image-2.5-sunburst";
@@ -74,9 +71,7 @@ export const PROFILE_NFT_FEATURES = Object.freeze({
     "a ribbed hose arcing from the temple over the ear and into the collar",
   ],
 });
-// The reviewer judges the picture the model drew, before software reduces it and adds the frame:
-// that is the picture the prompt describes. The badge is made from it by fixed code and adds nothing a reviewer could object to.
-export const PROFILE_NFT_RENDER_REVIEW_NOTE = "\n\nThe picture was rendered on a transparent background on purpose; an empty or checkered background is correct. The first color named in the specification is added later by software and is correctly absent from this picture.";
+export const PROFILE_NFT_RENDER_REVIEW_NOTE = "\n\nSoftware has added the flat colored disc and the ring of twelve ticks around the figure. Both are expected parts of the finished badge. Inspect the entire finished image.";
 
 // The model scores a member on all five colors; code picks the two where the member stands
 // furthest above the community's average. A color that describes nearly everyone's work
@@ -92,6 +87,6 @@ export function profileNftColors(scores, baseline = PROFILE_NFT_COLOR_BASELINE) 
 }
 
 // A member may choose how their fictional face is drawn. No choice means the keyed hash decides.
-// "none" draws a faceless machine head. The choice is stored in the public art spec and reused for later portraits.
+// "none" draws a faceless machine head. The account remembers this preference privately.
 export const PROFILE_NFT_FACE_CHOICES = Object.freeze(["man", "woman", "none"]);
 export const profileNftFaceChoice = (value) => (PROFILE_NFT_FACE_CHOICES.includes(value) ? value : "");

@@ -3,7 +3,8 @@ import { RefreshCw, Server } from "lucide-react";
 import { ValidatorMark } from "../research/ValidatorStatus.jsx";
 import { requestJson } from "../../api";
 import { compactWallet, formatCompactPft } from "../hive/HiveView.jsx";
-import { ProfilePortrait, ProfileArtTraits } from "../profile/ProfilePortrait.jsx";
+import { ProfilePortrait } from "../profile/ProfilePortrait.jsx";
+import { ProfileArtTraits } from "../profile/ProfileArtTraits.jsx";
 import "./directory.css";
 
 function sortColumns(windowDays = 30) {

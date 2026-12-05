@@ -727,10 +727,10 @@ test("findings 13, 14, 15: batch limit and chosen owner, Migrated only when fina
   assert.equal(open.canMigrate, true);
 
   // 14: a record that only signed a claim (or minted without a final height) is Migrating, not Migrated.
-  const view = (record) =>
-    dc.mergeDualChainNftList({ legacyNfts: [{ id: "n1", nftTokenId: STOP_TOKEN, status: "minted" }], migrationRecords: [{ nftokenId: STOP_TOKEN, targetNftId: "ab".repeat(48), ...record }] })[0];
+  const view = (record, migrationAvailable = false) =>
+    dc.mergeDualChainNftList({ legacyNfts: [{ id: "n1", nftTokenId: STOP_TOKEN, status: "minted", migrationAvailable }], migrationRecords: [{ nftokenId: STOP_TOKEN, targetNftId: "ab".repeat(48), ...record }] })[0];
   for (const record of [{ status: "claim_signed_and_pinned" }, { status: "old_burned", burnValidated: true }, { status: "minted", burnValidated: true, mintedHeight: 0 }]) {
-    const item = view(record);
+    const item = view(record, record.status === "claim_signed_and_pinned");
     assert.equal(item.migrationStatus, "migrating", record.status);
     assert.equal(dc.nftMigrationBadge(item).label, "Migrating");
     assert.equal(item.chain, dc.CHAIN_LEGACY);

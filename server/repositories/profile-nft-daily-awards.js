@@ -1,3 +1,4 @@
+import { dailyPrivateEnabled, privateDailyAccountSql } from "./profile-nft-generation-policy.js";
 import { randomUUID } from "node:crypto";
 import { databaseEnabled, query, transaction } from "../db/pool.js";
 import { nonFixtureTaskProjectionSql, nonFixtureProfileNftSql, completedTaskProjectionSql } from "./task-projection-integrity.js";
@@ -62,6 +63,7 @@ export async function listDailyProfileNftCandidates({
   runDate = dateOnly(),
   maxAttempts = 3,
   limit = 10,
+  env = process.env,
 } = {}) {
   if (!databaseEnabled()) return [];
   const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 100);
@@ -113,6 +115,7 @@ export async function listDailyProfileNftCandidates({
              AND retry_award.attempt_count < $3
              AND (retry_award.next_attempt_at IS NULL OR retry_award.next_attempt_at <= now())
       WHERE e.personal_completed_count + e.network_completed_count >= 3
+        AND ($4::boolean OR NOT ${privateDailyAccountSql("e.account_id")})
         AND NOT EXISTS (SELECT 1 FROM profile_nfts active_nft JOIN profile_nft_render_jobs active_job ON active_job.profile_nft_id=active_nft.id
           WHERE active_nft.account_id=e.account_id AND active_job.status IN ('queued','rendering'))
         AND NOT EXISTS (
@@ -141,7 +144,7 @@ export async function listDailyProfileNftCandidates({
                e.personal_completed_count DESC,
                e.account_id ASC
       LIMIT $2`,
-    [dateOnly(runDate), safeLimit, safeMaxAttempts]
+    [dateOnly(runDate), safeLimit, safeMaxAttempts, dailyPrivateEnabled(env)]
   );
   return result.rows.map((row) => {
     const candidate = {
@@ -162,6 +165,7 @@ export async function listDailyProfileNftBackfillSlots({
   runDates = [],
   personalTaskThreshold = 3,
   networkTaskThreshold = 1,
+  env = process.env,
 } = {}) {
   const normalizedDates = [...new Set(runDates.map((value) => dateOnly(value)))].sort();
   if (!normalizedDates.length || !databaseEnabled()) return [];
@@ -195,12 +199,13 @@ export async function listDailyProfileNftBackfillSlots({
        JOIN active_wallets w ON w.account_id = e.account_id
        CROSS JOIN unnest($1::date[]) AS slot(run_date)
       WHERE (e.personal_completed_count > $2 OR e.network_completed_count >= $3)
+        AND ($4::boolean OR NOT ${privateDailyAccountSql("e.account_id")})
         AND NOT EXISTS (
           SELECT 1 FROM profile_nft_daily_awards award
            WHERE award.account_id = e.account_id AND award.run_date = slot.run_date
         )
       ORDER BY e.account_id ASC, slot.run_date DESC`,
-    [normalizedDates, safePersonalTaskThreshold, safeNetworkTaskThreshold]
+    [normalizedDates, safePersonalTaskThreshold, safeNetworkTaskThreshold, dailyPrivateEnabled(env)]
   );
   return result.rows.map((row) => {
     const candidate = {
@@ -221,6 +226,7 @@ export async function verifyDailyProfileNftBackfillSlot({
   runDate = "",
   personalTaskThreshold = 3,
   networkTaskThreshold = 1,
+  env = process.env,
 } = {}) {
   const normalizedAccountId = safeText(accountId, 180);
   const normalizedRunDate = dateOnly(runDate);
@@ -254,11 +260,12 @@ export async function verifyDailyProfileNftBackfillSlot({
        FROM eligible_account e
        JOIN active_wallet w ON true
       WHERE (e.personal_completed_count > $3 OR e.network_completed_count >= $4)
+        AND ($5::boolean OR NOT ${privateDailyAccountSql("e.account_id")})
         AND NOT EXISTS (
           SELECT 1 FROM profile_nft_daily_awards award
            WHERE award.account_id = e.account_id AND award.run_date = $2::date
         )`,
-    [normalizedAccountId, normalizedRunDate, safePersonalTaskThreshold, safeNetworkTaskThreshold]
+    [normalizedAccountId, normalizedRunDate, safePersonalTaskThreshold, safeNetworkTaskThreshold, dailyPrivateEnabled(env)]
   );
   const row = result.rows[0];
   if (!row) return null;
@@ -577,6 +584,7 @@ export async function failDailyProfileNftAwardForRender({
   maxAttempts = 3,
   retryDelayMs = 5 * 60 * 1000,
 } = {}) {
+  if (["profile_nft_badge_cutout_failed","profile_nft_image_too_large","profile_nft_call_budget_exhausted"].includes(errorCode)) retryable = false;
   const normalizedProfileNftId = safeText(profileNftId, 180);
   if (!normalizedProfileNftId) return null;
   if (!databaseEnabled()) {

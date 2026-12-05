@@ -255,11 +255,18 @@ for (let index = 1; index <= 41; index += 1) {
     });
   }
 }
+const manifestEnv = { PROFILE_NFT_DAILY_INCLUDE_PRIVATE: "true", TASKNODE_PROFILE_NFT_DAILY_PERSONAL_TASK_THRESHOLD: "6", TASKNODE_PROFILE_NFT_DAILY_NETWORK_TASK_THRESHOLD: "2" };
 const manifest = await buildDailyProfileNftBackfillManifest({
+  env: manifestEnv,
   runDates: backfillRunDates,
   maxAccounts: 41,
   selectedAt: "2026-07-15T00:00:00.000Z",
-  dependencies: { listBackfillSlots: async () => [...backfillSlots].reverse() },
+  dependencies: { listBackfillSlots: async options => {
+    assert.equal(options.env, manifestEnv);
+    assert.equal(options.personalTaskThreshold, 6);
+    assert.equal(options.networkTaskThreshold, 2);
+    return [...backfillSlots].reverse();
+  } },
 });
 assert.equal(manifest.slots.length, 41, "backfill hard cap is 41");
 assert.equal(manifest.remainingSlots.length, 82, "remaining historical slots are 82");

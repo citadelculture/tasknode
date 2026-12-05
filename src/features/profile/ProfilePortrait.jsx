@@ -102,11 +102,3 @@ export function ProfilePortrait({ nft = null, seed = "member", label = "Profile 
     : { avatarCssSize: typeof size === "number" ? size : 48 });
   return <PortraitImages key={`${seed}|${candidates.join("|")}`} candidates={candidates} seed={seed} label={label} size={size} className={className} fullResolution={fullResolution} />;
 }
-
-export function ProfileArtTraits({ nft }) {
-  const art = nft?.metadataJson?.art;
-  if (!art?.creature) return null;
-  return <span style={{ color: "var(--directory-muted, var(--tn-dark-muted, #6b6c64))", display: "block", fontSize: 11, lineHeight: 1.5, marginTop: 4 }} title={`${art.color_scores ? "Rank" : "Creature level"} ${art.creature_level} · Momentum: ${art.momentum}`}>
-    {art.creature} · {art.color_scores ? "Augmentation" : "Hyperstition"} {art.hyperstition}
-  </span>;
-}

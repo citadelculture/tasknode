@@ -1,3 +1,4 @@
+import { displayProfileNft } from "../profile-nft-display.js";
 import { databaseEnabled, query } from "../db/pool.js";
 import { publicValidatorBindingsByAccount } from "./validator-bindings.js";
 import { listDiscoverableAccountWalletIdentities } from "./account-profiles.js";
@@ -121,11 +122,7 @@ function heroNftFromRow(row = {}) {
   const imageCid = safeText(row.hero_nft_image_cid, 180);
   const imageGatewayUrl = safeText(row.hero_nft_image_gateway_url, 500);
   if (!imageCid && !imageGatewayUrl) return null;
-  return {
-    imageCid,
-    imageGatewayUrl,
-    metadataJson: { art: row.hero_nft_art || null },
-  };
+  return displayProfileNft({ title: row.hero_nft_title, imageCid, imageGatewayUrl, metadataJson: { art: row.hero_nft_art } });
 }
 
 function publicIdentityMap(identities = []) {
@@ -226,12 +223,12 @@ export async function queryDirectoryLeaderboardRows({
              '[]'::jsonb AS wallets_json,
              COALESCE(hero_nft.image_cid, '') AS hero_nft_image_cid,
              COALESCE(hero_nft.image_gateway_url, '') AS hero_nft_image_gateway_url,
-             hero_nft.art AS hero_nft_art
+             hero_nft.title AS hero_nft_title, hero_nft.art AS hero_nft_art
       FROM candidates
       LEFT JOIN task_stats ON task_stats.account_id = candidates.account_id
       LEFT JOIN latest_alignment ON latest_alignment.account_id = candidates.account_id
       LEFT JOIN LATERAL (
-        SELECT nft.image_cid, nft.image_gateway_url, nft.metadata_json->'art' AS art
+        SELECT nft.title, nft.image_cid, nft.image_gateway_url, nft.metadata_json->'art' AS art
         FROM profile_nfts nft
         WHERE nft.account_id = candidates.account_id
           AND lower(nft.status) IN ('minted', 'prepared', 'generated')

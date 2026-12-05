@@ -40,6 +40,19 @@ for (const file of files) {
   ].includes(file)) violations.push(`${file}: renderer credential outside isolation allowlist`);
 }
 
+const fly = await readFile("fly.toml", "utf8");
+const processes = fly.split("[processes]")[1].split(/^\[/m)[0];
+for (const line of processes.split("\n").map(value => value.trim()).filter(value => value && !value.startsWith("#"))) {
+  const match = /^([\w-]+)\s*=\s*(["'])(.*?)\2$/.exec(line);
+  if (!match) { violations.push("fly.toml: unrecognized process declaration"); continue; }
+  const [, role, , command] = match;
+  const unset = /^env\s+((?:-u\s+\w+\s+)+)/.exec(command)?.[1]?.trim().split(/\s+/) || [];
+  for (const key of ["PROFILE_NFT_ART_SECRET", "PROFILE_NFT_OPENAI_API_KEY"]) {
+    if (unset.includes(key) !== (role !== "worker-nft-renderer")) violations.push(`fly.toml: renderer secret isolation for ${role}`);
+  }
+}
+if (!/release_command\s*=\s*"env -u PROFILE_NFT_ART_SECRET -u PROFILE_NFT_OPENAI_API_KEY /.test(fly)) violations.push("fly.toml: migration must drop both renderer secrets");
+
 if (violations.length) {
   console.error(violations.join("\n"));
   process.exitCode = 1;

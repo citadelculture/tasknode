@@ -24,6 +24,9 @@ const {
 assert.equal(profileNftRenderConcurrency({}), 3);
 assert.equal(profileNftRenderConcurrency({ TASKNODE_PROFILE_NFT_RENDER_CONCURRENCY: "99" }), 6);
 let schedulerCalls = 0;
+const startupWarnings = [];
+const originalWarn = console.warn;
+console.warn = (message) => startupWarnings.push(message);
 const scheduler = startProfileNftRenderWorker({
   env: { TASKNODE_PROFILE_NFT_RENDER_CONCURRENCY: "3", TASKNODE_PROFILE_NFT_RENDER_INTERVAL_MS: "60000" },
   runOnce: async () => {
@@ -31,6 +34,8 @@ const scheduler = startProfileNftRenderWorker({
     return { ok: true, processed: false };
   },
 });
+console.warn = originalWarn;
+assert.ok(startupWarnings.includes("profile_nft_art_secret_missing"));
 await new Promise((resolve) => setTimeout(resolve, 0));
 assert.equal(scheduler.concurrency, 3);
 assert.equal(schedulerCalls, 3, "the scheduler must fill every configured renderer slot");

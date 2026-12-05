@@ -6,23 +6,23 @@ kill_timeout = "45s"
 [deploy]
   # Migrations run once per release; a failure aborts the deploy and leaves the
   # running machines untouched. Processes only verify the schema.
-  release_command = "node scripts/migrate-db.mjs"
+  release_command = "env -u PROFILE_NFT_ART_SECRET -u PROFILE_NFT_OPENAI_API_KEY node scripts/migrate-db.mjs"
 
 [build]
   dockerfile = "Dockerfile"
 
 [processes]
-  app = "env -u PROFILE_NFT_OPENAI_API_KEY TASKNODE_PROCESS_ROLE=web node server/index.js"
-  worker-pftl = "env -u PROFILE_NFT_OPENAI_API_KEY TASKNODE_PROCESS_ROLE=worker:pftl node server/worker-entry.js"
-  worker-taskgen = "env -u PROFILE_NFT_OPENAI_API_KEY TASKNODE_PROCESS_ROLE=worker:taskgen node server/worker-entry.js"
-  worker-task-review = "env -u PROFILE_NFT_OPENAI_API_KEY TASKNODE_PROCESS_ROLE=worker:task-review node server/worker-entry.js"
-  worker-context-rewrite = "env -u PROFILE_NFT_OPENAI_API_KEY TASKNODE_PROCESS_ROLE=worker:context-rewrite node server/worker-entry.js"
-  worker-hive = "env -u PROFILE_NFT_OPENAI_API_KEY TASKNODE_PROCESS_ROLE=worker:hive node server/worker-entry.js"
-  worker-memory-profile = "env -u PROFILE_NFT_OPENAI_API_KEY TASKNODE_PROCESS_ROLE=worker:memory-profile node server/worker-entry.js"
-  worker-airdrop = "env -u PROFILE_NFT_OPENAI_API_KEY TASKNODE_PROCESS_ROLE=worker:airdrop node server/worker-entry.js"
+  app = "env -u PROFILE_NFT_OPENAI_API_KEY -u PROFILE_NFT_ART_SECRET TASKNODE_PROCESS_ROLE=web node server/index.js"
+  worker-pftl = "env -u PROFILE_NFT_OPENAI_API_KEY -u PROFILE_NFT_ART_SECRET TASKNODE_PROCESS_ROLE=worker:pftl node server/worker-entry.js"
+  worker-taskgen = "env -u PROFILE_NFT_OPENAI_API_KEY -u PROFILE_NFT_ART_SECRET TASKNODE_PROCESS_ROLE=worker:taskgen node server/worker-entry.js"
+  worker-task-review = "env -u PROFILE_NFT_OPENAI_API_KEY -u PROFILE_NFT_ART_SECRET TASKNODE_PROCESS_ROLE=worker:task-review node server/worker-entry.js"
+  worker-context-rewrite = "env -u PROFILE_NFT_OPENAI_API_KEY -u PROFILE_NFT_ART_SECRET TASKNODE_PROCESS_ROLE=worker:context-rewrite node server/worker-entry.js"
+  worker-hive = "env -u PROFILE_NFT_OPENAI_API_KEY -u PROFILE_NFT_ART_SECRET TASKNODE_PROCESS_ROLE=worker:hive node server/worker-entry.js"
+  worker-memory-profile = "env -u PROFILE_NFT_OPENAI_API_KEY -u PROFILE_NFT_ART_SECRET TASKNODE_PROCESS_ROLE=worker:memory-profile node server/worker-entry.js"
+  worker-airdrop = "env -u PROFILE_NFT_OPENAI_API_KEY -u PROFILE_NFT_ART_SECRET TASKNODE_PROCESS_ROLE=worker:airdrop node server/worker-entry.js"
   worker-nft-renderer = "env TASKNODE_PROCESS_ROLE=worker:nft-renderer node server/worker-entry.js"
 
-  worker-validator-research = "env -u PROFILE_NFT_OPENAI_API_KEY TASKNODE_PROCESS_ROLE=worker:validator-research node server/worker-entry.js"
+  worker-validator-research = "env -u PROFILE_NFT_OPENAI_API_KEY -u PROFILE_NFT_ART_SECRET TASKNODE_PROCESS_ROLE=worker:validator-research node server/worker-entry.js"
 
 [env]
   PORT = "8080"

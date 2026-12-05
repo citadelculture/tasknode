@@ -1,0 +1,75 @@
+Fix the Light Client sync
+Build a Steel Frame component
+Update the Node Core daemon
+Deploy to Mainnet with Single Sign-On
+Run A/B Test on Wallet Onboarding
+Configure On-Call Rotation
+Migrate to The Graph Subgraph
+Implement Face ID Login
+Add Side Panel for Staking
+Fix Flat List Scrolling
+Check Frame Rate on Canvas
+Review White Paper Section A
+Build One-Click Bridge Withdraw
+Audit Cold Wallet Signing
+Support Dark Mode Toggle
+Integrate Chrome Extension
+Add Ring Signature Verification
+Test Edge Worker Caching
+Fix Head Request Handling
+Update Plate Editor Plugin
+Deploy Visor Mode UI
+Build Black Box Fuzzer
+Add Grey Scale Filter
+Check Rim Lighting Shader
+Verify Stand-Alone Binary
+Use Metal GPU Acceleration
+Integrate Lens Protocol Feed
+Deploy Halo2 Prover Service
+Audit Shielded Pool Notes
+Update Solana RPC Failover
+Refactor XRPL Escrow Checks
+Benchmark PFTL Consensus Round
+Debug Rust Tokio Deadlock
+Fix Postgres Vacuum Lag
+Review Solidity Reentrancy Guard
+Add Fly.io Machine Healthcheck
+Implement TypeScript Strict Mode
+Test BIP-39 Seed Derivation
+Write Guide: How To Stake PFT
+Deploy 3 Node Clusters
+Fix Core API Timeout
+Build Light RPC Proxy
+Steel Frame
+Light Client
+Dark Mode
+Verify On-Chain NFT metadata
+Audit Layer One finality proof
+Draft Option A vs Option B memo
+Review Phase One launch checklist
+Check All-In-One installer script
+Implement Zero-To-One onboarding
+Build End-to-End wallet test
+Test Peer-to-Peer gossip
+Update Mainnet Node v2.1
+Fix Proof of Work difficulty
+Review Proof of Stake slashing
+Read Section A of whitepaper
+Deploy The Graph indexer
+Check Post Fiat L1 block time
+Audit XRPL Token Escrow
+Write README for L1 Bridge
+Build Light Client proof verifier
+Fix Side-Channel timing leak
+Check Stand-Alone validator mode
+Benchmark Single-Threaded sync
+Implement Flat Fee market
+Fix Head-of-Line blocking
+Add Face-to-Face KYC bypass test
+Test Cold-Start latency
+Review Dark Pool orderbook
+Audit Black-Box fuzzing harness
+Add White-Label branding toggle
+Fix Chrome-Only CSS bug
+Verify Ring-Buffer overflow
+Test Edge-Case nonce replay

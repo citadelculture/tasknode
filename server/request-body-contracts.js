@@ -430,7 +430,7 @@ export const recommendedEventBody = strictBody(64 * KiB, {
 export const profileNftGenerateBody = strictBody(64 * KiB, {
   style: text(1200), note: text(1200), contextDocument: text(20_000), nftUserData: text(20_000),
   size: text(32), quality: text(32), outputFormat: text(32), phase: text(40),
-  face: text(8, 0, { enum: ["", "man", "woman", "none"] }),
+  face: text(8, 0, { enum: ["", "random", "man", "woman", "none"] }),
 });
 export const profileNftMintBody = strictBody(128 * KiB, {
   phase: text(40), nftId: text(120), signedTxBlob: text(100_000),

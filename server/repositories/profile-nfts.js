@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { PROFILE_NFT_TITLE } from "../../shared/profile-nft-art.js";
+import { PROFILE_NFT_TITLE, profileNftFaceChoice } from "../../shared/profile-nft-art.js";
 import { databaseEnabled, query, transaction } from "../db/pool.js";
 import { nonFixtureProfileNftSql } from "./task-projection-integrity.js";
+
+import { withoutProfileNftFace } from "../profile-nft-display.js";
 
 const runtimeNfts = new Map();
 const publicHeroStatusRank = new Map([
@@ -36,7 +38,7 @@ function normalizeRecord(record = {}) {
     imageSha256: record.image_sha256 || record.imageSha256 || "",
     metadataCid,
     metadataUri: record.metadata_uri || record.metadataUri || (metadataCid ? `ipfs://${metadataCid}` : ""),
-    metadataJson: record.metadata_json || record.metadataJson || {},
+    metadataJson: withoutProfileNftFace(record.metadata_json || record.metadataJson || {}),
     promptSource: record.prompt_source || record.promptSource || "",
     promptDigest: record.prompt_digest || record.promptDigest || "",
     templateDigest: record.template_digest || record.templateDigest || "",
@@ -553,15 +555,18 @@ export async function setSelectedProfileNft({ accountId = "", nftId = "" } = {})
   });
 }
 
-// The face a member last chose (man, woman or none), read from their most recent portrait that carries one.
+// An explicit Random overrides any legacy record. Older workers may still write the old location.
 export async function getProfileNftFaceChoice({ accountId = "" } = {}) {
   const normalizedAccountId = safeAccountId(accountId);
   if (!normalizedAccountId || !databaseEnabled()) return "";
   const result = await query(
-    `SELECT metadata_json->'art'->>'face' AS face FROM profile_nfts
-      WHERE account_id=$1 AND metadata_json->'art'->>'face' IN ('man','woman','none')
-      ORDER BY created_at DESC LIMIT 1`, [normalizedAccountId]);
-  return result.rows[0]?.face || "";
+    `SELECT COALESCE(
+       (SELECT face FROM profile_nft_face_preferences WHERE account_id=$1),
+       (SELECT metadata_json->'art'->>'face' FROM profile_nfts
+        WHERE account_id=$1 AND metadata_json->'art'->>'face' IN ('man','woman','none')
+        ORDER BY created_at DESC, id DESC LIMIT 1)
+     ) AS face`, [normalizedAccountId]);
+  return profileNftFaceChoice(result.rows[0]?.face);
 }
 
 export async function getProfileNft({ accountId = "", nftId = "" } = {}) {

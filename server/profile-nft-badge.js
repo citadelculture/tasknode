@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { PROFILE_NFT_BADGE } from "../shared/profile-nft-art.js";
 
 // The image model draws the member: a pixel-art head and shoulders on a transparent
@@ -47,11 +48,12 @@ export function profileNftBadgePalette(artSpec) {
 
 // Returns a GRID x GRID array of palette colors (null for background). Each cell
 // takes the most common material color among its source pixels, not their average.
-export function reduceProfileNftFigure({ data, width, height, channels }, palette) {
+async function reduceProfileNftFigure({ data, width, height, channels }, palette) {
   const classify = classifier(palette.second, palette.accent), cells = new Array(GRID * GRID).fill(null), mid = GRID / 2;
   let sampled = 0;
   if (channels < 4) return { cells, coverage: 1, filled: 1 };
   for (let cy = 0; cy < GRID; cy++) for (let cx = 0; cx < GRID; cx++) {
+    if (cx === 0 && cy % 4 === 0) await yieldToEventLoop();
     // The figure is drawn a little smaller than rendered, standing on the bottom edge, so the disc shows around the head.
     const sx0 = ((cx - mid) / FIT + mid) / GRID * width, sx1 = ((cx + 1 - mid) / FIT + mid) / GRID * width;
     const sy0 = ((cy - GRID) / FIT + GRID) / GRID * height, sy1 = ((cy + 1 - GRID) / FIT + GRID) / GRID * height;
@@ -80,9 +82,6 @@ export function reduceProfileNftFigure({ data, width, height, channels }, palett
 }
 
 
-
-
-
 function frameCell(cx, cy, palette, rank) {
   const mid = (GRID - 1) / 2, dx = cx - mid, dy = cy - mid, radius = Math.hypot(dx, dy), outer = GRID / 2;
   if (radius > outer) return rgb(FRAME);
@@ -101,26 +100,49 @@ function frameCell(cx, cy, palette, rank) {
   return palette.disc;
 }
 
+// libvips may expose an animated PNG as a single page. Check its container before decoding.
+function isSinglePng(bytes) {
+  if (!bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) return false;
+  for (let offset = 8; offset + 12 <= bytes.length;) {
+    const length = bytes.readUInt32BE(offset);
+    const type = bytes.toString("ascii", offset + 4, offset + 8);
+    offset += length + 12;
+    if (type === "acTL" || offset > bytes.length) return false;
+    if (type === "IEND") return length === 0 && offset === bytes.length;
+  }
+  return false;
+}
+
 export async function composeProfileNftBadge({ imageBytes, artSpec } = {}) {
   if (!imageBytes?.length) fail("profile_nft_badge_image_missing");
   if (!artSpec || !Array.isArray(artSpec.colors) || !COLORS[artSpec.colors[0]] || !COLORS[artSpec.colors[1]] || !Number.isInteger(artSpec.creature_level)) fail("profile_nft_badge_spec_invalid");
-  const source = sharp(imageBytes, { failOn: "none", limitInputPixels: 64_000_000 });
-  const raw = await source.clone().raw().toBuffer({ resolveWithObject: true });
+  if (imageBytes.length > 16 * 1024 * 1024 || !isSinglePng(imageBytes)) fail("profile_nft_badge_cutout_failed");
+  const source = sharp(imageBytes, { animated: false, failOn: "warning", limitInputPixels: 2048 * 2048 });
+  let raw;
+  const size = GRID * SCALE, drawn = Math.round(size * FIT);
+  try {
+    const meta = await source.metadata();
+    if (meta.format !== "png" || (meta.pages || 1) !== 1 || meta.width > 2048 || meta.height > 2048 || !meta.hasAlpha) fail("profile_nft_badge_cutout_failed");
+    raw = await source.rotate().toColourspace("srgb").ensureAlpha().resize(drawn, drawn, { kernel: "nearest" }).raw().toBuffer({ resolveWithObject: true });
+  } catch {
+    fail("profile_nft_badge_cutout_failed");
+  }
   const palette = profileNftBadgePalette(artSpec);
   // The grid reduction is used only to measure the drawing: is there a cut-out figure, and does it carry the member's light.
-  const { cells, coverage, filled } = reduceProfileNftFigure({ data: raw.data, width: raw.info.width, height: raw.info.height, channels: raw.info.channels }, palette);
+  const { cells, coverage, filled } = await reduceProfileNftFigure({ data: raw.data, width: raw.info.width, height: raw.info.height, channels: raw.info.channels }, palette);
   // No transparent background came back, or almost nothing was drawn: do not mint it.
   if (raw.info.channels < 4 || coverage < 0.1 || filled > 0.9) fail("profile_nft_badge_cutout_failed");
   const light = palette.second === "black" ? 0 : cells.reduce((n, color) => n + (color === palette.accent ? 1 : 0), 0);
   // A drawing without the member's light is still a portrait: it is kept, and the ring carries the second color.
   if (palette.second !== "black" && light < MIN_LIGHT) console.info("profile_nft_badge_light_missing", { light });
   // The frame is drawn here on the coarse grid: disc in the first color, ring of rank ticks in the second.
-  const size = GRID * SCALE, frame = Buffer.alloc(GRID * GRID * 3);
+  const frame = Buffer.alloc(GRID * GRID * 3);
   for (let cy = 0; cy < GRID; cy++) for (let cx = 0; cx < GRID; cx++) frame.set(frameCell(cx, cy, palette, artSpec.creature_level), (cy * GRID + cx) * 3);
   // The model's own drawing is kept as drawn. Only its soft edge is hardened, and it is clipped to the disc so it never covers the ring.
-  const drawn = Math.round(size * FIT), inner = (GRID / 2 - 4) * SCALE;
-  const figure = await source.clone().ensureAlpha().resize(drawn, drawn, { kernel: "nearest" }).raw().toBuffer();
+  const inner = (GRID / 2 - 4) * SCALE;
+  const figure = raw.data;
   for (let y = 0; y < drawn; y++) for (let x = 0; x < drawn; x++) {
+    if (x === 0 && y % 32 === 0) await yieldToEventLoop();
     const at = (y * drawn + x) * 4, fx = x + (size - drawn) / 2, fy = y + (size - drawn);
     figure[at + 3] = figure[at + 3] >= 128 && Math.hypot(fx - size / 2, fy - size / 2) <= inner ? 255 : 0;
   }

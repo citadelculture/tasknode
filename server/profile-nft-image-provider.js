@@ -22,10 +22,19 @@ export async function renderProfileNftImage({ prompt, model = PROFILE_NFT_IMAGE_
       signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
       body: JSON.stringify({ model, prompt: sanitizedPrompt, size, quality, output_format: outputFormat, n: 1, ...(background ? { background } : {}) }),
     });
-    const body = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error("profile_nft_openai_http_error"), { status: response.status });
-    return body;
+    const maxBytes = 16 * 1024 * 1024;
+    if (Number(response.headers.get("content-length")) > maxBytes) throw new Error("profile_nft_image_too_large");
+    const chunks = [];
+    let sizeBytes = 0;
+    for await (const chunk of response.body) {
+      sizeBytes += chunk.byteLength;
+      if (sizeBytes > maxBytes) throw new Error("profile_nft_image_too_large");
+      chunks.push(chunk);
+    }
+    return JSON.parse(Buffer.concat(chunks, sizeBytes).toString("utf8"));
   } finally {
+    controller.abort();
     clearTimeout(timeout);
   }
 }

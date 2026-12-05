@@ -1,6 +1,6 @@
 import { ExpandableProfileImage } from "./ExpandableProfileImage.jsx";
-import { ProfileArtTraits } from "./ProfilePortrait.jsx";
-import { PROFILE_NFT_TITLE } from "../../../shared/profile-nft-art.js";
+import { ProfileArtTraits } from "./ProfileArtTraits.jsx";
+import { PROFILE_NFT_TITLE } from "../../../shared/profile-nft-labels.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { requestJson } from "../../api";
 import { profileNftImageCandidates } from "./profile-nft-images.js";
@@ -44,6 +44,9 @@ export function ProfileStudio({
 } = {}) {
   const [generatedNft, setGeneratedNft] = useState(null);
   const [nfts, setNfts] = useState([]);
+  const [rememberedFace, setRememberedFace] = useState("");
+  const [chosenFace, setChosenFace] = useState(null);
+  const faceChoice = chosenFace ?? rememberedFace;
   const [generationStatus, setGenerationStatus] = useState("idle");
   const [generationError, setGenerationError] = useState("");
   const [imageIndex, setImageIndex] = useState(0);
@@ -117,6 +120,7 @@ export function ProfileStudio({
     let cancelled = false;
     requestJson(`/api/profile/nfts?limit=${NFT_GALLERY_LIMIT}`).then((result) => {
       if (cancelled || !result.ok) return;
+      setRememberedFace(result.body?.faceChoice || "");
       const nextNfts = Array.isArray(result.body?.nfts) ? result.body.nfts : [];
       setNfts(nextNfts);
       if (typeof onNftsChange === "function") onNftsChange(nextNfts, result.body?.total);
@@ -139,12 +143,6 @@ export function ProfileStudio({
     return () => window.clearInterval(interval);
   }, [generating, loadNfts]);
 
-  // How the member's face is drawn: their own choice, remembered from their last portrait. Empty means the system picks.
-  const [faceChoice, setFaceChoice] = useState("");
-  const [faceTouched, setFaceTouched] = useState(false);
-  const rememberedFace = shownNft?.metadataJson?.art?.face || "";
-  useEffect(() => { if (!faceTouched && rememberedFace) setFaceChoice(rememberedFace); }, [faceTouched, rememberedFace]);
-
   const regenerate = async () => {
     if (minting || generating) return;
     setGenerationError("");
@@ -153,7 +151,7 @@ export function ProfileStudio({
     const result = await requestJson("/api/profile/nft/generate", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ size: "1024x1024", quality: "high", ...(faceChoice ? { face: faceChoice } : {}) }),
+      body: JSON.stringify(chosenFace === null ? {} : { face: faceChoice || "random" }),
     });
     if (result.ok && result.body?.nft) {
       const nextNft = { ...result.body.nft, imageDataUrl: result.body.imageDataUrl };
@@ -292,7 +290,7 @@ export function ProfileStudio({
               <label className="pf-muted" style={{ alignItems: "center", display: "inline-flex", fontSize: 12, gap: 6 }}>
                 Face
                 <select aria-label="How your face is drawn" disabled={generating} value={faceChoice}
-                  onChange={(event) => { setFaceTouched(true); setFaceChoice(event.target.value); }}>
+                  onChange={(event) => setChosenFace(event.target.value)}>
                   <option value="">Random</option>
                   <option value="man">Man</option>
                   <option value="woman">Woman</option>

@@ -170,6 +170,7 @@ function secureCookie(req) { return trustedProxy.requestIsSecure(req); }
 export function requestIp(req) { return trustedProxy.clientIp(req); }
 
 function rateLimitKey(req, route, session = null, extra = "") {
+  if (route === "profile_nft_generate" && session?.accountId) return [route, session.accountId].join(":");
   return [
     route,
     session?.accountId || "signed_out",

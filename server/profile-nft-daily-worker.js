@@ -206,8 +206,9 @@ export async function buildDailyProfileNftBackfillManifest({
   runDates = [],
   maxAccounts = BACKFILL_MAX_ACCOUNTS,
   selectedAt = new Date().toISOString(),
-  personalTaskThreshold = Number(process.env.TASKNODE_PROFILE_NFT_DAILY_PERSONAL_TASK_THRESHOLD || 3),
-  networkTaskThreshold = Number(process.env.TASKNODE_PROFILE_NFT_DAILY_NETWORK_TASK_THRESHOLD || 1),
+  env = process.env,
+  personalTaskThreshold = Number(env.TASKNODE_PROFILE_NFT_DAILY_PERSONAL_TASK_THRESHOLD || 3),
+  networkTaskThreshold = Number(env.TASKNODE_PROFILE_NFT_DAILY_NETWORK_TASK_THRESHOLD || 1),
   dependencies = {},
 } = {}) {
   const normalizedRunDates = normalizeRunDates(runDates);
@@ -217,7 +218,7 @@ export async function buildDailyProfileNftBackfillManifest({
   }
   const listBackfillSlots = dependencies.listBackfillSlots || listDailyProfileNftBackfillSlots;
   const candidates = await listBackfillSlots({
-    runDates: normalizedRunDates,
+    runDates: normalizedRunDates, env,
     personalTaskThreshold,
     networkTaskThreshold,
   });
@@ -263,7 +264,7 @@ export async function runDailyProfileNftBackfill({
   try {
     lease = await claimLease({ scope: WORKER_SCOPE, managerId, ttlSeconds: 45 * 60, metadata: { mode: BACKFILL_MODE, manifestHash: hash } });
     if (!lease.ok) return { ok: true, skipped: true, reason: "profile_nft_daily_backfill_lease_unavailable", manifestHash: hash };
-    const currentSnapshot = await listBackfillSlots({ runDates: payload.runDates, personalTaskThreshold: Number(env.TASKNODE_PROFILE_NFT_DAILY_PERSONAL_TASK_THRESHOLD || 3), networkTaskThreshold: Number(env.TASKNODE_PROFILE_NFT_DAILY_NETWORK_TASK_THRESHOLD || 1) });
+    const currentSnapshot = await listBackfillSlots({ runDates: payload.runDates, env, personalTaskThreshold: Number(env.TASKNODE_PROFILE_NFT_DAILY_PERSONAL_TASK_THRESHOLD || 3), networkTaskThreshold: Number(env.TASKNODE_PROFILE_NFT_DAILY_NETWORK_TASK_THRESHOLD || 1) });
     const normalizedSnapshot = currentSnapshot.map((slot) => normalizeBackfillSlot(slot, payload.selectedAt, payload.runDates)).sort((left, right) => left.accountId.localeCompare(right.accountId) || right.runDate.localeCompare(left.runDate));
     if (!sameSlotSet(allManifestSlots, normalizedSnapshot) || dailyProfileNftBackfillSnapshotDigest({ runDates: payload.runDates, slots: normalizedSnapshot }) !== payload.snapshotDigest) {
       return { ok: false, reason: "profile_nft_daily_backfill_snapshot_drift", manifestHash: hash, results: [] };
@@ -280,6 +281,7 @@ export async function runDailyProfileNftBackfill({
     const candidate = await verifySlot({
       accountId: slot.accountId,
       runDate: slot.runDate,
+      env,
       personalTaskThreshold: Number(env.TASKNODE_PROFILE_NFT_DAILY_PERSONAL_TASK_THRESHOLD || 3),
       networkTaskThreshold: Number(env.TASKNODE_PROFILE_NFT_DAILY_NETWORK_TASK_THRESHOLD || 1),
     });
@@ -331,6 +333,7 @@ export async function runDailyProfileNftBackfill({
   if (dryRun) return { ok: true, dryRun: true, manifestHash: hash, selectedCount: payload.slots.length, skippedLedgerCount: 0, results };
   const currentRemaining = await listBackfillSlots({
     runDates: payload.runDates,
+    env,
     personalTaskThreshold: Number(env.TASKNODE_PROFILE_NFT_DAILY_PERSONAL_TASK_THRESHOLD || 3),
     networkTaskThreshold: Number(env.TASKNODE_PROFILE_NFT_DAILY_NETWORK_TASK_THRESHOLD || 1),
   });
@@ -582,6 +585,7 @@ export async function runDailyProfileNftWorkerOnce({
       runDate: normalizedRunDate,
       maxAttempts: safeMaxAttempts,
       limit: safeBatchLimit,
+      env,
     });
     if (dryRun) {
       await writeHeartbeat({ ...heartbeatBase, lastTickFinishedAt: new Date().toISOString(), lastErrorCode: "profile_nft_daily_dry_run", lastErrorMessage: "Dry run: no award claim or generation performed.", retryableCount: 0, permanentCount: 0, currentRetryAwardId: "", nextRetryAt: null, candidateCount: candidates.length });

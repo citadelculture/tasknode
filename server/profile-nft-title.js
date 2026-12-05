@@ -1,4 +1,5 @@
-import { hasPrivateLiterals, parseInferenceJson } from "./inference-text.js";
+import { hasProfileNftPrivateLiteral } from "./profile-nft-privacy.js";
+import { parseInferenceJson } from "./inference-text.js";
 import { loadPrompt, promptDigest } from "./prompt-registry.js";
 import { privateProfileNftCompletion } from "./profile-nft-art-spec.js";
 
@@ -11,7 +12,7 @@ export function validateProfileNftTitle(value) {
   if (typeof value !== "string") throw new Error("profile_nft_title_invalid");
   const title = value.trim();
   if (title.length < 3 || title.length > 80 || productTitles.has(title.toLowerCase()) ||
-      [...title].some((character) => character.codePointAt(0) < 32 || character.codePointAt(0) === 127) || hasPrivateLiterals(title)) {
+      [...title].some((character) => character.codePointAt(0) < 32 || character.codePointAt(0) === 127) || hasProfileNftPrivateLiteral(title)) {
     throw new Error("profile_nft_title_invalid");
   }
   return title;
@@ -19,10 +20,10 @@ export function validateProfileNftTitle(value) {
 
 // Compatibility for an image checkpoint made before naming was introduced.
 // New renders get their title from the existing image review, without another call.
-export async function generateProfileNftTitle({ artSpec, env = process.env, fetchImpl = fetch, signal } = {}) {
+export async function generateProfileNftTitle({ artSpec, env = process.env, fetchImpl = fetch, signal, reserveModelCall } = {}) {
   const visual = Object.fromEntries(["creature", "creature_level", "hyperstition", "momentum", "colors", "form", "pose", "details", "environment", "ink"]
     .map((key) => [key, artSpec?.[key]]));
-  const result = await privateProfileNftCompletion({ env, fetchImpl, signal, body: {
+  const result = await privateProfileNftCompletion({ env, fetchImpl, signal, reserveModelCall, body: {
     messages: [{ role: "system", content: profileNftTitlePrompt }, { role: "user", content: JSON.stringify(visual) }],
     response_format: { type: "json_schema", json_schema: { name: "profile_nft_title", strict: true, schema: {
       type: "object", additionalProperties: false, required: ["title"], properties: { title: profileNftTitleSchema },

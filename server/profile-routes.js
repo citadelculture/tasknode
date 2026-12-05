@@ -10,7 +10,7 @@ import {
   getLatestDailyAirdropRun,
   getProfileRewardHistory,
 } from "./repositories/profile-daily-airdrop.js";
-import { countProfileNfts, failStaleGeneratingProfileNfts, listProfileNfts, setSelectedProfileNft } from "./repositories/profile-nfts.js";
+import { countProfileNfts, failStaleGeneratingProfileNfts, getProfileNftFaceChoice, listProfileNfts, setSelectedProfileNft } from "./repositories/profile-nfts.js";
 import { getPublicProfile } from "./repositories/profile-public.js";
 import { getAccountAlignment } from "./repositories/alignment-score.js";
 import {
@@ -818,6 +818,7 @@ export async function handleProfileRoute({ getState, json, readJson, req, res, s
       ok: true,
       walletAddress,
       walletScoped: Boolean(walletAddress),
+      faceChoice: await getProfileNftFaceChoice({ accountId: session.accountId }),
       nfts: dualChainView.nfts,
       total,
       migrations: migrationRecords,

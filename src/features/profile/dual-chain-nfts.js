@@ -274,7 +274,11 @@ export function mergeDualChainNftList({
     const tokenId = normalizeTokenId(legacyRaw.nftTokenId || legacyRaw.nftoken_id || legacyRaw.tokenId);
     if (tokenId && consumedLegacyTokens.has(tokenId)) continue;
 
-    if (tokenId && migrationsByTokenId.has(tokenId) && !migrationIsFinal(migrationsByTokenId.get(tokenId))) {
+    const migration = migrationsByTokenId.get(tokenId);
+    const statusOfMove = safeText(migration?.status, 40).toLowerCase();
+    const postBurn = ["burn_submitted", "old_burned", "minting", "minted"].includes(statusOfMove);
+    const openClaim = legacyRaw.migrationAvailable === true && ["claim_pending", "claim_signed", "claim_signed_and_pinned"].includes(statusOfMove);
+    if (migration && (postBurn || openClaim) && !migrationIsFinal(migration)) {
       merged.push({
         ...legacyRaw,
         nftTokenId: tokenId,
@@ -284,8 +288,8 @@ export function mergeDualChainNftList({
       continue;
     }
 
-    if (tokenId && migrationsByTokenId.has(tokenId)) {
-      const mig = migrationsByTokenId.get(tokenId);
+    if (migration && migrationIsFinal(migration)) {
+      const mig = migration;
       const targetNftId = safeText(mig.targetNftId || mig.target_nft_id, 160);
       if (targetNftId && seenL1Ids.has(targetNftId)) continue;
       if (targetNftId) seenL1Ids.add(targetNftId);

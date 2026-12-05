@@ -1,3 +1,4 @@
+import { withoutProfileNftFace } from "./profile-nft-display.js";
 import { pinContextIpfsJson } from "./context-ipfs.js";
 import { PROFILE_NFT_IMAGE_MODEL, PROFILE_NFT_TITLE } from "../shared/profile-nft-art.js";
 import {
@@ -20,7 +21,11 @@ function linkedWalletAddressFromState(state = {}) {
   return safeText(state?.wallet?.pftWallet?.address || state?.session?.walletLink?.address || "", 120);
 }
 
-export function metadataForNft(nft = {}) {
+export function metadataForNft(nft = {}, env = process.env) {
+  const art = { ...withoutProfileNftFace(nft.metadataJson)?.art };
+  if (env.PROFILE_NFT_MINT_INCLUDE_PROSE !== "true") {
+    for (const key of ["form", "pose", "details", "environment", "ink"]) delete art[key];
+  }
   return {
     schema: "erc721",
     name: nft.title || PROFILE_NFT_TITLE,
@@ -28,14 +33,14 @@ export function metadataForNft(nft = {}) {
       nft.description ||
       "Task Node profile artwork. Task history stays private.",
     image: `ipfs://${nft.imageCid}`,
-    ...(nft.metadataJson?.art ? { art: nft.metadataJson.art } : {}),
+    ...(nft.metadataJson?.art ? { art } : {}),
     attributes: [
       ...(nft.metadataJson?.art ? [
         { trait_type: "Collection", value: PROFILE_NFT_TITLE },
         // Operator badges have ranks; the earlier ink portraits had creatures. The stored field names are shared.
         { trait_type: nft.metadataJson.art.color_scores ? "Rank" : "Creature", value: nft.metadataJson.art.creature },
         { trait_type: nft.metadataJson.art.color_scores ? "Rank level" : "Creature level", value: nft.metadataJson.art.creature_level },
-        { trait_type: "Hyperstition", value: nft.metadataJson.art.hyperstition, max_value: 100 },
+        { trait_type: nft.metadataJson.art.color_scores ? "Augmentation" : "Hyperstition", value: nft.metadataJson.art.hyperstition, max_value: 100 },
         { trait_type: "Bread and Circuses", value: nft.metadataJson.art.bread_and_circuses, max_value: 100 },
         { trait_type: "Hostile AGI", value: nft.metadataJson.art.hostile_agi, max_value: 100 },
         { trait_type: "Momentum", value: nft.metadataJson.art.momentum },
@@ -77,13 +82,12 @@ async function prepareProfileNftMint({ nft, session, state, env }) {
     throw error;
   }
 
-  const metadataJson = metadataForNft(nft);
+  const metadataJson = metadataForNft(nft, env);
   const metadataPin = await pinContextIpfsJson({
     payload: metadataJson,
     name: `profile_nft_metadata_${nft.id}`,
     keyvalues: {
       type: "profile_nft_metadata",
-      accountId: session.accountId,
       nftId: nft.id,
     },
     env,

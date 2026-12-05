@@ -25,7 +25,7 @@ const fetchImpl = async (url, init) => {
 const prepared = await createProfileNftArtSpec({ sourcePacket, env, fetchImpl });
 assert.equal(calls, 2);
 assert.equal(prepared.artSpec.creature, "Overwatch");
-assert.equal(prepared.artSpec.version, "pft-operator-v1");
+assert.equal(prepared.artSpec.version, "pft-operator-v2");
 for (const value of ["SecretProject", "work_1", "Private completion evidence", "evidence_refs"]) assert.equal(prepared.prompt.includes(value), false);
 assert.equal(Object.hasOwn(prepared.artSpec, "evidence_refs"), false);
 assert.ok(prepared.prompt.length > 2000);
@@ -63,6 +63,17 @@ await renderProfileNftImage({ prompt: prepared.prompt, size: "1024x1024", qualit
   return new Response(JSON.stringify({ data: [{ b64_json: "fixture" }] }));
 } });
 assert.equal(imageRequests, 1);
+// Bound both declared and chunked responses before parsing JSON.
+{
+  const options = { prompt: "fixture", env: { PROFILE_NFT_OPENAI_API_KEY: "fixture" } };
+  const oversized = { headers: { "content-length": 17 * 1024 * 1024 } };
+  await assert.rejects(renderProfileNftImage({ ...options, fetchImpl: async () => new Response("{}", oversized) }), /profile_nft_image_too_large/);
+  let cancelled = false;
+  const chunk = new Uint8Array(1024 * 1024);
+  const body = new ReadableStream({ pull(controller) { controller.enqueue(chunk); }, cancel() { cancelled = true; } });
+  await assert.rejects(renderProfileNftImage({ ...options, fetchImpl: async () => new Response(body) }), /profile_nft_image_too_large/);
+  assert.equal(cancelled, true);
+}
 let namedReviewCalls = 0;
 const reviewedImage = await reviewRenderedProfileNftImage({ imageBase64: "fixture", env, fetchImpl: async (_url, init) => {
   namedReviewCalls++;
@@ -83,7 +94,7 @@ assert.equal(opinion.title, "The Folded Circuit");
 assert.deepEqual(opinion.artDirectionNotes, ["prompt_mismatch", "palette_or_style_mismatch"]);
 // A privacy finding, or a reply with no usable privacy list, still stops it.
 await assert.rejects(reviewRenderedProfileNftImage({ imageBase64: "fixture", env, fetchImpl: async () => respond({ approved: false, privacy_violations: ["text"], art_direction_violations: [], title: "The Folded Circuit" }) }), { code: "profile_nft_generated_image_privacy_rejected" });
-await assert.rejects(reviewRenderedProfileNftImage({ imageBase64: "fixture", env, fetchImpl: async () => respond({ approved: true, art_direction_violations: [], title: "The Folded Circuit" }) }), { code: "profile_nft_generated_image_privacy_rejected" });
+await assert.rejects(reviewRenderedProfileNftImage({ imageBase64: "fixture", env, fetchImpl: async () => respond({ approved: true, art_direction_violations: [], title: "The Folded Circuit" }) }), { code: "profile_nft_image_review_invalid" });
 for (const title of [undefined, "", "ab", "x".repeat(81), "Profile Pic NFT", "Task Node Profile Picture", "Techno Mordor", "Contact @private_handle", "https://private.example/name", "Hidden\nTitle"]) {
   assert.throws(() => validateProfileNftTitle(title), { message: "profile_nft_title_invalid" });
 }

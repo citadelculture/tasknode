@@ -239,6 +239,7 @@
     "scripts/pftl-cache-reducer-postgres-smoke.mjs",
     "scripts/profile-account-recovery-smoke.mjs",
     "scripts/profile-nft-pipeline-smoke.mjs",
+    "scripts/profile-nft-public-display-smoke.mjs",
     "scripts/task-generation-manual-retry-smoke.mjs",
     "scripts/task-hive-allocation-audit-smoke.mjs",
     "scripts/task-hive-allocation-repair-smoke.mjs",

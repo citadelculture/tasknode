@@ -1,12 +1,13 @@
 import { query } from "./db/pool.js";
 import { nonFixtureTaskProjectionSql, completedTaskProjectionSql } from "./repositories/task-projection-integrity.js";
 
-export async function profileNftTaskSource({ accountId, style = "", queryImpl = query, now = new Date() } = {}) {
+export async function profileNftTaskSource({ accountId, queryImpl = query, now = new Date() } = {}) {
   if (!accountId) throw new Error("profile_nft_account_required");
   const cutoff = now instanceof Date ? now : new Date(now);
   const [history, counts] = await Promise.all([
     queryImpl(`SELECT status,title,description,task_kind,reward_actual_pft,created_at,last_event_at
       FROM task_projections p WHERE account_id=$1 AND ${nonFixtureTaskProjectionSql("p")}
+        AND ${completedTaskProjectionSql("p")}
       ORDER BY last_event_at DESC,task_id DESC LIMIT 201`, [accountId]),
     queryImpl(`SELECT count(*)::int AS total_tasks,
       count(*) FILTER (WHERE ${completedTaskProjectionSql("p")})::int AS completed_tasks,
@@ -26,6 +27,5 @@ export async function profileNftTaskSource({ accountId, style = "", queryImpl = 
       days_since_creation: ageDays(row.created_at), days_since_activity: ageDays(row.last_event_at),
       rewarded: Number(row.reward_actual_pft || 0)>0,
     })),
-    untrusted_style_preference: String(style || "").trim().slice(0,1200),
   };
 }

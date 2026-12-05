@@ -664,6 +664,7 @@ export function PrivateProfile({
       />
       <NetworkBadgesPanel session={session} />
       <ProfileStudio
+        key={accountId}
         accountId={accountId}
         linkedWalletAddress={linkedWalletAddress}
         nfts={profileNfts}

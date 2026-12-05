@@ -4,6 +4,7 @@ import { getAccountWalletCloud } from "../account-wallet-cloud.js";
 import { getAccountIdentityProfile } from "./account-profiles.js";
 import { listMachineOperatorDisclosures } from "./capability-profiles.js";
 import { publicNetworkBadgesForAccount } from "./network-badges.js";
+import { displayProfileNft } from "../profile-nft-display.js";
 import { countProfileNfts, getPublicProfileHeroNft, listProfileNfts } from "./profile-nfts.js";
 import {
   canonicalRewardedTaskProjectionSql,
@@ -520,9 +521,9 @@ export function publicProfileFromParts({
       usefulTo: snapshot.usefulTo,
       dataCaveat: snapshot.dataCaveat,
     } : null,
-    nfts: profileNftRows,
+    nfts: profileNftRows.map(nft => ({ ...displayProfileNft(nft), selected: nft.selected === true, minted: nft.status === "minted" })),
     nftTotal: Number.isFinite(Number(nftTotal)) ? Number(nftTotal) : profileNftRows.length,
-    heroNft: profileHeroNft,
+    heroNft: displayProfileNft(profileHeroNft),
     snapshot: snapshot ? {
       snapshotId: snapshot.snapshotId,
       status: snapshot.status,
