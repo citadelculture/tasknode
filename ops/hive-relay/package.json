@@ -1,0 +1,9 @@
+{
+  "name": "hive-relay-gateway",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "nostr-tools": "2.25.2",
+    "ws": "8.23.1"
+  }
+}

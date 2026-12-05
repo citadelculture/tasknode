@@ -255,6 +255,7 @@ function HiveGroupRoom({ accountId, walletSecret, onWalletUnlock, onOpenMessages
               {parent && <a className="hgc-reply-preview" href={`#hive-${parent.id}`} onClick={event => { event.preventDefault(); document.getElementById(`hive-${parent.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }); }}><Reply size={12} />@{parent.author.handle} · {parent.event.content.slice(0, 100)}</a>}
               <p className="hgc-message-text"><MessageText content={message.event.content} members={members} /></p>
               {message.delivery === "pending" && <small className="hgc-pending">Saved · waiting for a relay. Retrying automatically.</small>}
+              {message.delivery === "failed" && <small className="hgc-pending">Delivery stopped. Contact the Hive operator about this post.</small>}
               {message.escalation && <small className="hgc-escalation"><Bot size={12} />{message.escalation.state === "pending" ? "Queued for the Kimi board manager" : "Board manager replied"}</small>}
             </div>
             {self && <button className="hgc-reply-button" aria-label={`Reply to @${author.handle}`} onClick={() => { setReplyTo(message); pendingEvent.current = null; input.current?.focus(); }} type="button"><Reply size={14} /></button>}

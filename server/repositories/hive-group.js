@@ -1,7 +1,8 @@
+import { DEFAULT_NOSTR_RELAYS, hiveRelayLists, validateStoredHiveRelays } from "../hive-relay-config.js";
 import { randomUUID } from "node:crypto";
 import { finalizeEvent, getPublicKey } from "nostr-tools/pure";
 import { query, transactionCommand } from "../db/pool.js";
-import { getNostrWellKnownDirectory, DEFAULT_NOSTR_RELAYS } from "./nostr-messages.js";
+import { getNostrWellKnownDirectory } from "./nostr-messages.js";
 import {
   HIVE_GROUP_ID,
   HIVE_BOARD_HANDLE,
@@ -11,22 +12,28 @@ import {
 } from "../../shared/hive-group.js";
 import { isHexLength } from "../../shared/text-protocol.js";
 
+function routedChannel(channel, env) {
+  if (!channel) return null;
+  const { read, publish } = hiveRelayLists(channel.relays, env);
+  return { ...channel, relays: read, publishRelays: publish };
+}
+
 export function hiveBotPrivateKey(env = process.env) {
   const key = String(env.TASKNODE_HIVE_NOSTR_SECRET_KEY || "").trim();
   if (!isHexLength(key, 64)) throw new Error("hive_group_bot_key_not_configured");
   return Uint8Array.from({ length: 32 }, (_, index) => Number.parseInt(key.slice(index * 2, index * 2 + 2), 16));
 }
 
-export async function getHiveGroupChannel(channelId = HIVE_GROUP_ID) {
+export async function getHiveGroupChannel(channelId = HIVE_GROUP_ID, env = process.env) {
   const id = normalizeHiveChannelId(channelId);
-  return (await query("SELECT * FROM hive_group_channels WHERE id=$1", [id])).rows[0] || null;
+  return routedChannel((await query("SELECT * FROM hive_group_channels WHERE id=$1", [id])).rows[0], env);
 }
 
-export async function listHiveGroupChannels({ includeArchived = false } = {}) {
+export async function listHiveGroupChannels({ includeArchived = false, env = process.env } = {}) {
   const sql = includeArchived
     ? "SELECT * FROM hive_group_channels ORDER BY (id = $1) DESC, created_at DESC"
     : "SELECT * FROM hive_group_channels WHERE COALESCE(status, 'active') <> 'archived' ORDER BY (id = $1) DESC, created_at DESC";
-  return (await query(sql, [HIVE_GROUP_ID])).rows;
+  return (await query(sql, [HIVE_GROUP_ID])).rows.map(row => routedChannel(row, env));
 }
 
 export async function createHiveGroupChannel({
@@ -41,11 +48,12 @@ export async function createHiveGroupChannel({
   env = process.env,
 } = {}) {
   const channelId = normalizeHiveChannelId(id);
+  const storedRelays = validateStoredHiveRelays(relays, env);
   const key = hiveBotPrivateKey(env);
   const pubkey = getPublicKey(key);
   return transactionCommand(async () => {
     await query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [channelId]);
-    const existing = await getHiveGroupChannel(channelId);
+    const existing = await getHiveGroupChannel(channelId, env);
     if (existing) return existing;
     const created_at = Math.floor(Date.now() / 1000);
     const roomTitle = String(title || channelId).trim().slice(0, 200);
@@ -80,7 +88,7 @@ export async function createHiveGroupChannel({
         JSON.stringify(root),
         pubkey,
         JSON.stringify(metadata),
-        JSON.stringify(Array.isArray(relays) && relays.length ? relays : DEFAULT_NOSTR_RELAYS),
+        JSON.stringify(storedRelays),
         channelKind === HIVE_CHANNEL_KINDS.GOVERNANCE ? HIVE_CHANNEL_KINDS.GOVERNANCE : HIVE_CHANNEL_KINDS.GENERAL,
         roomTitle,
         roomDescription,
@@ -89,7 +97,7 @@ export async function createHiveGroupChannel({
         ["scheduled", "active", "closed", "archived"].includes(status) ? status : "scheduled",
       ]
     );
-    return result.rows[0];
+    return routedChannel(result.rows[0], env);
   });
 }
 
@@ -104,7 +112,7 @@ export async function updateHiveGroupChannelStatus(channelId, { status, openedAt
      RETURNING *`,
     [id, status || null, openedAt, closedAt]
   );
-  return result.rows[0] || null;
+  return routedChannel(result.rows[0]);
 }
 
 export async function ensureHiveGroupChannel(env = process.env) {
@@ -112,7 +120,7 @@ export async function ensureHiveGroupChannel(env = process.env) {
   const pubkey = getPublicKey(key);
   return transactionCommand(async () => {
     await query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [HIVE_GROUP_ID]);
-    const existing = await getHiveGroupChannel(HIVE_GROUP_ID);
+    const existing = await getHiveGroupChannel(HIVE_GROUP_ID, env);
     if (existing) {
       if (existing.bot_pubkey !== pubkey) throw new Error("hive_group_bot_identity_changed");
       return existing;
@@ -124,7 +132,7 @@ export async function ensureHiveGroupChannel(env = process.env) {
     const metadata = finalizeEvent({ kind: 0, created_at, tags: [], content: JSON.stringify({ name: HIVE_BOARD_HANDLE, display_name: "Hive Board", about: "Task Node's automated community participant. Brings network questions to the board manager.", nip05: `${HIVE_BOARD_HANDLE}@${env.TASKNODE_NOSTR_NIP05_DOMAIN || "tasknode.postfiat.org"}` }) }, key);
     const result = await query(`INSERT INTO hive_group_channels(id,root_event,bot_pubkey,metadata_event,relays)
       VALUES($1,$2::jsonb,$3,$4::jsonb,$5::jsonb) RETURNING *`, [HIVE_GROUP_ID,JSON.stringify(root),pubkey,JSON.stringify(metadata),JSON.stringify(DEFAULT_NOSTR_RELAYS)]);
-    return result.rows[0];
+    return routedChannel(result.rows[0], env);
   });
 }
 
@@ -151,7 +159,7 @@ export function publicHiveGroupChannel(channel) {
     rootEvent: channel.root_event,
     relays: channel.relays,
     botPubkey: channel.bot_pubkey,
-    ready: Boolean(channel.published_at),
+    ready: Boolean(channel.published_at && channel.relays.length && channel.publishRelays.length),
   };
 }
 
@@ -161,20 +169,22 @@ export function publicHiveGroupMessage(row, members = []) {
     actor: row.actor, delivery: row.delivery_state, escalation: row.escalation || null };
 }
 
-export async function recordHiveGroupEvent({ event, channel, member, relay = "", actor = "member" }) {
+export async function recordHiveGroupEvent({ event, channel, member, relay = "", actor = "member", reserveForDelivery = false }) {
   validateHiveGroupEvent(event, { rootId: channel.root_event.id, authorPubkey: member.pubkey });
-  const result = await query(`INSERT INTO hive_group_messages(id,channel_id,account_id,author_pubkey,author_json,event_json,actor,delivery_state,relay_url,delivered_at,sequence)
-    VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8,$9,CASE WHEN $8='delivered' THEN now() ELSE NULL END,CASE WHEN $8='delivered' THEN nextval('hive_group_message_sequence') ELSE NULL END)
-    ON CONFLICT(id) DO UPDATE SET delivery_state=CASE WHEN EXCLUDED.delivery_state='delivered' THEN 'delivered' ELSE hive_group_messages.delivery_state END,
-      sequence=COALESCE(hive_group_messages.sequence,EXCLUDED.sequence),delivered_at=COALESCE(hive_group_messages.delivered_at,EXCLUDED.delivered_at),
-      relay_url=CASE WHEN EXCLUDED.relay_url<>'' THEN EXCLUDED.relay_url ELSE hive_group_messages.relay_url END RETURNING *`,
-  [event.id,channel.id,member.accountId || "",event.pubkey,JSON.stringify(member),JSON.stringify(event),actor,relay ? "delivered" : "pending",relay]);
-  return result.rows[0];
+  const inserted = await query(`INSERT INTO hive_group_messages
+    (id,channel_id,account_id,author_pubkey,author_json,event_json,actor,next_publish_at)
+    VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,now()+($8 * interval '1 second'))
+    ON CONFLICT(id) DO NOTHING RETURNING *`,
+  [event.id, channel.id, member.accountId || "", event.pubkey, JSON.stringify(member), JSON.stringify(event), actor, reserveForDelivery ? 15 : 0]);
+  if (relay) return markHiveGroupDelivered(event.id, relay);
+  if (inserted.rowCount) return { ...inserted.rows[0], deliveryReserved: reserveForDelivery };
+  return (await query("SELECT * FROM hive_group_messages WHERE id=$1", [event.id])).rows[0];
 }
 
 export async function markHiveGroupDelivered(id, relay) {
   return (await query(`UPDATE hive_group_messages SET delivery_state='delivered',relay_url=$2,delivered_at=COALESCE(delivered_at,now()),
-    sequence=COALESCE(sequence,nextval('hive_group_message_sequence')) WHERE id=$1 RETURNING *`, [id,relay])).rows[0];
+    sequence=nextval('hive_group_message_sequence') WHERE id=$1 AND delivery_state IN ('pending','failed') RETURNING *`, [id,relay])).rows[0] ||
+    (await query("SELECT * FROM hive_group_messages WHERE id=$1", [id])).rows[0];
 }
 
 export async function listHiveGroupMessages({ channelId = HIVE_GROUP_ID, accountId = "", limit = 120, through = Number.MAX_SAFE_INTEGER } = {}) {

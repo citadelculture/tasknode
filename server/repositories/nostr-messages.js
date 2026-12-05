@@ -13,11 +13,8 @@ import { getPublicProfileHeroNft } from "./profile-nfts.js";
 import { nonFixtureProfileNftSql } from "./task-projection-integrity.js";
 import { HIVE_BOARD_HANDLE, HIVE_GROUP_ID } from "../../shared/hive-group.js";
 
-export const DEFAULT_NOSTR_RELAYS = Object.freeze([
-  "wss://relay.primal.net",
-  "wss://nos.lol",
-  "wss://relay.damus.io",
-]);
+import { DEFAULT_NOSTR_RELAYS, hiveRelayLists } from "../hive-relay-config.js";
+export { DEFAULT_NOSTR_RELAYS };
 
 function safeText(value = "", max = 4000) {
   return String(value || "").trim().slice(0, max);
@@ -291,7 +288,7 @@ export async function getNostrWellKnownDirectory({ name = "" } = {}) {
   const channel = (await query("SELECT bot_pubkey,relays FROM hive_group_channels WHERE id=$1", [HIVE_GROUP_ID])).rows[0];
   if (channel && (!requestedName || requestedName === HIVE_BOARD_HANDLE)) {
     directory.names[HIVE_BOARD_HANDLE] = channel.bot_pubkey;
-    directory.relays[channel.bot_pubkey] = channel.relays;
+    directory.relays[channel.bot_pubkey] = hiveRelayLists(channel.relays).read;
     directory.profiles[channel.bot_pubkey] = { accountId: "", displayName: "Hive Board", hiveHandle: HIVE_BOARD_HANDLE, heroNft: null, bot: true };
   }
   return directory;

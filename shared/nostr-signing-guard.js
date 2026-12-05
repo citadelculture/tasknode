@@ -116,7 +116,7 @@ export function escapeNostrText(value = "") {
 
 function isPrivateOrIpHostname(hostname = "") {
   const host = trimCharacters(String(hostname || "").trim().toLowerCase(), "[]");
-  if (!host) return true;
+  if (!host.includes(".") || host.endsWith(".") || host.endsWith(".flycast")) return true;
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
     return true;
   }

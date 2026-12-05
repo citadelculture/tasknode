@@ -103,7 +103,7 @@ export function validateHiveGroupEvent(event, { rootId, authorPubkey = "", now =
       !isHexLength(event.sig, 128) || (authorPubkey && event.pubkey !== authorPubkey) ||
       !Number.isInteger(event.created_at) || event.created_at < 0 || event.created_at > Math.floor(now / 1000) + 120 ||
       typeof event.content !== "string" || !event.content.trim() || event.content.length > HIVE_MESSAGE_MAX ||
-      !Array.isArray(event.tags) || event.tags.length > 32 || event.tags.some(tag => !Array.isArray(tag) || tag.length > 5 || tag.some(value => typeof value !== "string" || value.length > 500))) {
+      !Array.isArray(event.tags) || event.tags.length > 32 || event.tags.some(tag => !Array.isArray(tag) || tag[0] === "expiration" || tag.length > 5 || tag.some(value => typeof value !== "string" || value.length > 500))) {
     throw Object.assign(new Error("hive_group_event_invalid"), { status: 400 });
   }
   const roots = event.tags.filter(tag => tag[0] === "e" && tag[3] === "root");

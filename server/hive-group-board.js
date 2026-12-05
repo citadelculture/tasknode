@@ -14,8 +14,8 @@ export async function replyToHiveEscalation({ id, message, outcome, env = proces
     if (!row) throw Object.assign(new Error("hive_escalation_not_found"), { status: 404 });
     assertBoardAgentScope(row.board_id);
     if (row.state !== "pending") return { id, state: row.state, responseEventId: row.response_event_id, replayed: true };
-    const channel = await getHiveGroupChannel();
-    if (!channel?.published_at) throw Object.assign(new Error("hive_group_starting"), { status: 503 });
+    const channel = await getHiveGroupChannel(undefined, env);
+    if (!channel?.published_at || !channel.relays.length || !channel.publishRelays.length) throw Object.assign(new Error("hive_group_starting"), { status: 503 });
     const members = await hiveGroupMembers();
     const event = createHiveGroupEvent({ privateKey: hiveBotPrivateKey(env), rootId: channel.root_event.id,
       relay: channel.relays[0], replyTo: row.source_event_id, content: message,

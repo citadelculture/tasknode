@@ -7,18 +7,50 @@ import { ensureHiveGroupChannel, listHiveGroupChannels, hiveBotPrivateKey, hiveG
 import { publishHiveEvent, fetchHiveRelayEvents } from "./hive-group-relay.js";
 import { decideHiveGroupParticipation, composeHiveGroupReply } from "./hive-group-provider.js";
 
+import { hiveRelayLists, ownedWriteTransport, repairsOwnedPrimary, requiresHiveApproval } from "./hive-relay-config.js";
+
 let timer;
 let running = false;
 let botRunning = null;
 
-export async function deliverHiveGroupMessage(row, channel, { publish = publishHiveEvent } = {}) {
+function publishWithoutReceipts(event, relays, readRelays) {
+  return publishHiveEvent(event, relays, { readRelays });
+}
+
+async function publishAndRecord(event, relays, readRelays = relays) {
+  return publishHiveEvent(event, relays, {
+    readRelays,
+    onResult: (url, status) => query(
+      `INSERT INTO hive_relay_publish_results(event_id, relay_url, last_result, accepted_at, permanent_rejections)
+       VALUES ($1, $2, $3, CASE WHEN $3 = 'accepted' THEN now() END, CASE WHEN $3 = 'rejected' THEN 1 ELSE 0 END)
+       ON CONFLICT (event_id, relay_url) DO UPDATE SET
+         attempts = hive_relay_publish_results.attempts + 1,
+         permanent_rejections = CASE WHEN EXCLUDED.last_result='rejected' THEN hive_relay_publish_results.permanent_rejections+1 ELSE 0 END,
+         last_attempt_at = now(), last_result = EXCLUDED.last_result,
+         accepted_at = COALESCE(hive_relay_publish_results.accepted_at, EXCLUDED.accepted_at)`,
+      [event.id, url, status]
+    ),
+  });
+}
+
+export async function deliverHiveGroupMessage(row, channel, { publish, env = process.env } = {}) {
+  const targets = channel.publishRelays ?? channel.relays;
+  const owned = requiresHiveApproval(targets, env);
+  publish ??= owned ? publishAndRecord : publishWithoutReceipts;
   try {
-    const relay = await publish(row.event_json, channel.relays);
+    const relay = await publish(row.event_json, targets, channel.relays);
     return await markHiveGroupDelivered(row.id, relay);
-  } catch {
-    await query(`UPDATE hive_group_messages SET publish_attempts=publish_attempts+1,next_publish_at=now()+interval '15 seconds'
-      WHERE id=$1 AND delivery_state='pending'`, [row.id]);
-    return row;
+  } catch (error) {
+    const permanent = owned && error.permanent === true;
+    // A new database approval can precede the next five-minute gateway refresh.
+    // Six attempts span at least 15+30+60+120+240 seconds on an owned route.
+    const result = await query(`UPDATE hive_group_messages SET publish_attempts=publish_attempts+1,
+      permanent_rejections=CASE WHEN $2 THEN permanent_rejections+1 ELSE 0 END,
+      delivery_state=CASE WHEN $2 AND permanent_rejections+1 >= 6 THEN 'failed' ELSE 'pending' END,
+      next_publish_at=now()+interval '15 seconds' * CASE WHEN $3 THEN (2 ^ least(publish_attempts,8)) ELSE 1 END
+      WHERE id=$1 AND delivery_state='pending' AND publish_attempts=$4 RETURNING *`,
+    [row.id, permanent, owned, row.publish_attempts]);
+    return result.rows[0] || (await query("SELECT * FROM hive_group_messages WHERE id=$1", [row.id])).rows[0] || row;
   }
 }
 
@@ -80,21 +112,90 @@ export function relaySyncSinceForChannel(channel, latestDeliveredUnixSec = 0) {
   return Math.max(rootCreated, Number(latestDeliveredUnixSec || 0) - 600);
 }
 
-async function syncSingleHiveChannel({ channel, members, publish, fetchEvents }) {
-  if (!channel.published_at) {
-    await publish(channel.root_event, channel.relays);
-    await publish(channel.metadata_event, channel.relays);
-    await query("UPDATE hive_group_channels SET published_at=now() WHERE id=$1", [channel.id]);
+// The head lane services new misses every tick. The independent cursor walks
+// bounded pages even when every event in the first page is permanently refused.
+const repairCursor = new Map();
+const pageSize = 32;
+export async function publishBatch(items, send, concurrency = 4) {
+  for (let i = 0; i < items.length; i += concurrency) {
+    await Promise.all(items.slice(i, i + concurrency).map(send));
   }
-  const pending = await query("SELECT * FROM hive_group_messages WHERE channel_id=$1 AND delivery_state='pending' AND next_publish_at<=now() ORDER BY created_at LIMIT 20", [channel.id]);
-  await Promise.all(pending.rows.map(row => deliverHiveGroupMessage(row, channel, { publish })));
+}
+
+async function repairPrimaryCopies(channel, publish, profile) {
+  const primary = channel.publishRelays[0];
+  const before = repairCursor.get(channel.id) || null;
+  const page = async cursor => (await query(
+    `WITH candidates AS MATERIALIZED (
+       SELECT id, sequence FROM hive_group_messages
+       WHERE channel_id=$1 AND sequence IS NOT NULL AND sequence < COALESCE($3::bigint,9223372036854775807)
+       ORDER BY sequence DESC LIMIT $4
+     )
+     SELECT c.sequence, CASE WHEN r.accepted_at IS NULL AND
+       NOT COALESCE(r.permanent_rejections>=3,false) AND
+       (r.last_attempt_at IS NULL OR r.last_attempt_at < now() - interval '5 minutes')
+       THEN m.event_json END AS event
+     FROM candidates c JOIN hive_group_messages m ON m.id=c.id
+     LEFT JOIN hive_relay_publish_results r ON r.event_id=c.id AND r.relay_url=$2
+     ORDER BY c.sequence DESC`, [channel.id, primary, cursor, pageSize])).rows;
+  const head = await page(null);
+  const archive = before ? await page(before) : head;
+  const due = rows => rows.filter(row => row.event).slice(0, 3).map(row => row.event);
+  const events = new Map([...due(head), ...due(archive)].map(event => [event.id, event]));
+  // Resume after the last item actually selected; accepted/cooled rows can be skipped.
+  const selected = due(archive).at(-1);
+  const end = selected ? archive.find(row => row.event?.id === selected.id) : archive.at(-1);
+  repairCursor.set(channel.id, end && (selected || archive.length === pageSize) ? end.sequence : null);
+  const structural = [channel.root_event, profile].filter(Boolean);
+  const recent = await query(`SELECT event_id FROM hive_relay_publish_results
+    WHERE relay_url=$1 AND event_id=ANY($2::text[]) AND
+    (accepted_at IS NOT NULL OR last_attempt_at >= now() - interval '5 minutes')`,
+  [primary, structural.map(event => event.id)]);
+  for (const event of structural) {
+    if (!recent.rows.some(row => row.event_id === event.id)) events.set(event.id, event);
+  }
+  await publishBatch([...events.values()], async event => {
+    try { await publish(event, [primary]); }
+    catch { /* The recorded outcome determines when this event can be repaired. */ }
+  });
+}
+
+async function syncSingleHiveChannel({ channel, members, publish, fetchEvents, repairPrimary, profile, env, owned }) {
+  if (!channel.published_at) {
+    try {
+      const targets = channel.publishRelays ?? channel.relays;
+      await publish(channel.root_event, targets, channel.relays);
+      await publish(profile || channel.metadata_event, targets, channel.relays);
+      await query("UPDATE hive_group_channels SET published_at=now() WHERE id=$1", [channel.id]);
+    } catch {
+      // Keep the root queued. A single room must not suspend every other room's retries.
+    }
+  }
+  const order = owned ? "publish_attempts, next_publish_at, id" : "created_at, id";
+  const pending = await query(`SELECT * FROM hive_group_messages WHERE channel_id=$1 AND delivery_state='pending' AND next_publish_at<=now() ORDER BY ${order} LIMIT 20`, [channel.id]);
+  await publishBatch(pending.rows, async row => {
+    if (!members.some(m => m.pubkey === row.author_pubkey && (m.bot ? m.pubkey === channel.bot_pubkey : m.accountId === row.account_id))) {
+      await query("UPDATE hive_group_messages SET delivery_state='failed' WHERE id=$1 AND delivery_state='pending'", [row.id]);
+      return;
+    }
+    await deliverHiveGroupMessage(row, channel, { publish, env });
+  }, owned ? 4 : 20);
+  if (repairPrimary) await repairPrimaryCopies(channel, publish, profile);
+  if (channel.status === "closed") return 0;
   const recent = Number((await query("SELECT COALESCE(max((event_json->>'created_at')::bigint),0) AS latest FROM hive_group_messages WHERE channel_id=$1 AND delivery_state='delivered'", [channel.id])).rows[0].latest);
   const since = relaySyncSinceForChannel(channel, recent);
   const received = await fetchEvents({ rootId: channel.root_event.id, relays: channel.relays, since });
   for (const { event, relay } of received) {
     const member = members.find(entry => entry.pubkey === event?.pubkey);
     if (!member) continue;
-    try { await recordHiveGroupEvent({ event, channel, member, relay, actor: member.bot ? "board" : "member" }); }
+    try {
+      const targets = channel.publishRelays ?? channel.relays;
+      const needsCopy = !targets.includes(relay) || targets.some(url => !channel.relays.includes(url));
+      const row = await recordHiveGroupEvent({ event, channel, member, relay: needsCopy ? "" : relay, actor: member.bot ? "board" : "member" });
+      if (needsCopy && row.delivery_state === "pending" && new Date(row.next_publish_at) <= new Date()) {
+        await deliverHiveGroupMessage(row, channel, { publish, env });
+      }
+    }
     catch (error) { if (!error.status) throw error; }
   }
   return received.length;
@@ -102,17 +203,34 @@ async function syncSingleHiveChannel({ channel, members, publish, fetchEvents })
 
 export async function runHiveGroupWorkerOnce({ env = process.env, deps = {}, waitForBot = true } = {}) {
   const channel = await ensureHiveGroupChannel(env);
-  const publish = deps.publish || publishHiveEvent;
   const fetchEvents = deps.fetchEvents || fetchHiveRelayEvents;
   const members = await hiveGroupMembers();
-  let imported = await syncSingleHiveChannel({ channel, members, publish, fetchEvents });
-  const extraChannels = (await listHiveGroupChannels({ includeArchived: false }))
-    .filter((item) => item.id !== channel.id && item.status === "active");
-  for (const extra of extraChannels) {
-    imported += await syncSingleHiveChannel({ channel: extra, members, publish, fetchEvents });
+  const writers = (await query("SELECT account_id, pubkey, vetted FROM hive_relay_writers")).rows;
+  const eligible = new Map(writers.map(writer => [writer.pubkey, writer]));
+  const rooms = await listHiveGroupChannels({ includeArchived: true, env });
+  const profiles = new Map();
+  for (const room of rooms) {
+    if (!room.published_at && room.status !== "active") continue;
+    const current = profiles.get(room.bot_pubkey), candidate = room.metadata_event;
+    if (!current || candidate.created_at > current.created_at ||
+        (candidate.created_at === current.created_at && candidate.id < current.id)) profiles.set(room.bot_pubkey, candidate);
+  }
+  let imported = 0;
+  for (const room of rooms) {
+    const repairPrimary = repairsOwnedPrimary(room.publishRelays, env);
+    const vettedOnly = requiresHiveApproval(room.publishRelays, env);
+    const roomMembers = members.filter(m => {
+      const writer = eligible.get(m.pubkey);
+      return m.bot || (writer?.account_id === m.accountId && (!vettedOnly || writer.vetted));
+    });
+    if (!room.relays.length || !room.publishRelays.length) continue;
+    if (room.status !== "active" && !(repairPrimary && room.status === "closed" &&
+        Date.parse(room.closed_at || room.created_at) >= Date.now() - 7 * 86400000)) continue;
+    imported += await syncSingleHiveChannel({ channel: room, members:roomMembers, publish: deps.publish || (vettedOnly ? publishAndRecord : publishWithoutReceipts), fetchEvents, repairPrimary, env,
+      owned: vettedOnly, profile: vettedOnly ? profiles.get(room.bot_pubkey) : room.metadata_event });
   }
   let bot = { processed: false };
-  if (inferenceConfigured(env) || deps.decide) {
+  if (channel.relays.length && channel.publishRelays.length && (inferenceConfigured(env) || deps.decide)) {
     if (waitForBot) bot = await runHiveGroupBotOnce({ channel, members, env, deps });
     else if (!botRunning) {
       botRunning = runHiveGroupBotOnce({ channel, members, env, deps })
@@ -124,6 +242,8 @@ export async function runHiveGroupWorkerOnce({ env = process.env, deps = {}, wai
 }
 
 export function startHiveGroupWorker() {
+  hiveRelayLists();
+  ownedWriteTransport();
   if (timer || !databaseEnabled() || process.env.TASKNODE_HIVE_GROUP_ENABLED !== "true" || !process.env.TASKNODE_HIVE_NOSTR_SECRET_KEY) return { skipped:true };
   const tick = async () => {
     if (running) return;
