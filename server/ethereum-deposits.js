@@ -13,6 +13,7 @@ import {
   resolveWalletInitiationGrantStatus,
 } from "./runtime-store.js";
 import { getLinkedWallet } from "./repositories/account-wallets.js";
+import { withEthereumDepositLock } from "./ethereum-deposit-lock.js";
 import {
   getEthereumDepositAccount,
   getOrCreateEthereumDepositAccount,
@@ -152,6 +153,10 @@ export async function getOrCreateEthereumTopUpAccount({ accountId = "" } = {}) {
 }
 
 export async function getOrCreateVerifiedEthereumTopUpAccount({ accountId = "" } = {}) {
+  return withEthereumDepositLock(accountId, (normalized) => verifiedTopUpAccount(normalized));
+}
+
+async function verifiedTopUpAccount(accountId) {
   const status = ethereumDepositConfigStatus();
   if (!accountId) {
     return { ok: false, status: 401, error: "deposit_login_required" };
@@ -167,7 +172,8 @@ export async function getOrCreateVerifiedEthereumTopUpAccount({ accountId = "" }
     const account = await getEthereumDepositAccount({ accountId });
     const hasDepositCredit = await accountHasDepositCredit(account);
     const syncedBefore = Boolean(account?.lastSyncAt || Object.keys(account?.observedBalances || {}).length > 0);
-    const baselineOnly = syncedBefore && hasStoredPositiveBalance(account) && !hasDepositCredit;
+    const baselineOnly = syncedBefore && hasStoredPositiveBalance(account) &&
+      !hasDepositCredit && !hasUncreditedBalance(account);
     if (syncedBefore && !baselineOnly) return result;
 
     const probe = await readAddressBalances(account.address);
@@ -254,6 +260,18 @@ function positiveBalanceSymbols(balances = {}) {
 function hasStoredPositiveBalance(account) {
   return positiveBalanceSymbols(account?.observedBalances).length > 0 ||
     positiveBalanceSymbols(account?.creditedBalances).length > 0;
+}
+
+function hasUncreditedBalance(account) {
+  return ethereumDepositAssets.some(({ symbol }) => {
+    try {
+      return BigInt(account?.observedBalances?.[symbol]?.raw || "0") >
+        BigInt(account?.creditedBalances?.[symbol]?.raw || "0");
+    } catch {
+      // An unreadable watermark cannot establish that retirement is safe.
+      return true;
+    }
+  });
 }
 
 async function accountHasDepositCredit(account) {
@@ -739,7 +757,11 @@ function topUpSyncMessage({ account, creditedEntries, pendingSymbols, syncErrors
 }
 
 export async function syncEthereumTopUpAccount({ accountId = "" } = {}) {
-  const setup = await getOrCreateVerifiedEthereumTopUpAccount({ accountId });
+  return withEthereumDepositLock(accountId, (normalized) => syncTopUpAccount(normalized));
+}
+
+async function syncTopUpAccount(accountId) {
+  const setup = await verifiedTopUpAccount(accountId);
   if (!setup.ok) return setup;
 
   const account = await getEthereumDepositAccount({ accountId });
@@ -797,7 +819,7 @@ export async function syncEthereumTopUpAccount({ accountId = "" } = {}) {
         syncErrors.push(`${asset.symbol}: ${error?.message || "credit_unavailable"}`);
       }
 
-      if (balance.raw > creditedRaw && (asset.symbol !== "ETH" || entry)) {
+      if (balance.raw > creditedRaw && entry) {
         creditedBalances[asset.symbol] = formattedBalance(balance);
       }
     }

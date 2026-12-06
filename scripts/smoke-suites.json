@@ -260,7 +260,8 @@
     "scripts/validator-ux-postgres-smoke.mjs",
     "scripts/taskgen-credit-outage-retry-smoke.mjs",
     "scripts/prompt-history-smoke.mjs",
-    "scripts/prompt-deletion-smoke.mjs"
+    "scripts/prompt-deletion-smoke.mjs",
+    "scripts/ethereum-topup-postgres.test.mjs"
   ],
   "manual": {
     "scripts/ambient-cache-live-smoke.mjs": "calls a live inference provider",
