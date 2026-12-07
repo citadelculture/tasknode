@@ -1,0 +1,38 @@
+{
+  "anonymousDownload": {
+    "url": "https://raw.githubusercontent.com/citadelculture/tasknode/6adbd47ee5c49f6a9388efeed677f75fd0664274/evidence/pr483-tooling-review/REPORT.txt",
+    "status": 200,
+    "observedAt": "2026-12-07T23:25:02.800632+00:00",
+    "bytes": 378182,
+    "sha256": "d97ace3caac5147fdc365e44b7b92b2820b788d0173abf2c251b6454b23d29e7",
+    "authentication": "none",
+    "embeddedFiles": 72,
+    "embeddedHashesVerified": 71
+  },
+  "cleanReplay": {
+    "name": "clean-downloaded-replay",
+    "command": [
+      "/Library/Frameworks/Python.framework/Versions/3.13/bin/python3",
+      "<review-root>/clean-download-replay/replay.py"
+    ],
+    "cwd": "clean-download-replay",
+    "startedAt": "2026-12-07T23:25:02.832099+00:00",
+    "timeoutSeconds": 360,
+    "exitCode": 0,
+    "timedOut": false,
+    "elapsedSeconds": 40.619,
+    "stdout": {
+      "file": "clean-downloaded-replay.stdout",
+      "bytes": 2247,
+      "sha256": "f3dc18ae3d149bfe20cd91710fe1a00dd1300bae2eefd31b34476a6cb2f0a882"
+    },
+    "stderr": {
+      "file": "clean-downloaded-replay.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "stdout": "[{\"label\": \"base\", \"sha\": \"344abc6fe72567a80f3ccecc7e70a47521bc0473\", \"url\": \"https://codeload.github.com/postfiatorg/tasknode/tar.gz/344abc6fe72567a80f3ccecc7e70a47521bc0473\", \"sha256\": \"ea58ad7c4b79559f4304a4f12829beed19271aedb1d95d7b0001e3affa62b5e5\", \"bytes\": 8777028}, {\"label\": \"head\", \"sha\": \"1a4b2263c3e067a851e05e792f1a160bac4d7d8e\", \"url\": \"https://codeload.github.com/postfiatorg/tasknode/tar.gz/1a4b2263c3e067a851e05e792f1a160bac4d7d8e\", \"sha256\": \"7252c921040731b5b667a18583e48c0ba19d5580ca048e3d50a1e853d7340a65\", \"bytes\": 8777053}]\n{\"name\": \"node-version\", \"exitCode\": 0, \"timedOut\": false, \"elapsedSeconds\": 0.091}\n{\"name\": \"npm-version\", \"exitCode\": 0, \"timedOut\": false, \"elapsedSeconds\": 0.256}\n{\"name\": \"head-install\", \"exitCode\": 1, \"timedOut\": false, \"elapsedSeconds\": 0.757}\n{\"name\": \"base-install\", \"exitCode\": 0, \"timedOut\": false, \"elapsedSeconds\": 19.542}\n{\"name\": \"base-build\", \"exitCode\": 0, \"timedOut\": false, \"elapsedSeconds\": 2.12}\n{\"name\": \"base-config\", \"exitCode\": 0, \"timedOut\": false, \"elapsedSeconds\": 0.858}\n{\"name\": \"head-lint\", \"exitCode\": 127, \"timedOut\": false, \"elapsedSeconds\": 0.134}\n{\"name\": \"head-build\", \"exitCode\": 127, \"timedOut\": false, \"elapsedSeconds\": 0.152}\n{\"name\": \"head-config\", \"exitCode\": 1, \"timedOut\": false, \"elapsedSeconds\": 0.048}\n{\"name\": \"base-lint\", \"exitCode\": 0, \"timedOut\": false, \"elapsedSeconds\": 7.112}\n{\"name\": \"head-diagnostic-install\", \"exitCode\": 0, \"timedOut\": false, \"elapsedSeconds\": 4.585}\n{\"name\": \"head-diagnostic-lint\", \"exitCode\": 2, \"timedOut\": false, \"elapsedSeconds\": 1.034}\n{\"name\": \"head-diagnostic-build\", \"exitCode\": 0, \"timedOut\": false, \"elapsedSeconds\": 1.384}\n{\"name\": \"head-diagnostic-config\", \"exitCode\": 2, \"timedOut\": false, \"elapsedSeconds\": 0.376}\n{\"name\": \"base-controls\", \"exitCode\": 0, \"timedOut\": false, \"elapsedSeconds\": 0.683}\n{\"name\": \"head-diagnostic-controls\", \"exitCode\": 0, \"timedOut\": false, \"elapsedSeconds\": 0.606}\n{\"name\": \"base-bundle-budget\", \"exitCode\": 0, \"timedOut\": false, \"elapsedSeconds\": 0.212}\n{\"name\": \"head-diagnostic-bundle-budget\", \"exitCode\": 0, \"timedOut\": false, \"elapsedSeconds\": 0.201}\nREPLAY PASS: exact source hashes, 16 command exits, install/lint regression, base controls and both Vite probes reproduced\n",
+  "stderr": "",
+  "interpretation": "Clean anonymous downloaded replay passed; reproduced both expected failures and successful controls. Does not claim unchanged head CI passes."
+}
