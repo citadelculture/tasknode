@@ -1,0 +1,60 @@
+PR483 verifier evidence: unchanged base/head locked installs
+
+Original public packet: https://raw.githubusercontent.com/citadelculture/tasknode/6adbd47ee5c49f6a9388efeed677f75fd0664274/evidence/pr483-tooling-review/REPORT.txt
+Exact embedded keys after BEGIN_REPLAY_JSON: original-logs/base-install.json, original-logs/base-install.stdout, original-logs/base-install.stderr, original-logs/head-install.json, original-logs/head-install.stdout, original-logs/head-install.stderr.
+
+These are the original fresh runs, not the relaxed-peer diagnostic installation. No rerun or new engineering is claimed. Node24.21.0/npm11.19.0. Local path normalization is disclosed in the original packet.
+
+===== BASE 344abc6fe72567a80f3ccecc7e70a47521bc0473 =====
+Command: npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+Numeric exit code: 0
+Timed out: False
+Started at: 2026-12-07T23:18:35.061166+00:00
+
+STDOUT (complete):
+
+added 406 packages in 18s
+
+STDERR (complete):
+npm warn deprecated text-encoding@0.6.4: no longer maintained
+
+
+===== HEAD 1a4b2263c3e067a851e05e792f1a160bac4d7d8e =====
+Command: npm ci --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+Numeric exit code: 1
+Timed out: False
+Started at: 2026-12-07T23:18:35.061386+00:00
+
+STDOUT (complete):
+
+STDERR (complete):
+npm error code ERESOLVE
+npm error ERESOLVE could not resolve
+npm error
+npm error While resolving: eslint-plugin-jsx-a11y@6.10.2
+npm error Found: eslint@10.16.0
+npm error node_modules/eslint
+npm error   dev eslint@"^10.16.0" from the root project
+npm error   peer eslint@"^6.0.0 || ^7.0.0 || >=8.0.0" from @eslint-community/eslint-utils@4.9.1
+npm error   node_modules/@eslint-community/eslint-utils
+npm error     @eslint-community/eslint-utils@"^4.8.0" from eslint@10.16.0
+npm error   2 more (@eslint/js, eslint-plugin-react-hooks)
+npm error
+npm error Could not resolve dependency:
+npm error peer eslint@"^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9" from eslint-plugin-jsx-a11y@6.10.2
+npm error node_modules/eslint-plugin-jsx-a11y
+npm error   dev eslint-plugin-jsx-a11y@"^6.10.2" from the root project
+npm error
+npm error Conflicting peer dependency: eslint@9.39.5
+npm error node_modules/eslint
+npm error   peer eslint@"^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9" from eslint-plugin-jsx-a11y@6.10.2
+npm error   node_modules/eslint-plugin-jsx-a11y
+npm error     dev eslint-plugin-jsx-a11y@"^6.10.2" from the root project
+npm error
+npm error Fix the upstream dependency conflict, or retry this command with --force or --legacy-peer-deps to accept an incorrect (and potentially broken) dependency resolution.
+npm error
+npm error
+npm error For a full report see:
+npm error <review-root>/npm-cache/_logs/2026-12-07T23_18_35_140Z-eresolve-report.txt
+npm error A complete log of this run can be found in: <review-root>/npm-cache/_logs/2026-12-07T23_18_35_140Z-debug-0.log
+
