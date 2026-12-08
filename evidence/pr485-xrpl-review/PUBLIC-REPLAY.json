@@ -1,0 +1,25 @@
+{
+  "observedAt": "2026-12-08T00:45:50.387387+00:00",
+  "anonymous": true,
+  "reportUrl": "https://raw.githubusercontent.com/citadelculture/tasknode/6ca9f3effc21f5bbc7a142d916c14a2d7ee69d1a/evidence/pr485-xrpl-review/REPORT.txt",
+  "reportBytes": 161286,
+  "reportSha256": "067f15b2d0d3d3722ea876be5af7e1b8c1aea1acd5e8fa22aee6c7b462bf4286",
+  "verifiedEmbeddedFiles": 68,
+  "reviewUrl": "https://github.com/postfiatorg/tasknode/pull/485#pullrequestreview-6232218307",
+  "reviewApiUrl": "https://api.github.com/repos/postfiatorg/tasknode/pulls/485/reviews/6232218307",
+  "reviewBodySha256": "eb2beeaf1d4925be893d921631c186793f815e5b2ddffa0841b677fc037bab07",
+  "reviewState": "COMMENTED",
+  "reviewAuthor": "citadelculture",
+  "reviewCommit": "dbf6bbf2e8c9d7c8c6b03d7f92bb88d6ea93cd9d",
+  "replayExitCode": 0,
+  "replay": {
+    "passed": true,
+    "sourceHashes": 94,
+    "commandExitCodesVerified": 18,
+    "originalControlGroupsPerRevision": 15,
+    "expectedHeadBudgetFailureReproduced": true,
+    "sourceUnchanged": true,
+    "meaning": "Review evidence reproduced; the head application budget gate still fails as reported."
+  },
+  "finishedAt": "2026-12-08T00:46:20.735629+00:00"
+}
