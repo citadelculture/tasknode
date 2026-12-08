@@ -1,0 +1,83 @@
+{
+  "observedAt": "2026-12-08T09:06:43.110700+00:00",
+  "anonymous": true,
+  "reportUrl": "https://raw.githubusercontent.com/citadelculture/tasknode/b403a381ed235622a0687e3fcb3bee06aff7ac47/evidence/pr486-lucide-review/REPORT.txt",
+  "reportBytes": 774029,
+  "reportSha256": "72bb74ea965d21cd6560d2f47c773669d034cdab39449c9147b713b2bc5e9ac6",
+  "verifiedEmbeddedFiles": 57,
+  "reviewUrl": "https://github.com/postfiatorg/tasknode/pull/486#pullrequestreview-6237181910",
+  "reviewApiUrl": "https://api.github.com/repos/postfiatorg/tasknode/pulls/486/reviews/6237181910",
+  "reviewBodySha256": "8c14dadf3853772a3b87a72cceadc4e2104c73d7544e9cfda97b13b8995605c6",
+  "reviewState": "COMMENTED",
+  "reviewAuthor": "citadelculture",
+  "reviewCommit": "3cdc2ea84624e3105e0228648943d83755d5a110",
+  "reviewComparison": "Exact text comparison ignoring terminal newline only; anonymous-review.json retains the original API response.",
+  "replaySucceeded": false,
+  "replayState": "stopped_after_npm_startup_timeouts",
+  "verifiedDownloadedSourceHashes": 172,
+  "freshInstalledPackageHashesVerified": 0,
+  "replayExecution": [
+    {
+      "name": "node-version",
+      "startedAt": "2026-12-08T09:06:47.416891+00:00",
+      "command": [
+        "node",
+        "--version"
+      ],
+      "exitCode": 0,
+      "timedOut": false,
+      "elapsedSeconds": 0.131,
+      "stdout": "v24.21.0\n",
+      "stderr": ""
+    },
+    {
+      "name": "npm-version",
+      "startedAt": "2026-12-08T09:06:47.548999+00:00",
+      "command": [
+        "npm",
+        "--version"
+      ],
+      "exitCode": -15,
+      "timedOut": true,
+      "elapsedSeconds": 120.013,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "base-install",
+      "startedAt": "2026-12-08T09:08:47.733983+00:00",
+      "command": [
+        "npm",
+        "ci",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--registry=https://registry.npmjs.org"
+      ],
+      "exitCode": -15,
+      "timedOut": true,
+      "elapsedSeconds": 180.021,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "head-install",
+      "startedAt": "2026-12-08T09:08:47.734220+00:00",
+      "command": [
+        "npm",
+        "ci",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--registry=https://registry.npmjs.org"
+      ],
+      "exitCode": -15,
+      "timedOut": true,
+      "elapsedSeconds": 180.021,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "stoppedAt": "2026-12-08T09:12:26.730687+00:00",
+  "note": "Anonymous public report and COMMENT identity/text verified; all 172 source hashes verified against newly downloaded pinned trees. The fresh replay cannot be claimed successful: npm --version timed out after120s and both npm ci commands after180s (SIGTERM/-15, empty output). The build phase had begun when the process tree was stopped; no completed replay build, budget, installed-package hash or controls result is claimed. The original published successful installs/build differential/controls are separate earlier execution evidence, not fresh replay results."
+}
