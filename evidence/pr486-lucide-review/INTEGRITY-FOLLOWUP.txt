@@ -1,0 +1,58 @@
+PR486 verifier follow-up: integrity-only validation; no npm steps rerun.
+
+Unedited terminal output (command exited0):
+command: /Library/Frameworks/Python.framework/Versions/3.13/bin/python3 work/tasknode-runs/dec08-heartbeat-0053/review486/integrity-only.py
+observedAt: 2026-12-08T09:15:10.844210+00:00
+anonymous urllib.request.urlopen URL: https://raw.githubusercontent.com/citadelculture/tasknode/b403a381ed235622a0687e3fcb3bee06aff7ac47/evidence/pr486-lucide-review/REPORT.txt
+REPORT.txt bytes: 774029
+REPORT.txt SHA256: 72bb74ea965d21cd6560d2f47c773669d034cdab39449c9147b713b2bc5e9ac6
+embedded-file digests: 57/57 PASS
+source-tree hashes: 172/172 PASS (previously downloaded pinned base/head trees)
+npm/install/build/control commands executed by this validator: 0
+result: PASS
+
+Validator SHA256: a425d1b66240ebe576e818e9c59c152b7454464bcc3f37ddbbea94a33c266577
+
+Validator source:
+import datetime
+import hashlib
+import json
+import pathlib
+import shlex
+import sys
+import urllib.request
+
+root = pathlib.Path(__file__).resolve().parent
+url = 'https://raw.githubusercontent.com/citadelculture/tasknode/b403a381ed235622a0687e3fcb3bee06aff7ac47/evidence/pr486-lucide-review/REPORT.txt'
+print('command: ' + shlex.join([sys.executable, *sys.argv]), flush=True)
+print('observedAt: ' + datetime.datetime.now(datetime.timezone.utc).isoformat(), flush=True)
+print('anonymous urllib.request.urlopen URL: ' + url, flush=True)
+report = urllib.request.urlopen(url, timeout=30).read()
+digest = hashlib.sha256(report).hexdigest()
+assert digest == '72bb74ea965d21cd6560d2f47c773669d034cdab39449c9147b713b2bc5e9ac6'
+print('REPORT.txt bytes: ' + str(len(report)), flush=True)
+print('REPORT.txt SHA256: ' + digest, flush=True)
+packet = json.loads(report.decode().split('BEGIN_EVIDENCE_JSON\n', 1)[1].rsplit('\nEND_EVIDENCE_JSON', 1)[0])
+files = {}
+for item in packet['files']:
+    path = pathlib.PurePosixPath(item['path'])
+    assert not path.is_absolute() and '..' not in path.parts
+    data = item['content'].encode()
+    assert hashlib.sha256(data).hexdigest() == item['sha256'], item['path']
+    assert item['path'] not in files
+    files[item['path']] = data
+assert len(files) == 57
+print('embedded-file digests: 57/57 PASS', flush=True)
+expected = json.loads(files['expected-results.json'])
+count = 0
+for item in expected['sourceHashes']:
+    path = pathlib.PurePosixPath(item['path'])
+    assert not path.is_absolute() and '..' not in path.parts
+    assert item['label'] in ('base', 'head')
+    source = root / 'anonymous-replay' / item['label'] / path
+    assert hashlib.sha256(source.read_bytes()).hexdigest() == item['sha256'], item
+    count += 1
+assert count == 172
+print('source-tree hashes: 172/172 PASS (previously downloaded pinned base/head trees)', flush=True)
+print('npm/install/build/control commands executed by this validator: 0', flush=True)
+print('result: PASS', flush=True)
