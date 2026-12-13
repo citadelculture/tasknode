@@ -59,8 +59,8 @@ assert.deepEqual(status.boardManagerDailyCost.totals, {
 });
 
 const pricingModes = new Map(status.chatPricing.modes.map((mode) => [mode.mode, mode]));
-assert.deepEqual([...pricingModes.keys()], ["Instant", "Thinking", "GPT-6 Astra", "Kimi K3.1 Pro", "Claude Opus 5.5", "Gemini 4 Hydrogen", "Help"]);
-for (const mode of ["GPT-6 Astra", "Kimi K3.1 Pro", "Claude Opus 5.5", "Gemini 4 Hydrogen"]) {
+assert.deepEqual([...pricingModes.keys()], ["Instant", "Thinking", "GPT-6 Astra", "GPT-6.3 Astra", "Kimi K3.1 Pro", "Claude Opus 5.5", "Gemini 4 Hydrogen", "Help"]);
+for (const mode of ["GPT-6 Astra", "GPT-6.3 Astra", "Kimi K3.1 Pro", "Claude Opus 5.5", "Gemini 4 Hydrogen"]) {
   assert.equal(pricingModes.get(mode).billingPolicy, "provider_api_cost");
   assert.deepEqual(pricingModes.get(mode).providerOrder, ["vercel"]);
 }

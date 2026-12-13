@@ -267,7 +267,7 @@ export async function chatPricingStatus({ fetchImpl = fetch } = {}) {
     references: [],
     notes: [
       "Instant, Thinking, and Help use the configured user tariff for estimates and ledger debits.",
-      "GPT-6 Astra, Kimi K3.1 Pro, Claude Opus 5.5 and Gemini 4 Hydrogen estimates use published base API rates; final debits equal Vercel-reported cost without markup. Missing provider cost prevents a debit.",
+      "GPT-6 Astra, GPT-6.3 Astra, Kimi K3.1 Pro, Claude Opus 5.5 and Gemini 4 Hydrogen estimates use published base API rates; final debits equal Vercel-reported cost without markup. Missing provider cost prevents a debit.",
     ],
   };
   pricingCache = { cachedAtMs: now, value };

@@ -16,6 +16,7 @@ export const INFERENCE_MODELS = Object.freeze({
 
 const models = new Map([
   ["openai/gpt-6-astra", { ambient: "", image: true }],
+  ["openai/gpt-6.3-astra", { ambient: "", image: true }],
   ["moonshotai/kimi-k3.1-pro", { ambient: "", image: true }],
   ["anthropic/claude-opus-5.5", { ambient: "", image: true }],
   ["google/gemini-4-hydrogen", { ambient: "", image: true }],
@@ -68,6 +69,7 @@ export function cleanConfig(value = "") {
 
 const modelCredentialNames = new Map([
   ["openai/gpt-6-astra", "VERCEL_ASTRA_API_KEY"],
+  ["openai/gpt-6.3-astra", "VERCEL_ASTRA_API_KEY"],
   ["moonshotai/kimi-k3.1-pro", "VERCEL_KIMI_API_KEY"],
 ]);
 

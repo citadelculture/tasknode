@@ -1,4 +1,4 @@
-// Vercel AI Gateway catalogue, verified 2026-09-07 (Opus 5.5: 2026-09-24; Gemini 4 Hydrogen: 2026-11-16).
+// Vercel AI Gateway catalogue, verified 2026-09-07 (Opus 5.5: 2026-09-24; Gemini 4 Hydrogen: 2026-11-16; GPT-6.3 Astra: 2026-12-13).
 // Base rates estimate requests; the returned Gateway cost is the final debit.
 const common = {
   provider: "vercel",
@@ -19,6 +19,15 @@ export const apiChatModels = Object.freeze({
     inputCacheWriteUsdPerMillion: 12.5,
     outputUsdPerMillion: 50,
     longContext: { threshold: 272001, inputUsdPerMillion: 20, inputCacheHitUsdPerMillion: 2, inputCacheWriteUsdPerMillion: 25, outputUsdPerMillion: 75 },
+  },
+  "GPT-6.3 Astra": {
+    ...common,
+    defaultModel: "openai/gpt-6.3-astra",
+    inputUsdPerMillion: 8,
+    inputCacheHitUsdPerMillion: 0.4,
+    inputCacheWriteUsdPerMillion: 10,
+    outputUsdPerMillion: 40,
+    longContext: { threshold: 272001, inputUsdPerMillion: 16, inputCacheHitUsdPerMillion: 0.8, inputCacheWriteUsdPerMillion: 20, outputUsdPerMillion: 60 },
   },
   "Kimi K3.1 Pro": {
     ...common,
