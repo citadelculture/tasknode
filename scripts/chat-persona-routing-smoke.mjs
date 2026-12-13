@@ -72,6 +72,25 @@ assert.ok(!odvInstructions.includes("You are Task Node"));
 assert.ok(odvInstructions.includes("Stay ODV for the whole conversation"));
 assert.ok(odvInstructions.includes("explicitly says they intend or are thinking about harming themselves"));
 
+// Personality chats carry the user's own tasks one line each: no ids, steps,
+// evidence, event log, eligibility block or collaborator tasks.
+const detailedTasks = {
+  outstanding: [{ title: "OWN_OUTSTANDING", description: "OWN_DESCRIPTION", status: "Accepted", fullId: "TASK_ID_SENTINEL", steps: ["STEP_SENTINEL"] }],
+  verification: [{ title: "OWN_VERIFYING", status: "Submitted", verification: { body: "EVIDENCE_SENTINEL" } }],
+  rewarded: [{ title: "OWN_REWARDED", status: "Rewarded" }],
+  refused: [{ title: "OWN_REFUSED", status: "Refused" }],
+  activity: { members: [{ self: false, tasks: [{ title: "COLLABORATOR_TASK", status: "accepted" }], events: [] }] },
+};
+const compactOdv = taskNodeInstructions({ persona: "odv", taskContext: detailedTasks });
+for (const kept of ["OWN_OUTSTANDING: OWN_DESCRIPTION", "OWN_VERIFYING", "OWN_REWARDED", "Outstanding (1)", "Awaiting verification (1)", "Rewarded (1)"]) {
+  assert.ok(compactOdv.includes(kept), kept);
+}
+for (const dropped of ["TASK_ID_SENTINEL", "STEP_SENTINEL", "EVIDENCE_SENTINEL", "OWN_REFUSED", "COLLABORATOR_TASK", "task_activity_context", "network_task_eligibility"]) {
+  assert.ok(!compactOdv.includes(dropped), dropped);
+}
+const detailedJobs = taskNodeInstructions({ persona: "jobs", taskContext: detailedTasks, jobsEssence });
+for (const kept of ["TASK_ID_SENTINEL", "EVIDENCE_SENTINEL", "COLLABORATOR_TASK"]) assert.ok(detailedJobs.includes(kept), kept);
+
 const coachInstructions = taskNodeInstructions({
   persona: "trading-coach",
   contextDocument,

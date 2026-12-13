@@ -4,6 +4,7 @@ import { getLinkedWallet } from "./repositories/account-wallets.js";
 import { listTaskState } from "./repositories/tasks.js";
 import { loadPrompt, renderPromptTemplate } from "./prompt-registry.js";
 import { buildTaskContextStatus, taskContextIsEmpty } from "./chat-context-status.js";
+import { taskStatusTab } from "../shared/task-lifecycle.js";
 
 const taskContextPrompt = loadPrompt("chat/account_tasks_context_v1.md");
 const taskContextTimeoutMs = Math.min(
@@ -145,8 +146,46 @@ function formatNetworkTaskEligibility(networkTasks = null) {
   ].filter(Boolean).join("\n");
 }
 
-export function formatChatTaskContext(taskContext = null) {
+// Personality chats get the user's own tasks only, one line each: title,
+// short description and whether it is outstanding, awaiting verification or
+// rewarded (founder 2026-12-13). No ids, steps, evidence, events, eligibility
+// or collaborator tasks.
+function compactTaskLine(task) {
+  const title = clip(task?.title || "Untitled task", 120);
+  const description = clip(task?.description || "", 200);
+  return description && description !== title ? `- ${title}: ${description}` : `- ${title}`;
+}
+
+function compactGroup(label, tasks = [], limit = Infinity) {
+  const visible = tasks.slice(0, limit);
+  const omitted = tasks.length > visible.length ? `\n- ${tasks.length - visible.length} more not shown.` : "";
+  return `${label} (${tasks.length}):\n${visible.length ? visible.map(compactTaskLine).join("\n") : "- None."}${omitted}`;
+}
+
+export function formatCompactChatTaskContext(taskContext = null) {
   if (!taskContext) return "";
+  const group = (name) => (Array.isArray(taskContext[name]) ? taskContext[name] : []);
+  let outstanding = group("outstanding");
+  let verification = group("verification");
+  const rewarded = group("rewarded");
+  if (!outstanding.length && !verification.length && !rewarded.length) {
+    const own = safeArray(safeArray(taskContext.activity?.members).find((member) => member?.self)?.tasks);
+    outstanding = own.filter((task) => taskStatusTab(task.status) === "outstanding");
+    verification = own.filter((task) => taskStatusTab(task.status) === "verification");
+  }
+  return [
+    "<task_node_tasks>",
+    "The user's own Task Node tasks.",
+    compactGroup("Outstanding", outstanding),
+    compactGroup("Awaiting verification", verification),
+    compactGroup("Rewarded", rewarded, rewardedTaskLimit),
+    "</task_node_tasks>",
+  ].join("\n");
+}
+
+export function formatChatTaskContext(taskContext = null, { compact = false } = {}) {
+  if (!taskContext) return "";
+  if (compact) return formatCompactChatTaskContext(taskContext);
   const activity = formatChatTaskActivity(taskContext.activity);
   if (taskContext.activityOnly) return activity;
   const outstanding = Array.isArray(taskContext.outstanding) ? taskContext.outstanding : [];

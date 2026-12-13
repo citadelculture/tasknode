@@ -79,7 +79,7 @@ export function chatEstimate(
     : chatHistoryCharacterEstimate(historyMessages, { provider: modeConfig.provider });
   const contextDocumentCharacters = formatChatContextDocument(contextDocument).length;
   const memoryContextCharacters = formatChatMemoryContext(memoryContext).length;
-  const taskContextCharacters = formatChatTaskContext(taskContext).length;
+  const taskContextCharacters = formatChatTaskContext(taskContext, { compact: contextMode !== "context_edit" && persona !== "jobs" }).length;
   const estimatedJobsEssence = contextMode === "context_edit" || !chatPersonaUsesJobsRetrieval(persona)
     ? ""
     : jobsRetrievalEstimateText();

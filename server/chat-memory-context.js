@@ -122,10 +122,10 @@ export function taskNodeInstructions({
 } = {}) {
   const formattedContextDocument = formatChatContextDocument(contextDocument);
   const formattedMemory = formatChatMemoryContext(memoryContext);
-  const formattedTasks = formatChatTaskContext(taskContext);
   const formattedDelivery = formatDeliveryContext(deliveryContext);
   const normalizedPersona = normalizeChatPersona(persona);
   if (!normalizedPersona) throw new Error("unknown_chat_persona");
+  const formattedTasks = formatChatTaskContext(taskContext, { compact: normalizedPersona !== "jobs" });
   const selectedPersona = formatSelectedChatPersona({
     persona: normalizedPersona,
     message,

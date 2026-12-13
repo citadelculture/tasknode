@@ -200,7 +200,7 @@ Staleness rule: a proposal carries `base_context_revision` and `base_body_sha256
 
 ## Task Context Porting
 
-Every chat mode can receive the user's task state as background context. The purpose is for chat to know what is outstanding, pending verification, refused, and rewarded without making the database the canonical task engine.
+Every chat mode can receive the user's task state as background context. The default Jobs chat receives the full detail (ids, steps, evidence, the 48-hour activity snapshot, eligibility and shared collaborator tasks). Every other personality and modality receives a short list instead: the user's own outstanding, awaiting-verification and rewarded tasks, one line each with title and a short description. The purpose is for chat to know what is outstanding, pending verification, refused, and rewarded without making the database the canonical task engine.
 
 The runtime path is:
 
