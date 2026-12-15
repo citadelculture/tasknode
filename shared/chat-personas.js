@@ -94,9 +94,12 @@ const chatPersonaDefinitions = Object.freeze([...CHAT_PERSONAS, ...CHAT_MODALITI
 const chatPersonaIds = new Set(chatPersonaDefinitions.map((persona) => persona.id));
 const chatModalityIds = new Set(CHAT_MODALITIES.map((modality) => modality.id));
 
-export function normalizeChatPersona(value = "", { fallback = DEFAULT_CHAT_PERSONA } = {}) {
+// `surfaces` lets the chat screen remember a mode that has its own screen.
+// Servers never pass it, so such an id is never accepted as a chat personality.
+export function normalizeChatPersona(value = "", { fallback = DEFAULT_CHAT_PERSONA, surfaces = false } = {}) {
   const normalized = String(value || "").trim().toLowerCase();
   if (!normalized) return fallback;
+  if (surfaces && CHAT_SURFACE_MODES.some((mode) => mode.id === normalized)) return normalized;
   if (normalized === "coach") return "trading-coach";
   if (normalized === "steve-jobs" || normalized === "steve_jobs") return "jobs";
   if (normalized === "henry-kravis" || normalized === "henry_kravis") return "kravis";

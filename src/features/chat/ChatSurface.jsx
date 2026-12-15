@@ -63,7 +63,7 @@ export function ChatSurface({
   const storedChatPersona = (() => {
     if (!chatPersonaStorageKey) return "";
     try {
-      return normalizeChatPersona(window.localStorage?.getItem(chatPersonaStorageKey) || "", { fallback: "" });
+      return normalizeChatPersona(window.localStorage?.getItem(chatPersonaStorageKey) || "", { fallback: "", surfaces: true });
     } catch {
       return "";
     }

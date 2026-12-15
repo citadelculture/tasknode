@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { Wind } from "lucide-react";
 import { requestJson } from "../../api";
+import { AssistantMessage, UserMessage } from "../chat/ChatMessages.jsx";
+import { ComposerModeChip } from "../chat/ComposerModeChip.jsx";
+import { ComposerSendButton } from "../chat/ComposerSendButton.jsx";
+import { createErrorAssistantTurn, createPendingAssistantTurn, normalizeChatMessage } from "../chat/chat-turns";
 import { StressZeroCheckCard, StressZeroStartCard, StressZeroWorkCard, StressZeroWorkedCard, Nums } from "./StressZeroCards.jsx";
 import "./stress-zero.css";
 
-const COACH = "Stress Zero coach";
-const RAIL = [["intent", "Intention"], ["grat", "Gratitude"], ["thought", "Thoughts"], ["zero", "Zero"]];
-const RAIL_AT = { intent: 0, grat: 1, thought: 2, work: 2, talk: 2, check: 2, zero: 4 };
 const PLACEHOLDER = {
   intent: "My intention is…",
   grat: "I am grateful for…",
@@ -62,7 +64,7 @@ export function StressZeroSurface({ onExit }) {
     return id;
   };
   const patch = (id, change) => setEntries((list) => list.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)));
-  const guide = (big, small) => push({ kind: "guide", big, small });
+  const guide = (big, small) => push({ kind: "ai", text: `**${big}**\n\n${small}` });
 
   async function ask(kind, extra = {}) {
     const s = session.current;
@@ -79,7 +81,7 @@ export function StressZeroSurface({ onExit }) {
     }
   }
   async function say(kind, extra) {
-    const id = push({ kind: "ai", pending: true });
+    const id = push({ kind: "ai", pending: true, startedAt: Date.now() });
     const reply = await ask(kind, extra);
     patch(id, { pending: false, text: reply.text || "", error: reply.text ? "" : reply.error || "No reply." });
     return reply;
@@ -168,105 +170,106 @@ export function StressZeroSurface({ onExit }) {
   }
 
   const s = session.current;
-  const railAt = RAIL_AT[step] ?? -1;
-  if (faith === null || faith === "") {
-    return (
-      <div className="sz">
-        <div className="sz-top"><span className="sz-pill">Stress Zero</span><span className="sz-space" /><button className="sz-ghost" onClick={onExit} type="button">Exit</button></div>
-        <div className="sz-thread">
-          {loadError && <p className="sz-warn">{loadError}</p>}
-          {faith === "" && (
-            <div className="sz-card sz-setup">
-              <h2>Set up Stress Zero</h2>
-              <p className="sz-soft">Stress Zero runs on a belief you actually hold. Write it once. Every session starts from it, and every thought gets sized against it.</p>
-              <textarea className="sz-field" maxLength={4000} onChange={(event) => setFaithDraft(event.target.value)} placeholder="What do you hold to be true, beyond yourself?" rows={4} value={faithDraft} />
-              <p className="sz-muted">Private to your Task Node account. Used only in Stress Zero.</p>
-              <div className="sz-row">
-                <button className="sz-btn" disabled={!faithDraft.trim()} onClick={() => void saveFaith()} type="button">Save and begin</button>
-                <button className="sz-ghost" onClick={() => setFaithDraft(POST_EXAMPLE)} type="button">Use the post&apos;s example</button>
-              </div>
-            </div>
-          )}
-        </div>
+  const shell = (thread, composer) => (
+    <div className="chat-surface thread sz">
+      <div className="chat-thread-shell">
+        <div className="message-list" ref={threadRef}>{thread}</div>
+        <div className="composer-dock">{composer}</div>
       </div>
+    </div>
+  );
+  if (faith === null || faith === "") {
+    return shell(
+      <article className="assistant-message">
+        {loadError && <p className="sz-warn">{loadError}</p>}
+        {faith === "" && (
+          <div className="sz-card">
+            <h3>Set up Stress Zero</h3>
+            <p className="sub">Stress Zero runs on a belief you actually hold. Write it once. Every session starts from it, and every thought gets sized against it.</p>
+            <textarea className="sz-field" maxLength={4000} onChange={(event) => setFaithDraft(event.target.value)} placeholder="What do you hold to be true, beyond yourself?" rows={4} value={faithDraft} />
+            <p className="sz-muted">Private to your Task Node account. Used only in Stress Zero.</p>
+            <div className="sz-row">
+              <button className="sz-btn" disabled={!faithDraft.trim()} onClick={() => void saveFaith()} type="button">Save and begin</button>
+              <button className="sz-ghost" onClick={() => setFaithDraft(POST_EXAMPLE)} type="button">Use the post&apos;s example</button>
+            </div>
+          </div>
+        )}
+      </article>,
+      // The mode chip is always there, so the member can leave even if loading hangs.
+      <div className="composer-shell"><div className="composer"><ComposerModeChip exitLabel="Stress Zero" icon={Wind} label="Stress Zero" onExit={onExit} /></div></div>
     );
   }
-  return (
-    <div className="sz">
-      <div className="sz-top">
-        <span className="sz-pill">Stress Zero</span>
-        <span className="sz-pill">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
-        {s.context && <span className="sz-pill">Memory on</span>}
-        <span className="sz-space" />
-        <div className="sz-rail">
-          {RAIL.map(([key, label], index) => <span className={index < railAt ? "done" : index === railAt ? "now" : ""} key={key}>{label}</span>)}
+  const card = (entry, body) => <article className="assistant-message" key={entry.id}>{body}</article>;
+  return shell(
+    entries.map((entry) => {
+      if (entry.kind === "me") return <UserMessage key={entry.id} text={entry.text} />;
+      if (entry.kind === "ai") {
+        const message = entry.pending
+          ? createPendingAssistantTurn(`sz-${entry.id}`, entry.startedAt)
+          : entry.error
+            ? createErrorAssistantTurn(`sz-${entry.id}`, `No reply from the coach: ${entry.error}`, entry.startedAt || Date.now())
+            : normalizeChatMessage({ id: `sz-${entry.id}`, role: "assistant", text: entry.text });
+        return <AssistantMessage key={entry.id} message={message} />;
+      }
+      if (entry.kind === "start") return card(entry, <StressZeroStartCard faith={faith} locked={step !== "start"} onBegin={begin} post={post} />);
+      if (entry.kind === "work") return card(entry, <StressZeroWorkCard ask={ask} faith={faith} onCrush={(worked) => crush(entry.id, worked)} thought={entry.thought} />);
+      if (entry.kind === "worked") return card(entry, <StressZeroWorkedCard thought={entry.thought} />);
+      if (entry.kind === "check") return card(entry, <StressZeroCheckCard locked={Boolean(entry.done)} onDone={(result) => finishCheck(entry.id, result)} start={s.start} thought={entry.thought} />);
+      return card(entry, (
+        <>
+          <div className="sz-card sz-zero"><div className="z">0</div><p className="sz-soft">Stress zero. Started at {s.start}.</p></div>
+          <div className="sz-card sz-sum" style={{ marginTop: 16 }}>
+            <h3>Tonight&apos;s record</h3>
+            <dl style={{ margin: 0 }}>
+              <dt>Intention</dt><dd>{s.intent}</dd>
+              <dt>Gratitude</dt><dd>{s.grat}</dd>
+              <dt>Thoughts</dt>
+              {s.thoughts.map((t, index) => (
+                <dd className="sz-closed" key={index}><span>{t.text}</span><span className="s">{t.from} → {t.now} <span className="sz-muted">(target {t.to})</span></span></dd>
+              ))}
+            </dl>
+            <p className="sz-muted">This record is not saved. It is gone when you leave this screen.</p>
+            <button className="sz-ghost" onClick={onExit} type="button">Done</button>
+          </div>
+        </>
+      ));
+    }),
+    <div className="composer-shell">
+      <form className="composer" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+        <div className="sz-chips">
+          <ComposerModeChip exitLabel="Stress Zero" icon={Wind} label="Stress Zero" onExit={onExit} />
+          {step !== "start" && <span className="chat-persona-chip">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>}
+          {s.context && <span className="chat-persona-chip">Memory on</span>}
         </div>
-        <button className="sz-ghost" onClick={onExit} type="button">Exit</button>
-      </div>
-      <div className="sz-thread" ref={threadRef}>
-        <div className="sz-col">
-          {entries.map((entry) => {
-            if (entry.kind === "start") return <StressZeroStartCard faith={faith} key={entry.id} locked={step !== "start"} onBegin={begin} post={post} />;
-            if (entry.kind === "guide") return <div className="sz-guide" key={entry.id}><div className="who">Stress Zero</div><p className="big">{entry.big}</p><p className="small">{entry.small}</p></div>;
-            if (entry.kind === "me") return <div className="sz-me" key={entry.id}>{entry.text}</div>;
-            if (entry.kind === "ai") {
-              return (
-                <div className="sz-guide" key={entry.id}>
-                  <div className="who">{COACH}</div>
-                  {entry.pending ? <p className="wait">…</p> : entry.error ? <p className="sz-warn">No reply from the coach: {entry.error}</p> : <p>{entry.text}</p>}
-                </div>
-              );
-            }
-            if (entry.kind === "work") return <StressZeroWorkCard ask={ask} faith={faith} key={entry.id} onCrush={(worked) => crush(entry.id, worked)} thought={entry.thought} />;
-            if (entry.kind === "worked") return <StressZeroWorkedCard key={entry.id} thought={entry.thought} />;
-            if (entry.kind === "check") return <StressZeroCheckCard key={entry.id} locked={Boolean(entry.done)} onDone={(result) => finishCheck(entry.id, result)} start={s.start} thought={entry.thought} />;
-            return (
-              <div key={entry.id}>
-                <div className="sz-card sz-zero"><div className="z">0</div><p className="sz-soft">Stress zero. Started at {s.start}.</p></div>
-                <div className="sz-card sz-sum" style={{ marginTop: 16 }}>
-                  <h3>Tonight&apos;s record</h3>
-                  <dl style={{ margin: 0 }}>
-                    <dt>Intention</dt><dd>{s.intent}</dd>
-                    <dt>Gratitude</dt><dd>{s.grat}</dd>
-                    <dt>Thoughts</dt>
-                    {s.thoughts.map((t, index) => (
-                      <dd className="sz-closed" key={index}><span>{t.text}</span><span className="s">{t.from} → {t.now} <span className="sz-muted">(target {t.to})</span></span></dd>
-                    ))}
-                  </dl>
-                  <p className="sz-muted">This record is not saved. It is gone when you leave this screen.</p>
-                  <button className="sz-ghost" onClick={onExit} type="button">Done</button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      <div className="sz-compwrap">
-        <div className="sz-composer">
-          {step === "talk" && (
-            <div className="sz-pain">
-              <span>This thought now</span>
-              <Nums onPick={(value) => { s.cur.cur = value; setPain(value); }} value={pain} />
-              <i>target {s.cur.to}</i>
-            </div>
-          )}
+        {step === "talk" && (
+          <div className="sz-pain">
+            <span>This thought now</span>
+            <Nums onPick={(value) => { s.cur.cur = value; setPain(value); }} value={pain} />
+            <i>target {s.cur.to}</i>
+          </div>
+        )}
+        <div className="composer-grid is-compact">
+          <span className="composer-plus" />
           <textarea
+            aria-label={PLACEHOLDER[step] || "Stress Zero"}
+            className="composer-input"
             disabled={!typing}
             maxLength={6000}
             onChange={(event) => setInput(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void submit(); } }}
+            onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent?.isComposing) { event.preventDefault(); void submit(); } }}
             placeholder={typing ? PLACEHOLDER[step] : ""}
             ref={inputRef}
+            rows={1}
             value={input}
           />
-          <div className="sz-bar">
+          <div className="composer-tools">
             {step === "talk" && (
-              <button className="sz-btn" disabled={busy} onClick={() => { setInput(""); setStep("check"); push({ kind: "check", thought: s.cur }); }} type="button">Done with this thought →</button>
+              <button className="sz-next" disabled={busy} onClick={() => { setInput(""); setStep("check"); push({ kind: "check", thought: s.cur }); }} type="button">Done with this thought</button>
             )}
-            <button aria-label="Send" className="sz-send" disabled={!typing || !input.trim()} onClick={() => void submit()} type="button">↑</button>
+            <ComposerSendButton disabled={!typing || !input.trim()} />
           </div>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

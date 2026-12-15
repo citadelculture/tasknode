@@ -109,7 +109,7 @@ export function UserMessage({
           label="Copy message"
           onClick={() => copyText(text)}
         />
-        <ToolbarButton icon={Pencil} label="Edit" onClick={onStartEdit} />
+        {onStartEdit && <ToolbarButton icon={Pencil} label="Edit" onClick={onStartEdit} />}
       </div>
     </article>
   );
@@ -729,7 +729,7 @@ function MessageToolbar({ onCopy, onShare }) {
   return (
     <div className="message-toolbar">
       <ToolbarButton doneLabel="Copied" icon={Copy} label="Copy response" onClick={onCopy} />
-      <ToolbarButton icon={ArrowUp} label="Share" onClick={onShare} />
+      {onShare && <ToolbarButton icon={ArrowUp} label="Share" onClick={onShare} />}
     </div>
   );
 }
