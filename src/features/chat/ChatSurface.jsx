@@ -1358,7 +1358,7 @@ export function ChatSurface({
       )}
     </div>
   );
-  if (selectedPersona === "stress-zero") return <StressZeroSurface key={accountId} onExit={() => persistChatPersona(DEFAULT_CHAT_PERSONA)} />;
+  if (selectedPersona === "stress-zero") return <StressZeroSurface key={accountId} mode={selectedMode} modes={modes} onExit={() => persistChatPersona(DEFAULT_CHAT_PERSONA)} onMode={(label) => { setSelectedMode(label); try { if (chatModeStorageKey) window.localStorage?.setItem(chatModeStorageKey, label); } catch { /* storage unavailable */ } }} />;
   return (
     <>
     <div className={displayState === "empty" ? "chat-surface empty" : `chat-surface ${displayState}`}>

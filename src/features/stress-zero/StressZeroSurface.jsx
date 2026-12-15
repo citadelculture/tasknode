@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Wind } from "lucide-react";
+import { ChevronDown, Wind } from "lucide-react";
 import { requestJson } from "../../api";
+import { ModelOption, formatModeLabel } from "../chat/AppChatDialogs.jsx";
 import { AssistantMessage, UserMessage } from "../chat/ChatMessages.jsx";
 import { ComposerModeChip } from "../chat/ComposerModeChip.jsx";
 import { ComposerSendButton } from "../chat/ComposerSendButton.jsx";
@@ -22,7 +23,9 @@ const post = (path, body) => requestJson(path, {
   body: JSON.stringify(body),
 });
 
-export function StressZeroSurface({ onExit }) {
+export function StressZeroSurface({ mode: chatMode = "Instant", modes = [], onExit, onMode }) {
+  // Help is the signed-out chat mode; it is not offered here.
+  const mode = chatMode === "Help" ? "Instant" : chatMode;
   const [faith, setFaith] = useState(null);
   const [faithDraft, setFaithDraft] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -34,6 +37,16 @@ export function StressZeroSurface({ onExit }) {
   const [pain, setPain] = useState(null);
   const session = useRef({ start: null, context: "", intent: "", grat: "", thoughts: [], cur: null });
   const nextId = useRef(1);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const modelRef = useRef(null);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  useEffect(() => {
+    if (!modelMenuOpen) return undefined;
+    const close = (event) => { if (!modelRef.current?.contains(event.target)) setModelMenuOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [modelMenuOpen]);
   const threadRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -74,7 +87,7 @@ export function StressZeroSurface({ onExit }) {
       ...extra,
     };
     try {
-      const result = await post("/api/stress-zero/guide", { kind, state });
+      const result = await post("/api/stress-zero/guide", { kind, state, mode: modeRef.current });
       return result.ok ? result.body : { error: result.body?.message || `HTTP ${result.status}` };
     } catch {
       return { error: "The Stress Zero guide could not be reached." };
@@ -266,6 +279,32 @@ export function StressZeroSurface({ onExit }) {
             {step === "talk" && (
               <button className="sz-next" disabled={busy} onClick={() => { setInput(""); setStep("check"); push({ kind: "check", thought: s.cur }); }} type="button">Done with this thought</button>
             )}
+            <div className="model-picker" ref={modelRef}>
+              <button
+                aria-expanded={modelMenuOpen}
+                aria-label={`Choose model, current model: ${formatModeLabel(mode)}`}
+                className="model-button"
+                onClick={() => setModelMenuOpen((open) => !open)}
+                title="Choose an AI model"
+                type="button"
+              >
+                <span className="model-button-label">{formatModeLabel(mode)}</span>
+                <ChevronDown className={modelMenuOpen ? "is-open" : ""} size={14} strokeWidth={1.75} />
+              </button>
+              {modelMenuOpen && (
+                <div aria-label="AI models" className="model-menu" role="group">
+                  {modes.filter((option) => option.label !== "Help").map((option) => (
+                    <ModelOption
+                      disabled={!option.enabled}
+                      key={option.label}
+                      mode={option}
+                      onClick={() => { if (option.enabled) { onMode?.(option.label); setModelMenuOpen(false); } }}
+                      selected={option.label === mode}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
             <ComposerSendButton disabled={!typing || !input.trim()} />
           </div>
         </div>

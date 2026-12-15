@@ -173,3 +173,48 @@ test("review fixes: deleted memory clears the cache, digests are keyed by memory
   const parsed = parseStressZeroThought(JSON.stringify({ distortions: Array.from({ length: 14 }, () => ({ name: "Labeling", why: "x" })) }));
   assert.equal(parsed.distortions.length, 1);
 });
+
+test("model picker: free default, at-cost models charged, no credit refused", async () => {
+  const { stressZeroModelRequest } = await import("./stress-zero-routes.js");
+  process.env.VERCEL_AI_GATEWAY_API_KEY ||= "test-key";
+  const instant = stressZeroModelRequest("");
+  assert.equal(instant.billed, false);
+  assert.equal(instant.body.model, CONTEXT_BRIEFING_MODEL);
+  assert.equal(instant.body.providerOptions.gateway.zeroDataRetention, true);
+  assert.equal(stressZeroModelRequest("Thinking").body.reasoning.effort, "xhigh");
+  assert.throws(() => stressZeroModelRequest("Help"), { code: "stress_zero_mode_unknown" });
+  assert.throws(() => stressZeroModelRequest("Nope"), { code: "stress_zero_mode_unknown" });
+  const opus = stressZeroModelRequest("Claude Opus 5.5");
+  assert.equal(opus.billed, true);
+  assert.equal(opus.body.model, "anthropic/claude-opus-5.5");
+  assert.equal(opus.body.temperature, undefined);
+
+  const paid = { model: "anthropic/claude-opus-5.5", provider: "vercel", body: { id: "r1", choices: [{ message: { content: "Set." } }], usage: { prompt_tokens: 100, completion_tokens: 20, cost: 0.0123 } } };
+  let charged = null;
+  let free = 0;
+  const base = { kind: "intent", state: { intent: "Go." }, faith: "F", accountId: "a1" };
+  await stressZeroGuide({ ...base, mode: "Claude Opus 5.5", complete: async () => paid, credit: async () => ({ availableCreditUsd: 1 }), bill: async (row) => { charged = row; } });
+  assert.equal(charged.usage.costUsd, 0.0123);
+  assert.equal(charged.mode, "Claude Opus 5.5");
+  assert.equal(charged.source, "stress_zero_model_run");
+  await assert.rejects(
+    stressZeroGuide({ ...base, mode: "Claude Opus 5.5", complete: async () => { throw new Error("must not be called"); }, credit: async () => ({ availableCreditUsd: 0 }) }),
+    { code: "stress_zero_credit_required", status: 402 }
+  );
+  await stressZeroGuide({ ...base, mode: "Instant", complete: async () => reply("Set."), credit: async () => { throw new Error("no credit check"); }, bill: async () => { free += 1; } });
+  assert.equal(free, 0);
+  assert.equal(charged.uniqueKey, "stress_zero:r1");
+  let attempts = 0;
+  await stressZeroGuide({ ...base, mode: "Claude Opus 5.5", complete: async () => paid, credit: async () => ({ availableCreditUsd: 1 }), bill: async () => { attempts += 1; if (attempts === 1) throw new Error("db"); } });
+  assert.equal(attempts, 2);
+  let release = null;
+  const slow = stressZeroGuide({ ...base, mode: "Claude Opus 5.5", complete: () => new Promise((resolve) => { release = () => resolve(paid); }), credit: async () => ({ availableCreditUsd: 1 }), bill: async () => {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  await assert.rejects(stressZeroGuide({ ...base, mode: "Claude Opus 5.5", complete: async () => paid, credit: async () => ({ availableCreditUsd: 1 }), bill: async () => {} }), { code: "stress_zero_busy" });
+  release();
+  await slow;
+  await assert.rejects(
+    stressZeroGuide({ ...base, mode: "Claude Opus 5.5", complete: async () => paid, credit: async () => ({ availableCreditUsd: 0.000001 }), bill: async () => {} }),
+    { code: "stress_zero_credit_required" }
+  );
+});

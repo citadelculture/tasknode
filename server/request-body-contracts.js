@@ -288,7 +288,7 @@ const stressZeroState = { type: "object", allowUnknown: false, properties: {
 export const stressZeroProfileBody = strictBody(16 * KiB, { faith: text(4000, 1) }, { required: ["faith"] });
 export const stressZeroBriefingBody = strictBody(KiB, { action: text(10, 1, { enum: ["get", "make"] }) }, { required: ["action"] });
 export const stressZeroGuideBody = strictBody(512 * KiB, {
-  kind: text(20, 1, { enum: ["intent", "grat", "thought", "talk", "close"] }), state: stressZeroState,
+  kind: text(20, 1, { enum: ["intent", "grat", "thought", "talk", "close"] }), state: stressZeroState, mode: text(80),
 }, { required: ["kind", "state"] });
 export const memoryDeleteBody = strictBody(8192, {
   action: text(40, 1, { enum: ["delete_entry", "clear_deep_memory", "clear_turn_memory", "reset_network_profile"] }),
