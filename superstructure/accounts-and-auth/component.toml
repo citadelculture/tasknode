@@ -1,0 +1,156 @@
+id = "accounts-and-auth"
+layer = "data-and-chain-layer"
+stage = "live"
+title = "Accounts, Sign-in & Wallet Proofs"
+kind = "module"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Select an account, sign in, attach identities and prove control of a wallet. The network preference belongs to the account and signing remains separate."
+depends_on = ["postgres-and-runtime-store", "chain-replay-and-indexers", "postfiatl1v2:identity", "postfiatl1v2:signatures"]
+tasks = []
+proof_not_applicable = "Session and wallet binding checks use executable challenge tests without a formal authentication model."
+
+[spec]
+path = "docs/specs/accounts-and-auth.md"
+
+[assurance]
+required = ["spec-fact-check", "code-review"]
+
+[[docs]]
+path = "docs/wiki/architecture/auth-and-connected-accounts.md"
+
+[[docs]]
+path = "docs/wiki/architecture/auth-wallet-boundary.md"
+
+[[docs]]
+path = "docs/wiki/architecture/resettable-signup-testing.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/wallet.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/profile.md"
+
+[code]
+paths = [
+  "docs/plans/multi-account-password-wallet-spec.md",
+  "docs/specs/accounts-and-auth.md",
+  "docs/wiki/architecture/auth-and-connected-accounts.md",
+  "docs/wiki/architecture/auth-wallet-boundary.md",
+  "docs/wiki/architecture/resettable-signup-testing.md",
+  "prompts/profile/public_profile_snapshot_v1.md",
+  "prompts/profile/recommended_connections_v1.md",
+  "prompts/team",
+  "scripts/account-data-lifecycle-smoke.mjs",
+  "scripts/account-repository-smoke.mjs",
+  "scripts/account-unlink-provider-smoke.mjs",
+  "scripts/account-wallet-repository-smoke.mjs",
+  "scripts/agent-wallet-login-client.mjs",
+  "scripts/agent-wallet-login-smoke.mjs",
+  "scripts/app-state-switch-perf-smoke.mjs",
+  "scripts/auth-challenge-repository-smoke.mjs",
+  "scripts/auth-login-state-fixture.mjs",
+  "scripts/auth-session-repository-smoke.mjs",
+  "scripts/auth-state-migration-smoke.mjs",
+  "scripts/chat-auth-loading-state-smoke.mjs",
+  "scripts/collaboration-contract-smoke.mjs",
+  "scripts/core-contributor-allowlist-smoke.mjs",
+  "scripts/device-account-concurrency-smoke.mjs",
+  "scripts/duplicate-account-absorb-smoke.mjs",
+  "scripts/durable-identity-boundary-smoke.mjs",
+  "scripts/identity-provider-resolvers-smoke.mjs",
+  "scripts/multi-account-password-wallet-smoke.mjs",
+  "scripts/profile-account-recovery-smoke.mjs",
+  "scripts/recover-split-provider-account.mjs",
+  "scripts/reset-signup-test-account.mjs",
+  "scripts/route-auth-policy-smoke.mjs",
+  "scripts/signing-guard-server-challenges.test.mjs",
+  "scripts/verified-seed-backup-smoke.mjs",
+  "scripts/wallet-challenge-account-binding-smoke.mjs",
+  "scripts/wallet-challenge-replay-regression.mjs",
+  "scripts/wallet-unlocked-session-smoke.mjs",
+  "server/account-auth-routes.js",
+  "server/account-deletion-audit.js",
+  "server/account-deletion-db.js",
+  "server/account-deletion-state.js",
+  "server/account-export-state.js",
+  "server/account-export.js",
+  "server/account-identity.js",
+  "server/account-password-auth.js",
+  "server/account-routes.js",
+  "server/account-switching.js",
+  "server/auth-connected-accounts.js",
+  "server/auth-oauth-http.js",
+  "server/auth-telegram-pages.js",
+  "server/auth-telegram-verification.js",
+  "server/auth-url-policy.js",
+  "server/auth-wallet-login.js",
+  "server/core-contributor-authorization.js",
+  "server/db/migrations/048_account_deletion_audit.sql",
+  "server/db/migrations/056_user_identity_vectors.sql",
+  "server/db/migrations/074_drop_identity_approval_requests.sql",
+  "server/db/migrations/103_account_linked_wallets.sql",
+  "server/db/migrations/113_auth_sessions.sql",
+  "server/db/migrations/114_auth_challenges.sql",
+  "server/db/migrations/115_account_linked_wallet_metadata.sql",
+  "server/db/migrations/119_app_accounts.sql",
+  "server/db/migrations/121_recover_profile_accounts.sql",
+  "server/db/migrations/122_recover_observed_account_handles.sql",
+  "server/db/migrations/126_account_merge_events.sql",
+  "server/db/migrations/128_multi_account_password_wallet_isolation.sql",
+  "server/db/migrations/181_account_l1_wallets.sql",
+  "server/db/migrations/182_account_network_preferences.sql",
+  "server/l1/account-network-mode.js",
+  "server/l1/account-network-mode.test.mjs",
+  "server/l1/wallet-balance-link.test.mjs",
+  "server/l1/wallet-link-routes.js",
+  "server/repositories/account-passwords.js",
+  "server/repositories/account-wallets.js",
+  "server/repositories/accounts.js",
+  "server/repositories/auth-challenges.js",
+  "server/repositories/auth-sessions.js",
+  "server/repositories/auth-state-migration.js",
+  "server/repositories/collaboration-proofs.js",
+  "server/repositories/device-account-sets.js",
+  "server/repositories/identity-approvals.js",
+  "server/repositories/identity-provider-resolvers.js",
+  "server/route-auth.js",
+  "server/runtime-store-account-login.js",
+  "server/runtime-store-auth-challenges.js",
+  "server/wallet-proof-option-d.test.mjs",
+  "server/wallet-proof.js",
+  "shared/collaboration-challenge.js",
+  "shared/wallet-challenge-guard.js",
+  "src/features/identity",
+  "src/features/settings/DataSettings.jsx",
+  "src/features/settings/ProfileAccountSwitcher.jsx",
+  "src/features/settings/account-link-rows.jsx",
+  "src/features/settings/account-switch-client.js",
+  "src/features/settings/account-transition-boundary.js",
+  "src/session.js",
+]
+
+[[verification]]
+path = "scripts/auth-session-repository-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/auth-challenge-repository-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/multi-account-password-wallet-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/wallet-proof-option-d.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/account-network-mode.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/wallet-balance-link.test.mjs"
+kind = "test"

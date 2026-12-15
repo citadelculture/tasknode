@@ -1,0 +1,95 @@
+id = "ai-inference-and-billing"
+layer = "agents-and-platform"
+stage = "live"
+title = "AI Gateway, Credits & Billing"
+kind = "service"
+core = false
+visibility = "community"
+owner = "@goodalexander"
+summary = "Choose a model, route inference and embeddings, enforce funding limits and explain account charges using recorded usage."
+depends_on = ["postgres-and-runtime-store", "accounts-and-auth"]
+tasks = []
+
+[spec]
+path = "docs/specs/ai-inference-and-billing.md"
+
+[assurance]
+required = []
+
+[[docs]]
+path = "docs/wiki/architecture/ai-providers.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/chat.md"
+
+[[docs]]
+path = "docs/wiki/architecture/ethereum-deposit-rpc.md"
+
+[[docs]]
+path = "docs/wiki/architecture/jobs-pgvector-corpus.md"
+
+[code]
+paths = [
+  "docs/plans/model-default-inventory-upgrade-matrix.md",
+  "docs/plans/vercel-inference-migration-plan.md",
+  "docs/specs/ai-inference-and-billing.md",
+  "docs/wiki/architecture/ai-providers.md",
+  "scripts/ambient-cache-live-smoke.mjs",
+  "scripts/ambient-inference-smoke.mjs",
+  "scripts/chat-api-models-live-smoke.mjs",
+  "scripts/chat-api-models-smoke.mjs",
+  "scripts/chat-billing-postgres-smoke.mjs",
+  "scripts/chat-cache-accounting-smoke.mjs",
+  "scripts/gateway-credit-readiness-smoke.mjs",
+  "scripts/import-runtime-store-chat-billing.mjs",
+  "scripts/inference-call-graph.mjs",
+  "scripts/inference-failover-smoke.mjs",
+  "scripts/inference-feature-smoke.mjs",
+  "scripts/inference-no-regex-check.mjs",
+  "scripts/inference-persistence-smoke.mjs",
+  "scripts/jobs-embedding-provider-smoke.mjs",
+  "server/chat-api-models.js",
+  "server/db/migrations/105_ambient_inference_defaults.sql",
+  "server/db/migrations/107_chat_prompt_cache_accounting.sql",
+  "server/db/migrations/109_chat_provider_cost_accounting.sql",
+  "server/db/migrations/132_vercel_inference_defaults.sql",
+  "server/embedding-provider.js",
+  "server/inference-credits.js",
+  "server/inference-policy.js",
+  "server/inference-protocol.js",
+  "server/inference-provider-config.js",
+  "server/inference-text.js",
+  "server/inference-transport.js",
+  "server/inference-usage-context.js",
+  "server/inference-usage.js",
+  "server/inference.js",
+  "server/model-pricing-status.js",
+  "server/product-usage-contracts.js",
+  "server/repositories/chat-billing-projections.js",
+  "server/repositories/chat-billing-read.js",
+  "server/repositories/chat-billing.js",
+  "server/repositories/taskgen-inference-ledger.js",
+  "server/vercel-inference.js",
+  "src/features/billing/BillingSettings.jsx",
+  "src/features/shell",
+]
+
+[[verification]]
+path = "scripts/chat-api-models-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/chat-billing-postgres-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/chat-cache-accounting-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/gateway-credit-readiness-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/inference-feature-smoke.mjs"
+kind = "test"

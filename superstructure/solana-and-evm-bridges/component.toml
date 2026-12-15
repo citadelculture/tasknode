@@ -1,0 +1,81 @@
+id = "solana-and-evm-bridges"
+layer = "l1-wallet-and-bridges"
+stage = "code"
+title = "Solana USDC & EVM Bridges"
+kind = "feature"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Check bridge readiness before a Phantom deposit and track the separate burn and payout steps for withdrawals. Ethereum credit top-ups use a different verifier."
+depends_on = ["l1-wallet-and-fastpay", "postgres-and-runtime-store", "chain-replay-and-indexers", "postfiatl1v2:solana-bridge", "postfiatl1v2:pfusdc-bridge"]
+tasks = []
+proof_not_applicable = "This client coordinates external provers and vaults. It contains no end-to-end bridge proof."
+
+[spec]
+path = "docs/specs/solana-and-evm-bridges.md"
+
+[assurance]
+required = ["spec-fact-check", "code-review"]
+
+[[docs]]
+path = "docs/wiki/surfaces/wallet.md"
+
+[[docs]]
+path = "docs/wiki/architecture/ethereum-deposit-rpc.md"
+
+[[docs]]
+path = "docs/wiki/architecture/auth-wallet-boundary.md"
+
+[[docs]]
+path = "docs/wallet/navcoin-config.md"
+
+[code]
+paths = [
+  "contracts",
+  "docs/specs/solana-and-evm-bridges.md",
+  "docs/wiki/architecture/ethereum-deposit-rpc.md",
+  "scripts/ethereum-deposit-repository-smoke.mjs",
+  "scripts/ethereum-deposit-smoke.mjs",
+  "scripts/evm-wallet-pay-smoke.mjs",
+  "scripts/generate-eth-deposit-wallet.mjs",
+  "scripts/phantom-live-server.mjs",
+  "scripts/verify-eth-deposit-wallet.mjs",
+  "server/db/migrations/117_ethereum_deposit_accounts.sql",
+  "server/ethereum-deposits.js",
+  "server/l1/bridge-routes.js",
+  "server/l1/bridge-routing.test.mjs",
+  "server/l1/proving-window.js",
+  "server/l1/proving-window.test.mjs",
+  "server/l1/solana-bridge.js",
+  "server/l1/solana-bridge.test.mjs",
+  "server/l1/solana-vault.js",
+  "server/l1/withdrawal-routes.js",
+  "server/l1/withdrawal-routes.test.mjs",
+  "server/repositories/ethereum-deposit-accounts.js",
+  "server/runtime-store-ethereum-deposits.js",
+  "src/features/billing/ethereum-top-up-modal.jsx",
+  "src/features/billing/ethereum-top-up.css",
+  "src/features/billing/ethereum-top-up.jsx",
+  "src/features/billing/evm-wallet-pay.js",
+  "src/features/wallet/l1/bridge",
+]
+
+[[verification]]
+path = "server/l1/solana-bridge.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/proving-window.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/withdrawal-routes.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "src/features/wallet/l1/bridge/solana-withdrawal.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/ethereum-deposit-smoke.mjs"
+kind = "test"

@@ -1,0 +1,156 @@
+id = "chain-replay-and-indexers"
+layer = "data-and-chain-layer"
+stage = "hybrid"
+title = "Chain Gateway, History Port & Replay"
+kind = "service"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Relay wallet requests, verify L1 history and carry legacy records into an archive. Separate PFTL workers maintain the historical transaction cache."
+depends_on = ["postgres-and-runtime-store", "postfiatl1v2:wallet-proxy", "postfiatl1v2:ledger-state", "postfiatl1v2:execution-and-state", "postfiatl1v2:message-protocol"]
+tasks = []
+proof_not_applicable = "Replay relies on external RPC observations and local caches without a formal refinement proof."
+
+[spec]
+path = "docs/specs/chain-replay-and-indexers.md"
+
+[assurance]
+required = ["spec-fact-check", "code-review"]
+
+[[docs]]
+path = "docs/wiki/surfaces/wallet.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-archive-wallet-sync.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-cache-reducer.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-cache-retention.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-current-rpc-and-wss.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-history-rpc-and-archive-wss.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-hot-wallet-sync.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-live-task-replay.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-transaction-cache.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-wss-watcher.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftasks-cutover.md"
+
+[[docs]]
+path = "docs/wiki/architecture/context-history-restore.md"
+
+[code]
+paths = [
+  "docs/specs/chain-replay-and-indexers.md",
+  "docs/wiki/architecture/pftasks-cutover.md",
+  "docs/wiki/architecture/pftl-archive-wallet-sync.md",
+  "docs/wiki/architecture/pftl-cache-reducer.md",
+  "docs/wiki/architecture/pftl-cache-retention.md",
+  "docs/wiki/architecture/pftl-current-rpc-and-wss.md",
+  "docs/wiki/architecture/pftl-history-rpc-and-archive-wss.md",
+  "docs/wiki/architecture/pftl-hot-wallet-sync.md",
+  "docs/wiki/architecture/pftl-live-task-replay.md",
+  "docs/wiki/architecture/pftl-transaction-cache.md",
+  "docs/wiki/architecture/pftl-wss-watcher.md",
+  "docs/wiki/architecture/pftl.md",
+  "scripts/check-legacy-xrpl-surface.mjs",
+  "scripts/pftl-cache-archive-postgres-smoke.mjs",
+  "scripts/pftl-cache-health-retention-postgres-smoke.mjs",
+  "scripts/pftl-cache-postgres-smoke.mjs",
+  "scripts/pftl-cache-reducer-postgres-smoke.mjs",
+  "scripts/pftl-cache-reducer-replay-smoke.mjs",
+  "scripts/pftl-cache-smoke.mjs",
+  "scripts/pftl-cache-sync-state-smoke.mjs",
+  "scripts/pftl-cache-watcher-smoke.mjs",
+  "scripts/pftl-cache-watcher-stress.mjs",
+  "scripts/pftl-pointer-observation-backfill.mjs",
+  "scripts/pftl-reducer-requeue.mjs",
+  "server/db/migrations/007_pftl_transaction_cache.sql",
+  "server/db/migrations/008_pftl_cache_watcher.sql",
+  "server/db/migrations/009_pftl_cache_reducer_dedupe_key.sql",
+  "server/db/migrations/010_pftl_cache_operations.sql",
+  "server/db/migrations/023_pftl_pointer_observations.sql",
+  "server/db/migrations/127_legacy_pftasks_history.sql",
+  "server/db/migrations/183_account_history_port_checkpoints.sql",
+  "server/l1/cutover-gate-pr6a.test.mjs",
+  "server/l1/gateway-recovery.test.mjs",
+  "server/l1/gateway.js",
+  "server/l1/history-port-archive.js",
+  "server/l1/history-port-collector.js",
+  "server/l1/history-port-safety.test.mjs",
+  "server/l1/history-port-store.js",
+  "server/l1/history-port.js",
+  "server/l1/history-port.test.mjs",
+  "server/l1/history.js",
+  "server/l1/history.test.mjs",
+  "server/l1/legacy-write-gate.js",
+  "server/l1/read-rpc.js",
+  "server/l1/relay.js",
+  "server/l1/release-config.js",
+  "server/l1/release.test.mjs",
+  "server/l1/tx-indexer.js",
+  "server/l1/tx-indexer.test.mjs",
+  "server/l1/wave-b-history-ipfs-security.test.mjs",
+  "server/l1/wire-codec.js",
+  "server/pftl-cache-maintenance.js",
+  "server/pftl-cache-reducer.js",
+  "server/pftl-cache-route.js",
+  "server/pftl-cache-sync.js",
+  "server/pftl-cache-watcher.js",
+  "server/pftl-pointer.js",
+  "server/pftl-transactions.js",
+  "server/pftl-wss-tls.js",
+  "server/repositories/pftl-cache-operations.js",
+  "server/repositories/pftl-cache.js",
+  "src/app/HistoryPortModal.jsx",
+  "src/app/history-port-modal.css",
+]
+
+[[verification]]
+path = "server/l1/tx-indexer.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/history-port.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/history-port-safety.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/gateway-recovery.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/cutover-gate-pr6a.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/wave-b-history-ipfs-security.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/pftl-cache-watcher-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/pftl-cache-reducer-replay-smoke.mjs"
+kind = "test"

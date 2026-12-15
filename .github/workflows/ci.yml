@@ -45,6 +45,17 @@ jobs:
         env:
           CHROME_BIN: google-chrome
 
+  component-manifests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - run: python3 -B scripts/test-check-superstructure.py
+      - run: python3 -B scripts/test-component-ownership.py
+      - run: scripts/check-superstructure
+
   supply-chain:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

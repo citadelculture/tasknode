@@ -1,0 +1,73 @@
+id = "messages-and-pq-protocol"
+layer = "network-surfaces"
+stage = "hybrid"
+title = "Messages & the pf.msg.v1 Protocol"
+kind = "feature"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Exchange private messages over Nostr. Other features use a separate signed envelope format for encrypted IPFS content and L1 pointers."
+depends_on = ["postgres-and-runtime-store", "accounts-and-auth", "postfiatl1v2:message-protocol", "postfiatl1v2:signatures", "postfiatl1v2:fastpay"]
+tasks = []
+proof_not_applicable = "Byte vectors exercise the codec. This repository supplies no formal protocol proof."
+
+[spec]
+path = "docs/specs/messages-and-pq-protocol.md"
+
+[assurance]
+required = ["spec-fact-check", "code-review"]
+
+[[docs]]
+path = "docs/wiki/surfaces/messages.md"
+
+[[docs]]
+path = "docs/wiki/architecture/nostr.md"
+
+[[docs]]
+path = "docs/wiki/architecture/encryption.md"
+
+[[docs]]
+path = "docs/wiki/architecture/auth-wallet-boundary.md"
+
+[[docs]]
+path = "docs/wiki/architecture/ipfs.md"
+
+[code]
+paths = [
+  "docs/specs/messages-and-pq-protocol.md",
+  "docs/wiki/architecture/nostr.md",
+  "docs/wiki/surfaces/messages.md",
+  "scripts/nostr-messages-smoke.mjs",
+  "scripts/nostr-signing-guard.test.mjs",
+  "server/l1/message-codec.js",
+  "server/l1/message-protocol-v5.test.mjs",
+  "server/l1/message-protocol.js",
+  "server/l1/pq-routes.js",
+  "server/l1/pq-routes.test.mjs",
+  "server/repositories/nostr-messages.js",
+  "shared/l1-message-protocol.js",
+  "shared/nostr-signing-guard.js",
+  "src/features/messages",
+]
+
+[[verification]]
+path = "scripts/nostr-messages-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/nostr-signing-guard.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/message-protocol-v5.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/pq-routes.test.mjs"
+kind = "test"
+
+[[posts]]
+url = "https://postfiat.org/blog/post-quantum-messaging-fastpay-x402/"
+
+[[posts]]
+url = "https://postfiat.org/guides/message-protocol/"

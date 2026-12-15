@@ -1,0 +1,176 @@
+id = "research-and-campaigns"
+layer = "network-surfaces"
+stage = "live"
+title = "Research, Finance Hub & Campaigns"
+kind = "feature"
+core = false
+visibility = "community"
+owner = "@goodalexander"
+summary = "Run research and decision jobs, inspect financial indices, link validators and track campaign activity. Uptime observations and awards are separate records."
+depends_on = ["postgres-and-runtime-store", "chain-replay-and-indexers", "accounts-and-auth", "ai-inference-and-billing", "postfiatl1v2:consensus", "postfiatl1v2:ledger-state"]
+tasks = []
+
+[spec]
+path = "docs/specs/research-and-campaigns.md"
+
+[assurance]
+required = []
+
+[[docs]]
+path = "docs/wiki/surfaces/validator-research.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/chat.md"
+
+[[docs]]
+path = "docs/wiki/architecture/ai-providers.md"
+
+[[docs]]
+path = "docs/wiki/architecture/database.md"
+
+[code]
+paths = [
+  "docs/campaign-tracker-implementation.md",
+  "docs/plans/s4b-public-bundle-delivery.md",
+  "docs/specs/research-and-campaigns.md",
+  "docs/wiki/operations/airdrop-recovery-and-l1-uptime.md",
+  "docs/wiki/operations/validator-research.md",
+  "docs/wiki/plans",
+  "docs/wiki/surfaces/validator-research.md",
+  "prompts/chat_modules/validator.md",
+  "public/l1-validator.sh",
+  "public/validator.sh",
+  "scripts/campaign-tracker-body-smoke.mjs",
+  "scripts/campaign-tracker-contract-smoke.mjs",
+  "scripts/campaign-tracker-live-model-smoke.mjs",
+  "scripts/campaign-tracker-smoke.mjs",
+  "scripts/corbanu-x-callback-smoke.mjs",
+  "scripts/decisions-boundary-smoke.mjs",
+  "scripts/decisions-repository-smoke.mjs",
+  "scripts/deep-research-boundary-smoke.mjs",
+  "scripts/deep-research-chat-smoke.mjs",
+  "scripts/export-validator-work-evidence.mjs",
+  "scripts/finance-hub-route-smoke.mjs",
+  "scripts/fixtures/l1-uptime-feed",
+  "scripts/fixtures/l1-validator-fixture.mjs",
+  "scripts/fixtures/l1-validator-vectors.json",
+  "scripts/fixtures/validator-layout.mjs",
+  "scripts/index-viewer-smoke.mjs",
+  "scripts/l1-uptime-feed.test.mjs",
+  "scripts/l1-uptime-rewards.test.mjs",
+  "scripts/l1-validator-access-postgres-smoke.mjs",
+  "scripts/l1-validator-access.test.mjs",
+  "scripts/l1-validator-postgres-smoke.mjs",
+  "scripts/l1-validator-rewards-postgres-smoke.mjs",
+  "scripts/l1-validator-shell-smoke.mjs",
+  "scripts/l1-validator-smoke.mjs",
+  "scripts/publish-validator-bundle.mjs",
+  "scripts/validator-bundle-files-postgres.test.mjs",
+  "scripts/validator-bundle-files.test.mjs",
+  "scripts/validator-bundle-loader-smoke.mjs",
+  "scripts/validator-connect-postgres-smoke.mjs",
+  "scripts/validator-connect-shell-smoke.mjs",
+  "scripts/validator-encrypted-bundle.test.mjs",
+  "scripts/validator-research-postgres-smoke.mjs",
+  "scripts/validator-research-smoke.mjs",
+  "scripts/validator-rewards.mjs",
+  "scripts/validator-token-signing-smoke.mjs",
+  "scripts/validator-ux-postgres-smoke.mjs",
+  "scripts/validator-ux-smoke.mjs",
+  "scripts/validator-work-evidence-smoke.mjs",
+  "server/campaign-tracker-contract.js",
+  "server/campaign-tracker-metrics.js",
+  "server/campaign-tracker-model.js",
+  "server/campaign-tracker-routes.js",
+  "server/chat-research-provider.js",
+  "server/corbanu-decisions.js",
+  "server/corbanu-deep-research.js",
+  "server/corbanu-x-callback.js",
+  "server/db/migrations/131_deep_research_jobs.sql",
+  "server/db/migrations/140_campaign_tracker.sql",
+  "server/db/migrations/141_decision_jobs.sql",
+  "server/db/migrations/142_decision_context_snapshot.sql",
+  "server/db/migrations/147_decision_mode.sql",
+  "server/db/migrations/149_index_viewer.sql",
+  "server/db/migrations/152_validator_research.sql",
+  "server/db/migrations/153_validator_bundles.sql",
+  "server/db/migrations/154_validator_connect_chat.sql",
+  "server/db/migrations/155_validator_signing_proofs.sql",
+  "server/db/migrations/156_l1_validator_bindings.sql",
+  "server/db/migrations/157_l1_validator_reward_grants.sql",
+  "server/db/migrations/158_finance_agent.sql",
+  "server/db/migrations/159_validator_bundle_files.sql",
+  "server/db/migrations/166_validator_setup_work_type.sql",
+  "server/db/migrations/171_l1_validator_access.sql",
+  "server/db/migrations/172_l1_uptime_feed_state.sql",
+  "server/decision-context.js",
+  "server/decision-routes.js",
+  "server/deep-research-routes.js",
+  "server/index-viewer-routes.js",
+  "server/l1-uptime-feed.js",
+  "server/l1-validator-access.js",
+  "server/l1-validator-identity.js",
+  "server/l1-validator-rewards.js",
+  "server/l1-validator-uptime.js",
+  "server/repositories/campaign-tracker-workflows.js",
+  "server/repositories/campaign-tracker.js",
+  "server/repositories/decisions.js",
+  "server/repositories/deep-research.js",
+  "server/repositories/index-viewer.js",
+  "server/repositories/research-gateway.js",
+  "server/repositories/validator-bindings.js",
+  "server/repositories/validator-connect.js",
+  "server/research-billing.js",
+  "server/research-gateway.js",
+  "server/research-provider.js",
+  "server/validator-bundle-files.js",
+  "server/validator-bundles.js",
+  "server/validator-connect-routes.js",
+  "server/validator-dashboard.js",
+  "server/validator-identity.js",
+  "server/validator-research-routes.js",
+  "server/validator-research-worker.js",
+  "server/validator-rewards.js",
+  "server/validator-work-evidence.js",
+  "shared/chat-research.js",
+  "shared/validator-display.js",
+  "src/features/chat/DecisionArtifactCard.jsx",
+  "src/features/chat/decisions-client.js",
+  "src/features/chat/deep-research-client.js",
+  "src/features/chat/deep-research-turns.js",
+  "src/features/chat/use-decision-polling.js",
+  "src/features/chat/use-deep-research-polling.js",
+  "src/features/research",
+]
+
+[[verification]]
+path = "scripts/deep-research-boundary-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/decisions-repository-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/validator-research-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/l1-uptime-feed.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/l1-uptime-rewards.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/l1-validator-access.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/validator-encrypted-bundle.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/campaign-tracker-contract-smoke.mjs"
+kind = "test"

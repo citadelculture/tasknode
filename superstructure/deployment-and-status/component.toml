@@ -1,0 +1,173 @@
+id = "deployment-and-status"
+layer = "agents-and-platform"
+stage = "live"
+title = "Fly Deployment & System Status"
+kind = "tooling"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Build the web app, start role-specific workers and check schema, queue and service health. CI validates catalog references and tracked-file ownership."
+depends_on = ["postgres-and-runtime-store", "chain-replay-and-indexers", "accounts-and-auth", "ai-inference-and-billing"]
+tasks = []
+proof_not_applicable = "Deployment and readiness depend on infrastructure and runtime configuration tested operationally."
+
+[spec]
+path = "docs/specs/deployment-and-status.md"
+
+[assurance]
+required = ["spec-fact-check"]
+
+[[docs]]
+path = "docs/wiki/architecture/current-system.md"
+
+[[docs]]
+path = "docs/wiki/architecture/deployment.md"
+
+[[docs]]
+path = "docs/wiki/architecture/bootup.md"
+
+[[docs]]
+path = "docs/wiki/architecture/system-status.md"
+
+[[docs]]
+path = "docs/wiki/architecture/user-observability-logging.md"
+
+[[docs]]
+path = "docs/wiki/architecture/codex-computer-control-qa.md"
+
+[[docs]]
+path = "docs/wiki/architecture/defect-repair-rule.md"
+
+[[docs]]
+path = "docs/wiki/architecture/style-guide.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/user-guide.md"
+
+[[docs]]
+path = "docs/wiki/architecture/database.md"
+
+[[docs]]
+path = "docs/wiki/index.md"
+
+[[docs]]
+path = "docs/wiki/operations/deploy-runbook.md"
+
+[code]
+paths = [
+  ".dockerignore",
+  ".github",
+  ".gitleaks.toml",
+  ".node-version",
+  ".npmrc",
+  ".nvmrc",
+  "Dockerfile",
+  "Dockerfile.dev",
+  "WORKER-STATUS.md",
+  "config",
+  "docker-compose.dev.yml",
+  "docker-compose.integration.yml",
+  "docs/open-source-readiness.md",
+  "docs/plans/tasknode-reliability-audit-2026-09-05.md",
+  "docs/plans/tasknode-reliability-implementation-2026-09-05.md",
+  "docs/releasing.md",
+  "docs/specs/deployment-and-status.md",
+  "docs/wiki/architecture/bootup.md",
+  "docs/wiki/architecture/codex-computer-control-qa.md",
+  "docs/wiki/architecture/current-system.md",
+  "docs/wiki/architecture/defect-repair-rule.md",
+  "docs/wiki/architecture/deployment.md",
+  "docs/wiki/architecture/style-guide.md",
+  "docs/wiki/architecture/system-status.md",
+  "docs/wiki/architecture/user-observability-logging.md",
+  "docs/wiki/operations/deploy-runbook.md",
+  "docs/wiki/surfaces/user-guide.md",
+  "eslint.config.js",
+  "fly.example.toml",
+  "fly.toml",
+  "fly.worker.example.toml",
+  "ops/bm-runtime/codex-backup.mjs",
+  "ops/systemd/tasknode-codex-backup.service",
+  "ops/systemd/tasknode-codex-backup.timer",
+  "ops/systemd/tasknode-mpg-proxy.service",
+  "provenance",
+  "quality",
+  "runtime",
+  "scripts/asset-provenance-check.mjs",
+  "scripts/background-worker-liveness-smoke.mjs",
+  "scripts/bm-codex-backup-smoke.mjs",
+  "scripts/build-runtime-tree.mjs",
+  "scripts/bundle-budget-check.mjs",
+  "scripts/check-file-size.mjs",
+  "scripts/check-superstructure",
+  "scripts/command-transaction-queue-smoke.mjs",
+  "scripts/component_kpis.py",
+  "scripts/component_ownership.py",
+  "scripts/container-entrypoint-smoke.mjs",
+  "scripts/dependency-license-check.mjs",
+  "scripts/fleet-heartbeat-smoke.mjs",
+  "scripts/fleet-watch.mjs",
+  "scripts/fly-background-guard.mjs",
+  "scripts/fly-deploy-preflight.mjs",
+  "scripts/fly-dev-data-bridge.mjs",
+  "scripts/fly-worker-guard.mjs",
+  "scripts/format-check.mjs",
+  "scripts/production-guards-smoke.mjs",
+  "scripts/provider-egress-check.mjs",
+  "scripts/public-help-boundary.mjs",
+  "scripts/qa-worker-access-smoke.mjs",
+  "scripts/qa-worker-profile-state-smoke.mjs",
+  "scripts/run-smokes.mjs",
+  "scripts/runtime-role-boundary-smoke.mjs",
+  "scripts/secret-scan-review.mjs",
+  "scripts/smoke-suites.json",
+  "scripts/smoke.mjs",
+  "scripts/static-asset-fallback-smoke.mjs",
+  "scripts/system-status-agent-activity-smoke.mjs",
+  "scripts/system-status-network-spend-smoke.mjs",
+  "scripts/system-status-smoke.mjs",
+  "scripts/tasknode-diagnosis-regression.test.mjs",
+  "scripts/test-check-superstructure.py",
+  "scripts/test-component-ownership.py",
+  "scripts/user-observability-smoke.mjs",
+  "scripts/user-observability.mjs",
+  "scripts/worker-crash-resilience-smoke.mjs",
+  "server/background-worker-liveness.js",
+  "server/background-workers.js",
+  "server/db/migrations/055_user_observability_events.sql",
+  "server/db/migrations/112_api_rate_limit_buckets.sql",
+  "server/process-hardening.js",
+  "server/process-role.js",
+  "server/production-guards.js",
+  "server/repositories/user-observability.js",
+  "server/route-observability.js",
+  "server/system-status-aux-workers.js",
+  "server/system-status-base.js",
+  "server/system-status-pftl.js",
+  "server/system-status-profile-nft.js",
+  "server/system-status-readers.js",
+  "server/system-status-task-workers.js",
+  "server/system-status.js",
+  "server/worker-entry.js",
+  "vite.config.js",
+]
+
+[[verification]]
+path = "scripts/runtime-role-boundary-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/system-status-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/user-observability-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/test-check-superstructure.py"
+kind = "test"
+
+[[verification]]
+path = "scripts/test-component-ownership.py"
+kind = "test"

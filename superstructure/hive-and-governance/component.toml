@@ -1,0 +1,286 @@
+id = "hive-and-governance"
+layer = "network-surfaces"
+stage = "live"
+title = "Hive Chat, Boards & Governance"
+kind = "feature"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Discuss projects, allocate work through Board Manager and inspect reports. Governance sessions record turns and support replay of rented GPU runs."
+depends_on = ["tasks-and-rewards", "messages-and-pq-protocol", "postgres-and-runtime-store", "chain-replay-and-indexers", "accounts-and-auth", "ai-inference-and-billing", "postfiatl1v2:message-protocol", "postfiatl1v2:consensus"]
+tasks = []
+proof_not_applicable = "Relay delivery and replay depend on external hosts and worker state outside a formal model."
+
+[spec]
+path = "docs/specs/hive-and-governance.md"
+
+[assurance]
+required = ["spec-fact-check"]
+
+[[docs]]
+path = "docs/wiki/surfaces/hive.md"
+
+[[docs]]
+path = "docs/wiki/architecture/board-manager.md"
+
+[[docs]]
+path = "docs/wiki/architecture/board-manager-secretary-packet.md"
+
+[[docs]]
+path = "docs/wiki/architecture/hive-active-projects-helper.md"
+
+[[docs]]
+path = "docs/wiki/architecture/hive-secretary-worker.md"
+
+[[docs]]
+path = "docs/wiki/architecture/nostr.md"
+
+[[docs]]
+path = "docs/wiki/architecture/task-hive-allocation-recovery.md"
+
+[code]
+paths = [
+  "docs/archive/2026-09-05-task-architecture/board-manager.md",
+  "docs/marketing/tasknode-highlight-community.jpg",
+  "docs/plans/own-nostr-relay.md",
+  "docs/specs/hive-and-governance.md",
+  "docs/wiki/architecture/board-manager-secretary-packet.md",
+  "docs/wiki/architecture/board-manager.md",
+  "docs/wiki/architecture/hive-active-projects-helper.md",
+  "docs/wiki/architecture/hive-secretary-worker.md",
+  "docs/wiki/surfaces/hive.md",
+  "ops/bm-runtime/agents.json",
+  "ops/bm-runtime/bm-env.sh",
+  "ops/bm-runtime/bm-install-cron.sh",
+  "ops/bm-runtime/bm-install-skills.sh",
+  "ops/bm-runtime/bm-launch.sh",
+  "ops/bm-runtime/bm-proxy.sh",
+  "ops/bm-runtime/bm-reset.sh",
+  "ops/bm-runtime/cutover-check.mjs",
+  "ops/bm-runtime/registry.mjs",
+  "ops/bm-runtime/skills",
+  "ops/bm-runtime/supervisor.mjs",
+  "ops/bm-runtime/terminal-state.mjs",
+  "ops/hive-relay",
+  "ops/wanted",
+  "prompts/hive",
+  "prompts/non_production/steve_jobs_ref/jobs_hive_codex_style_draft.md",
+  "schemas",
+  "scripts/bm-agent-credential.mjs",
+  "scripts/bm-runtime-harness-smoke.mjs",
+  "scripts/board-agent-lifecycle.test.mjs",
+  "scripts/board-agent-progress.test.mjs",
+  "scripts/board-agent-reliability-smoke.mjs",
+  "scripts/board-discord-evidence.test.mjs",
+  "scripts/board-manager-action-hooks-smoke.mjs",
+  "scripts/board-manager-action-pressure-smoke.mjs",
+  "scripts/board-manager-cancel-network-task-smoke.mjs",
+  "scripts/board-manager-capability-profile-smoke.mjs",
+  "scripts/board-manager-cost-smoke.mjs",
+  "scripts/board-manager-evidence-evaluation-smoke.mjs",
+  "scripts/board-manager-manual-network-task.mjs",
+  "scripts/board-manager-message-delivery-repair-smoke.mjs",
+  "scripts/board-manager-message-delivery-repair.mjs",
+  "scripts/board-manager-micro-summary-smoke.mjs",
+  "scripts/board-manager-orc-accounting-smoke.mjs",
+  "scripts/board-manager-orc-ui-smoke.mjs",
+  "scripts/board-manager-phase-d-prompt-taskgen-smoke.mjs",
+  "scripts/board-manager-repo-integrity-smoke.mjs",
+  "scripts/board-manager-secretary-packet-smoke.mjs",
+  "scripts/board-manager-source-packet-smoke.mjs",
+  "scripts/board-manager-source-read-resilience-smoke.mjs",
+  "scripts/board-manager-v0-smoke.mjs",
+  "scripts/board-review-retry.test.mjs",
+  "scripts/board-routing-staleness-smoke.mjs",
+  "scripts/board-sources.test.mjs",
+  "scripts/board-wanted.test.mjs",
+  "scripts/board-work-policy.test.mjs",
+  "scripts/deterministic-boards-smoke.mjs",
+  "scripts/hive-acceptance-gate-smoke.mjs",
+  "scripts/hive-agent-message-rendering-smoke.mjs",
+  "scripts/hive-board-secretary-smoke.mjs",
+  "scripts/hive-brain-smoke.mjs",
+  "scripts/hive-clickable-smoke.mjs",
+  "scripts/hive-context-smoke.mjs",
+  "scripts/hive-generation-intelligence-smoke.mjs",
+  "scripts/hive-governance-vast.test.mjs",
+  "scripts/hive-governance.test.mjs",
+  "scripts/hive-group-smoke.mjs",
+  "scripts/hive-public-identity-smoke.mjs",
+  "scripts/hive-relay-boundaries.test.mjs",
+  "scripts/hive-relay-check-stored.mjs",
+  "scripts/hive-relay-drill.mjs",
+  "scripts/hive-relay-import.mjs",
+  "scripts/hive-relay-migration-smoke.mjs",
+  "scripts/hive-relay-ops.mjs",
+  "scripts/hive-relay-session.mjs",
+  "scripts/hive-relays.test.mjs",
+  "scripts/hive-report-identity-smoke.mjs",
+  "scripts/hive-report-markdown-smoke.mjs",
+  "scripts/hive-reports-smoke.mjs",
+  "scripts/hive-reports-worker.mjs",
+  "scripts/hive-route-cache-observability-smoke.mjs",
+  "scripts/hive-secretary-project-views-smoke.mjs",
+  "scripts/hive-state-integrity-smoke.mjs",
+  "scripts/repair-hive-project-rollups.mjs",
+  "scripts/task-determinism-board-state-audit.mjs",
+  "scripts/verify-governance-session.mjs",
+  "server/bm-narrator-worker.js",
+  "server/bm-transcript-routes.js",
+  "server/board-admin-routes.js",
+  "server/board-agent-context.js",
+  "server/board-agent-dispatch.js",
+  "server/board-agent-rounds.js",
+  "server/board-agent-routes.js",
+  "server/board-agent-runtime-status.js",
+  "server/board-config.js",
+  "server/board-discord-evidence.js",
+  "server/board-manager-actions.js",
+  "server/board-manager-message-action.js",
+  "server/board-manager-message-policy.js",
+  "server/board-manager-secretary-contract.js",
+  "server/board-manager-secretary-packets.js",
+  "server/board-sources.js",
+  "server/board-wanted.js",
+  "server/board-work-policy.js",
+  "server/db/migrations/027_hive_context_entries.sql",
+  "server/db/migrations/028_hive_secretary_reports.sql",
+  "server/db/migrations/029_hive_network_projects.sql",
+  "server/db/migrations/030_hive_project_seed_cleanup.sql",
+  "server/db/migrations/031_hive_project_planning.sql",
+  "server/db/migrations/032_archive_rejected_hive_scoping_projects.sql",
+  "server/db/migrations/033_board_manager_v0.sql",
+  "server/db/migrations/034_lock_operator_archived_hive_projects.sql",
+  "server/db/migrations/035_board_manager_action_hooks.sql",
+  "server/db/migrations/036_board_manager_persistent_sessions.sql",
+  "server/db/migrations/037_hive_input_ack_copy.sql",
+  "server/db/migrations/038_network_project_product_docs.sql",
+  "server/db/migrations/041_board_manager_run_micro_summaries.sql",
+  "server/db/migrations/042_board_manager_scheduler.sql",
+  "server/db/migrations/043_board_manager_secretary_packets.sql",
+  "server/db/migrations/044_board_manager_action_budget.sql",
+  "server/db/migrations/049_board_manager_message_dedupe_index.sql",
+  "server/db/migrations/050_board_manager_state_guardrails.sql",
+  "server/db/migrations/058_board_manager_capability_profiles.sql",
+  "server/db/migrations/059_board_manager_evidence_evaluation_packets.sql",
+  "server/db/migrations/069_board_manager_run_usage.sql",
+  "server/db/migrations/079_hive_reports.sql",
+  "server/db/migrations/080_hive_decision_runs.sql",
+  "server/db/migrations/088_hive_project_comments.sql",
+  "server/db/migrations/089_hive_project_latency_indexes.sql",
+  "server/db/migrations/090_hive_live_task_packet_indexes.sql",
+  "server/db/migrations/091_hive_board_secretary_memos.sql",
+  "server/db/migrations/093_hive_intelligence_report_type.sql",
+  "server/db/migrations/094_board_manager_planning_report_type.sql",
+  "server/db/migrations/098_deterministic_boards.sql",
+  "server/db/migrations/099_board_manager_v2_decisions.sql",
+  "server/db/migrations/100_board_manager_transcripts.sql",
+  "server/db/migrations/101_pin_deterministic_boards.sql",
+  "server/db/migrations/102_bm_activity_summaries.sql",
+  "server/db/migrations/120_public_default_boards.sql",
+  "server/db/migrations/135_board_agent_commands.sql",
+  "server/db/migrations/139_hive_group_chat.sql",
+  "server/db/migrations/143_board_account_history_lookup.sql",
+  "server/db/migrations/144_board_source_snapshots.sql",
+  "server/db/migrations/145_board_run_manager_action_index.sql",
+  "server/db/migrations/146_drop_hive_decision_runs.sql",
+  "server/db/migrations/163_board_scope_20261115.sql",
+  "server/db/migrations/165_five_boards_wanted.sql",
+  "server/db/migrations/168_hive_governance_sessions.sql",
+  "server/db/migrations/173_hive_governance_vast_runs.sql",
+  "server/db/migrations/174_hive_governance_run_turns.sql",
+  "server/db/migrations/175_hive_governance_ready_state.sql",
+  "server/db/migrations/179_hive_writer_policy.sql",
+  "server/db/migrations/180_hive_outbox_index.sql",
+  "server/hive-board-secretary-provider.js",
+  "server/hive-board-secretary-status.js",
+  "server/hive-board-secretary-worker.js",
+  "server/hive-brain-live.js",
+  "server/hive-brain-routes.js",
+  "server/hive-governance-agenda.js",
+  "server/hive-governance-chat-post.js",
+  "server/hive-governance-engine.js",
+  "server/hive-governance-host-driver.js",
+  "server/hive-governance-mention-trigger.js",
+  "server/hive-governance-routes.js",
+  "server/hive-governance-runs-routes.js",
+  "server/hive-governance-runtime.js",
+  "server/hive-governance-turns.js",
+  "server/hive-governance-vast-worker.js",
+  "server/hive-governance-vast.js",
+  "server/hive-group-board.js",
+  "server/hive-group-provider.js",
+  "server/hive-group-relay.js",
+  "server/hive-group-routes.js",
+  "server/hive-group-worker.js",
+  "server/hive-immediate-response.js",
+  "server/hive-operator-access.js",
+  "server/hive-project-canonical.js",
+  "server/hive-relay-config.js",
+  "server/hive-report-provider.js",
+  "server/hive-reports-worker.js",
+  "server/hive-route-cache.js",
+  "server/hive-routes.js",
+  "server/hive-secretary-worker.js",
+  "server/repositories/bm-decisions.js",
+  "server/repositories/board-manager-contract.js",
+  "server/repositories/board-manager-health.js",
+  "server/repositories/board-manager-run-summary.js",
+  "server/repositories/board-manager-source-compact.js",
+  "server/repositories/board-manager-source-data.js",
+  "server/repositories/board-manager-source-packet.js",
+  "server/repositories/board-manager-state.js",
+  "server/repositories/board-manager.js",
+  "server/repositories/capability-profiles.js",
+  "server/repositories/evidence-evaluation-packets.js",
+  "server/repositories/hive-account-live-state.js",
+  "server/repositories/hive-board-secretary.js",
+  "server/repositories/hive-brain.js",
+  "server/repositories/hive-context.js",
+  "server/repositories/hive-governance-runs.js",
+  "server/repositories/hive-governance.js",
+  "server/repositories/hive-group.js",
+  "server/repositories/hive-live-task-packet.js",
+  "server/repositories/hive-project-planning.js",
+  "server/repositories/hive-project-product-docs.js",
+  "server/repositories/hive-project-projection.js",
+  "server/repositories/hive-projects.js",
+  "server/repositories/hive-report-contract.js",
+  "server/repositories/hive-report-planning-source.js",
+  "server/repositories/hive-report-source-base.js",
+  "server/repositories/hive-reports.js",
+  "server/repositories/hive-task-evidence-projection.js",
+  "shared/governance-entry001.js",
+  "shared/governance-session1-brief.js",
+  "shared/hive-governance.js",
+  "shared/hive-group.js",
+  "src/features/hive",
+]
+
+[[verification]]
+path = "scripts/hive-governance.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/hive-governance-vast.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/hive-relay-boundaries.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/hive-board-secretary-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/hive-reports-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/board-manager-secretary-packet-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/wave-b-context-gov-security.test.mjs"
+kind = "test"

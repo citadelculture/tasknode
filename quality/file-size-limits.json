@@ -18,6 +18,10 @@
   },
   "prefixes": [
     {
+      "prefix": "scripts/test-check-superstructure.py",
+      "maxLines": 4113
+    },
+    {
       "prefix": "src/features/wallet/l1/wasm/",
       "maxLines": 3000
     },

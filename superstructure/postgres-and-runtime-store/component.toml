@@ -1,0 +1,117 @@
+id = "postgres-and-runtime-store"
+layer = "data-and-chain-layer"
+stage = "live"
+title = "PostgreSQL, Runtime Store & IPFS"
+kind = "service"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Store application records and durable jobs, maintain the compatibility JSON store and replicate pinned data by content identifier."
+depends_on = []
+tasks = []
+proof_not_applicable = "Migrations, disk persistence and pin replication require operational restore tests."
+
+[spec]
+path = "docs/specs/postgres-and-runtime-store.md"
+
+[assurance]
+required = ["spec-fact-check"]
+
+[[docs]]
+path = "docs/wiki/architecture/database.md"
+
+[[docs]]
+path = "docs/wiki/architecture/database-architecture.md"
+
+[[docs]]
+path = "docs/wiki/architecture/ipfs.md"
+
+[[docs]]
+path = "docs/wiki/architecture/ipfs-infrastructure-rebuild.md"
+
+[[docs]]
+path = "docs/wiki/architecture/ipfs-new-write-replication.md"
+
+[[docs]]
+path = "docs/wiki/architecture/encryption.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-cache-retention.md"
+
+[[docs]]
+path = "docs/data-retention.md"
+
+[[docs]]
+path = "docs/data-recovery.md"
+
+[code]
+paths = [
+  "chatgpt_postgres_spec.md",
+  "docs/data-recovery.md",
+  "docs/data-retention.md",
+  "docs/specs/postgres-and-runtime-store.md",
+  "docs/wiki/architecture/database-architecture.md",
+  "docs/wiki/architecture/database.md",
+  "docs/wiki/architecture/encryption.md",
+  "docs/wiki/architecture/ipfs-infrastructure-rebuild.md",
+  "docs/wiki/architecture/ipfs-new-write-replication.md",
+  "docs/wiki/architecture/ipfs.md",
+  "scripts/context-ipfs-gateway-smoke.mjs",
+  "scripts/data-architecture-audit.mjs",
+  "scripts/data-recovery-safety-smoke.mjs",
+  "scripts/data-recovery.mjs",
+  "scripts/data-retention-smoke.mjs",
+  "scripts/db-connection-loss-smoke.mjs",
+  "scripts/ipfs-active-replay-window-smoke.mjs",
+  "scripts/ipfs-active-replay-window.mjs",
+  "scripts/ipfs-cid-inventory-smoke.mjs",
+  "scripts/ipfs-cid-inventory.mjs",
+  "scripts/ipfs-gateway-health-smoke.mjs",
+  "scripts/ipfs-gateway-health.mjs",
+  "scripts/ipfs-new-write-replication-check.mjs",
+  "scripts/ipfs-replication-postgres-smoke.mjs",
+  "scripts/ipfs-replication-requeue.mjs",
+  "scripts/ipfs-replication-smoke.mjs",
+  "scripts/ipfs-replication-worker.mjs",
+  "scripts/migrate-db.mjs",
+  "scripts/migration-registration-smoke.mjs",
+  "scripts/runtime-store-smoke.mjs",
+  "server/context-ipfs-raw.js",
+  "server/context-ipfs-raw.test.mjs",
+  "server/context-ipfs.js",
+  "server/data-retention.js",
+  "server/db/migrate.js",
+  "server/db/migrations/054_ipfs_replication_jobs.sql",
+  "server/db/migrations/116_runtime_state_migrations.sql",
+  "server/db/pool.js",
+  "server/db/transient-errors.js",
+  "server/ipfs-replication-worker.js",
+  "server/repositories/ipfs-replication-jobs.js",
+  "server/repositories/runtime-authority.js",
+  "server/runtime-store-state.js",
+  "server/runtime-store.js",
+]
+
+[[verification]]
+path = "scripts/runtime-store-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/data-retention-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/db-connection-loss-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/context-ipfs-raw.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/ipfs-replication-postgres-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/ipfs-replication-smoke.mjs"
+kind = "test"

@@ -29,3 +29,5 @@ private_prompts/
 artifacts-prompts-*.log
 
 .tmp/
+
+__pycache__/

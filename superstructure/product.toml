@@ -1,0 +1,159 @@
+id = "tasknode"
+title = "Task Node v2"
+vertical = "The Task Node and SuperStructure"
+visibility = "community"
+repository = "postfiatorg/tasknodeofficial"
+summary = "Quantum-resistant Post Fiat Task Node: AI chat, context, memory, PQ docs, tasks, FastPay rewards, Hive, pf.msg.v1 messaging, Option D L1 wallet, NAVCoins, Solana bridge, and agent MCP."
+source_roots = ["src/features", "server", "packages", "ops", "reference_clients"]
+
+shared_paths = [
+  ".editorconfig",
+  ".gitignore",
+  "CODE_OF_CONDUCT.md",
+  "CONTRIBUTING.md",
+  "LICENSE",
+  "PRIVACY.md",
+  "README.md",
+  "RULES.md",
+  "SECURITY.md",
+  "SUPPORT.md",
+  "TERMS.md",
+  "THIRD_PARTY_NOTICES.md",
+  "TRADEMARKS.md",
+  "docs/README.md",
+  "docs/api-reference.md",
+  "docs/extensions.md",
+  "docs/marketing/tasknode-highlight-mobile.jpg",
+  "docs/plans/dark-mode-spec-2026-09-08.md",
+  "docs/plans/execution-mandate.md",
+  "docs/tasknode_marketing.png",
+  "docs/wiki/index.md",
+  "docs/wiki/legal/privacy.md",
+  "index.html",
+  "package-lock.json",
+  "package.json",
+  "prompts/README.md",
+  "prompts/non_production/README.md",
+  "public/apple-touch-icon.png",
+  "public/favicon-16x16.png",
+  "public/favicon-32x32.png",
+  "public/favicon.ico",
+  "public/favicon.svg",
+  "public/icon-192.png",
+  "public/icon-512.png",
+  "public/og-image.png",
+  "public/post-fiat-logo.svg",
+  "public/theme-init.js",
+  "public/theme-page.js",
+  "scripts/app-state-cache-gate-smoke.mjs",
+  "scripts/browser-fixture-driver.mjs",
+  "scripts/esm-extension-loader.mjs",
+  "scripts/extension-registry-smoke.mjs",
+  "scripts/generate-api-reference.mjs",
+  "scripts/reliability-text-contract-smoke.mjs",
+  "scripts/request-url.test.mjs",
+  "scripts/request-validation-smoke.mjs",
+  "scripts/route-smoke.mjs",
+  "scripts/security-smoke.mjs",
+  "scripts/theme-production-smoke.mjs",
+  "scripts/theme-store-smoke.mjs",
+  "scripts/trusted-proxy-rate-limit-smoke.mjs",
+  "server/app-realtime.js",
+  "server/app-state-gate.js",
+  "server/app-state.js",
+  "server/appearance-page.js",
+  "server/index.js",
+  "server/product-contracts.js",
+  "server/prompt-registry.js",
+  "server/rate-limit.js",
+  "server/request-body-contracts.js",
+  "server/request-url.js",
+  "server/request-validation.js",
+  "server/route-policies.js",
+  "server/runtime-store-chat-context.js",
+  "server/semantic-classifier.js",
+  "server/server-http-boundary.js",
+  "server/trusted-proxy.js",
+  "shared/canonical-json.js",
+  "shared/context-budget.js",
+  "shared/html-tree-core.js",
+  "shared/html-tree.browser.js",
+  "shared/html-tree.js",
+  "shared/text-protocol.js",
+  "src/api.js",
+  "src/app/App.jsx",
+  "src/app/HoodIcon.jsx",
+  "src/app/app-shell-shared.jsx",
+  "src/extensions/ExtensionSurface.jsx",
+  "src/extensions/builtins.jsx",
+  "src/extensions/index.js",
+  "src/extensions/registry.js",
+  "src/features/settings/AppDialogs.jsx",
+  "src/features/settings/SettingsControls.jsx",
+  "src/formatters.js",
+  "src/main.jsx",
+  "src/styles-responsive.css",
+  "src/styles-settings.css",
+  "src/styles-shell.css",
+  "src/styles-theme.css",
+  "src/styles-workspace.css",
+  "src/styles.css",
+  "src/theme/use-appearance.js",
+  "superstructure/README.md",
+  "superstructure/priorities.toml",
+  "superstructure/product.toml",
+]
+
+[[layers]]
+id = "work-surfaces"
+title = "Core Work & AI Surfaces"
+description = "Chat, Stress Zero, Context, Memory, Docs & Prompts, and Tasks & Rewards."
+color = "#60a5fa"
+
+[[layers]]
+id = "network-surfaces"
+title = "Community, Messaging & Coordination"
+description = "Hive Chat & governance, Messages & pf.msg.v1 protocol, Directory, Profiles, Team, Profile NFTs, and Validator Research."
+color = "#a78bfa"
+
+[[layers]]
+id = "l1-wallet-and-bridges"
+title = "L1 Wallet, FastPay, NAVCoins & Bridges"
+description = "Option D PQ wallet & FastPay v3 payments, NAVCoin discovery/markets, and Solana/EVM bridges."
+color = "#34d399"
+
+[[layers]]
+id = "data-and-chain-layer"
+title = "Data Layer, Storage & Chain Replay"
+description = "PostgreSQL & runtime store, IPFS pinning, L1 & legacy PFTL relay/indexers/history-port, and Accounts & Auth–Wallet boundary."
+color = "#fbbf24"
+
+[[layers]]
+id = "agents-and-platform"
+title = "Agents, AI Gateway & Platform Ops"
+description = "Terminal API, CLI/MCP connector, Telegram bot, AI inference & billing, and Fly.io deployment & System Status."
+color = "#f472b6"
+
+[[stages]]
+id = "live"
+label = "LIVE"
+color = "#34d399"
+background = "#0f241c"
+
+[[stages]]
+id = "hybrid"
+label = "HYBRID"
+color = "#22d3ee"
+background = "#0c2229"
+
+[[stages]]
+id = "code"
+label = "CODE"
+color = "#60a5fa"
+background = "#101e33"
+
+[[stages]]
+id = "legacy"
+label = "LEGACY"
+color = "#fbbf24"
+background = "#261f0d"

@@ -1,0 +1,71 @@
+id = "navcoin-markets"
+layer = "l1-wallet-and-bridges"
+stage = "hybrid"
+title = "NAVCoin Discovery, Subscriptions & Markets"
+kind = "feature"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Read fund and reserve data, price a subscription or trade on the order book. The wallet signs and the relay forwards permitted requests."
+depends_on = ["l1-wallet-and-fastpay", "chain-replay-and-indexers", "postfiatl1v2:navcoin", "postfiatl1v2:fastswap", "postfiatl1v2:wallet-proxy"]
+tasks = []
+proof_not_applicable = "The client consumes reserve evidence and market state. The underlying proof system is outside this repository."
+
+[spec]
+path = "docs/specs/navcoin-markets.md"
+
+[assurance]
+required = ["spec-fact-check", "code-review"]
+
+[[docs]]
+path = "docs/wiki/surfaces/wallet.md"
+
+[[docs]]
+path = "docs/wiki/architecture/current-system.md"
+
+[[docs]]
+path = "docs/wallet/navcoin-config.md"
+
+[code]
+paths = [
+  "docs/specs/navcoin-markets.md",
+  "docs/wallet",
+  "ops/navcoin-relay.Caddyfile",
+  "ops/navcoin-relay.service",
+  "scripts/b23-reprice.md",
+  "scripts/b23-reprice.py",
+  "server/l1/navcoin-metadata.json",
+  "server/l1/navcoin-profile.js",
+  "server/l1/navcoin-registry.js",
+  "server/l1/navcoin-routes.js",
+  "server/l1/profile",
+  "src/features/wallet/l1/NavcoinFacts.jsx",
+  "src/features/wallet/l1/gallery",
+  "src/features/wallet/l1/issuer",
+  "src/features/wallet/l1/market",
+  "src/features/wallet/l1/offer-live-probe.mjs",
+  "src/features/wallet/l1/offer-signing-browser.test.mjs",
+  "src/features/wallet/l1/primary",
+  "src/features/wallet/l1/profile",
+  "src/features/wallet/l1/redeem",
+]
+
+[[verification]]
+path = "src/features/wallet/l1/market/config.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "src/features/wallet/l1/market/model.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "src/features/wallet/l1/primary/model.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "src/features/wallet/l1/primary/signing.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/profile/profile.test.mjs"
+kind = "test"

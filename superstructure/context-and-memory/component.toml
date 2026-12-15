@@ -1,0 +1,156 @@
+id = "context-and-memory"
+layer = "work-surfaces"
+stage = "hybrid"
+title = "Account Context & Memory"
+kind = "feature"
+core = false
+visibility = "community"
+owner = "@goodalexander"
+summary = "Edit or restore a working profile, retrieve earlier work and search the Jobs corpus. A separate publisher seals Context for L1."
+depends_on = ["messages-and-pq-protocol", "postgres-and-runtime-store", "chain-replay-and-indexers", "accounts-and-auth", "ai-inference-and-billing", "postfiatl1v2:message-protocol"]
+tasks = []
+
+[spec]
+path = "docs/specs/context-and-memory.md"
+
+[assurance]
+required = []
+
+[[docs]]
+path = "docs/wiki/surfaces/context.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/context-rewrite.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/brainstorming-context.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/refine-context.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/memory.md"
+
+[[docs]]
+path = "docs/wiki/architecture/context-history-restore.md"
+
+[[docs]]
+path = "docs/wiki/architecture/deep-memory-worker.md"
+
+[[docs]]
+path = "docs/wiki/architecture/turn-memory-worker.md"
+
+[[docs]]
+path = "docs/wiki/architecture/jobs-pgvector-corpus.md"
+
+[[docs]]
+path = "docs/wiki/architecture/encryption.md"
+
+[[docs]]
+path = "docs/wiki/architecture/ipfs.md"
+
+[code]
+paths = [
+  "docs/contex_refine.png",
+  "docs/marketing/tasknode-highlight-context.jpg",
+  "docs/specs/context-and-memory.md",
+  "docs/wiki/architecture/context-history-restore.md",
+  "docs/wiki/architecture/deep-memory-worker.md",
+  "docs/wiki/architecture/jobs-pgvector-corpus.md",
+  "docs/wiki/architecture/turn-memory-worker.md",
+  "docs/wiki/surfaces/brainstorming-context.md",
+  "docs/wiki/surfaces/context-rewrite.md",
+  "docs/wiki/surfaces/context.md",
+  "docs/wiki/surfaces/memory.md",
+  "docs/wiki/surfaces/refine-context.md",
+  "prompts/context",
+  "prompts/memory/chat_memory_v1.md",
+  "prompts/memory/deep_memory_v1.md",
+  "scripts/chat-memory-postgres-smoke.mjs",
+  "scripts/chat-memory-worker-request-smoke.mjs",
+  "scripts/context-edit-smoke.mjs",
+  "scripts/context-history-rpc-smoke.mjs",
+  "scripts/context-line-map-parity-smoke.mjs",
+  "scripts/context-postgres-smoke.mjs",
+  "scripts/context-publish-live-smoke.mjs",
+  "scripts/context-rewrite-live-smoke.mjs",
+  "scripts/context-rewrite-sample-smoke.mjs",
+  "scripts/import-runtime-store-context.mjs",
+  "scripts/jobs-corpus-ingest.mjs",
+  "scripts/jobs-corpus-pgvector-smoke.mjs",
+  "scripts/memory-backfill.mjs",
+  "scripts/rewarded-task-memory-smoke.mjs",
+  "server/chat-memory-context.js",
+  "server/chat-memory-worker.js",
+  "server/context-briefing.js",
+  "server/context-edit-actions.js",
+  "server/context-edit-chat.js",
+  "server/context-edit-prompts.js",
+  "server/context-edit-proposals.js",
+  "server/context-history-rpc.js",
+  "server/context-history.js",
+  "server/context-line-map.js",
+  "server/context-publish.js",
+  "server/context-rewrite-actions.js",
+  "server/context-rewrite-prompts.js",
+  "server/context-rewrite-provider.js",
+  "server/context-rewrite-scoring.js",
+  "server/context-rewrite-search.js",
+  "server/context-rewrite-source-packet.js",
+  "server/context-rewrite-worker.js",
+  "server/db/migrations/003_context_cache.sql",
+  "server/db/migrations/004_chat_memory.sql",
+  "server/db/migrations/005_deep_chat_memory.sql",
+  "server/db/migrations/011_context_history_projection_source.sql",
+  "server/db/migrations/013_deep_memory_snapshots.sql",
+  "server/db/migrations/014_jobs_corpus_pgvector.sql",
+  "server/db/migrations/015_context_edit_proposals.sql",
+  "server/db/migrations/016_context_current_draft_only.sql",
+  "server/db/migrations/017_context_prune_non_current_drafts.sql",
+  "server/db/migrations/078_context_rewrite_jobs.sql",
+  "server/db/migrations/081_context_rewrite_reliability.sql",
+  "server/jobs-corpus.js",
+  "server/l1/context-pq.js",
+  "server/l1/context-pq.test.mjs",
+  "server/l1/wave-b-context-gov-security.test.mjs",
+  "server/memory-routes.js",
+  "server/product-context-contracts.js",
+  "server/repositories/chat-memory-entries.js",
+  "server/repositories/chat-memory.js",
+  "server/repositories/context-edit-chat-metadata.js",
+  "server/repositories/context-edit.js",
+  "server/repositories/context-rewrite-input.js",
+  "server/repositories/context-rewrite-projection.js",
+  "server/repositories/context-rewrite-provider-calls.js",
+  "server/repositories/context-rewrite.js",
+  "server/repositories/context.js",
+  "server/repositories/task-reward-memory.js",
+  "shared/context-html.js",
+  "shared/context-line-map.js",
+  "src/features/context",
+  "src/features/memory",
+]
+
+[[verification]]
+path = "server/l1/context-pq.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/wave-b-context-gov-security.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/context-edit-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/context-history-rpc-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/chat-memory-postgres-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/rewarded-task-memory-smoke.mjs"
+kind = "test"

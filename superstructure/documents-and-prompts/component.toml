@@ -1,0 +1,97 @@
+id = "documents-and-prompts"
+layer = "work-surfaces"
+stage = "hybrid"
+title = "Docs Library & Prompts"
+kind = "feature"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Organize encrypted documents, open PFDocs and grant access to people or prompt devices. The server can check quantum-resistant grants."
+depends_on = ["messages-and-pq-protocol", "postgres-and-runtime-store", "accounts-and-auth", "ai-inference-and-billing", "postfiatl1v2:message-protocol", "postfiatl1v2:signatures"]
+tasks = []
+proof_not_applicable = "Grant fixtures check envelope compatibility. They do not prove editor or device confidentiality."
+
+[spec]
+path = "docs/specs/documents-and-prompts.md"
+
+[assurance]
+required = ["spec-fact-check", "code-review"]
+
+[[docs]]
+path = "docs/wiki/surfaces/docs.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/team.md"
+
+[[docs]]
+path = "docs/wiki/architecture/encryption.md"
+
+[[docs]]
+path = "docs/wiki/architecture/auth-wallet-boundary.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/user-guide.md"
+
+[[docs]]
+path = "docs/wiki/architecture/system-status.md"
+
+[code]
+paths = [
+  "docs/prompts-sprint",
+  "docs/public-help-manifest.json",
+  "docs/specs/documents-and-prompts.md",
+  "docs/wiki/operations/prompts-sprint-phase0.md",
+  "docs/wiki/surfaces/docs.md",
+  "prompts/docs",
+  "scripts/docs-assistant-limits-smoke.mjs",
+  "scripts/docs-chat-history-smoke.mjs",
+  "scripts/docs-folders-smoke.mjs",
+  "scripts/prompt-assistant-smoke.mjs",
+  "scripts/prompt-boundary-check.mjs",
+  "scripts/prompt-deletion-smoke.mjs",
+  "scripts/prompt-device-smoke.mjs",
+  "scripts/prompt-history-smoke.mjs",
+  "scripts/prompt-pad-smoke.mjs",
+  "scripts/prompt-recovery-smoke.mjs",
+  "scripts/prompt-stats-smoke.mjs",
+  "scripts/prompts-local-acceptance.mjs",
+  "scripts/prompts-review-browser.mjs",
+  "server/collaboration-routes.js",
+  "server/db/migrations/110_docs_team_collaboration.sql",
+  "server/db/migrations/133_docs_library_folders.sql",
+  "server/db/migrations/160_prompt_documents.sql",
+  "server/db/migrations/161_prompt_devices.sql",
+  "server/db/migrations/162_prompt_history_erasure.sql",
+  "server/docs-odv.js",
+  "server/l1/pq-doc-grants.js",
+  "server/l1/pq-doc-grants.test.mjs",
+  "server/prompt-routes.js",
+  "server/repositories/collaboration.js",
+  "server/repositories/docs-library.js",
+  "server/repositories/prompt-devices.js",
+  "server/repositories/prompt-documents.js",
+  "server/repositories/prompt-history.js",
+  "src/features/collaboration",
+  "src/features/docs",
+  "src/features/docs-library",
+]
+
+[[verification]]
+path = "server/l1/pq-doc-grants.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/docs-folders-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/prompt-device-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/prompt-history-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/prompt-deletion-smoke.mjs"
+kind = "test"

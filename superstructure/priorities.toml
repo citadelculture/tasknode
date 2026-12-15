@@ -1,0 +1,31 @@
+[[priority]]
+id = "settlement"
+title = "Reconcile each payout and bridge transfer against its own receipt"
+document = "docs/specs/tasks-and-rewards.md"
+components = ["tasks-and-rewards", "l1-wallet-and-fastpay", "navcoin-markets", "solana-and-evm-bridges", "chain-replay-and-indexers"]
+owner = "@goodalexander"
+tasks = []
+
+[[priority]]
+id = "custody"
+title = "Keep account access, signing and decryption separate during migration"
+document = "docs/specs/accounts-and-auth.md"
+components = ["accounts-and-auth", "messages-and-pq-protocol", "documents-and-prompts", "context-and-memory", "directory-profile-and-nfts", "connector-mcp-and-telegram"]
+owner = "@goodalexander"
+tasks = []
+
+[[priority]]
+id = "delivery"
+title = "Recover worker and relay progress without duplicating work"
+document = "docs/specs/hive-and-governance.md"
+components = ["hive-and-governance", "postgres-and-runtime-store", "deployment-and-status"]
+owner = "@goodalexander"
+tasks = []
+
+[[priority]]
+id = "usage"
+title = "Explain model choices and charges across interactive and queued work"
+document = "docs/specs/ai-inference-and-billing.md"
+components = ["ai-inference-and-billing", "assistant-chat", "research-and-campaigns"]
+owner = "@goodalexander"
+tasks = []

@@ -1,0 +1,150 @@
+id = "l1-wallet-and-fastpay"
+layer = "l1-wallet-and-bridges"
+stage = "live"
+title = "Option D Wallet & FastPay"
+kind = "feature"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Keep signing keys in the browser, switch networks and move funds between the L1 balance and FastPay objects. Activity follows submissions through recovery."
+depends_on = ["chain-replay-and-indexers", "accounts-and-auth", "postfiatl1v2:wallet", "postfiatl1v2:wallet-proxy", "postfiatl1v2:signatures", "postfiatl1v2:fastpay"]
+tasks = []
+proof_not_applicable = "The browser depends on WASM and node responses. No proof package covers the signing workflow."
+
+[spec]
+path = "docs/specs/l1-wallet-and-fastpay.md"
+
+[assurance]
+required = ["spec-fact-check", "code-review"]
+
+[[docs]]
+path = "docs/wiki/surfaces/wallet.md"
+
+[[docs]]
+path = "docs/wiki/architecture/auth-wallet-boundary.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-current-rpc-and-wss.md"
+
+[[docs]]
+path = "docs/wiki/architecture/encryption.md"
+
+[code]
+paths = [
+  "docs/specs/l1-wallet-and-fastpay.md",
+  "docs/wiki/surfaces/wallet.md",
+  "scripts/l1-derive-master-seed.py",
+  "scripts/realtime-wallet-events-smoke.mjs",
+  "scripts/wallet-account-isolation-audit.mjs",
+  "scripts/wallet-balance-smoke.mjs",
+  "scripts/wallet-initiation-durable-account.test.mjs",
+  "scripts/wallet-state-regression.mjs",
+  "scripts/wallet-transactions-smoke.mjs",
+  "scripts/wallet-vault-durability-smoke.mjs",
+  "scripts/xrpl-contagion-risk-monitor.mjs",
+  "scripts/xrpl-wallet-linkage-graph.mjs",
+  "server/account-wallet-cloud.js",
+  "server/db/migrations/046_wallet_initiation_grants.sql",
+  "server/l1/submit-recovery.js",
+  "server/l1/submit-recovery.test.mjs",
+  "server/pftl-balance.js",
+  "server/pftl-faucet.js",
+  "server/pftl-submit.js",
+  "server/product-wallet-contracts.js",
+  "server/repositories/wallet-accounts.js",
+  "server/runtime-store-wallet-grants.js",
+  "server/runtime-store-wallet.js",
+  "server/wallet-build.js",
+  "server/wallet-initiation-eligibility.js",
+  "server/wallet-initiation-grants-db.js",
+  "server/wallet-send.js",
+  "shared/l1-everyday-key.js",
+  "shared/l1-unified-kdf.js",
+  "src/app/NetworkMode.jsx",
+  "src/app/NetworkModeUi.jsx",
+  "src/app/l1-interface.css",
+  "src/app/network-mode-browser.test.mjs",
+  "src/app/network-mode-store.js",
+  "src/app/network-mode-store.test.mjs",
+  "src/app/network-mode.css",
+  "src/features/wallet/PrimaryWalletView.jsx",
+  "src/features/wallet/WalletAddressCopy.jsx",
+  "src/features/wallet/WalletComponents.jsx",
+  "src/features/wallet/WalletSeedBackupModal.jsx",
+  "src/features/wallet/WalletUnlockModal.jsx",
+  "src/features/wallet/WalletView.jsx",
+  "src/features/wallet/l1/Activity.jsx",
+  "src/features/wallet/l1/Experimental.jsx",
+  "src/features/wallet/l1/FastPayPanel.jsx",
+  "src/features/wallet/l1/L1WalletView.jsx",
+  "src/features/wallet/l1/Send.jsx",
+  "src/features/wallet/l1/WalletHome.jsx",
+  "src/features/wallet/l1/account-isolation.test.mjs",
+  "src/features/wallet/l1/activity-model.js",
+  "src/features/wallet/l1/backup-browser.test.mjs",
+  "src/features/wallet/l1/baseline-b24a7c1",
+  "src/features/wallet/l1/client.jsx",
+  "src/features/wallet/l1/core.js",
+  "src/features/wallet/l1/custody-browser.test.mjs",
+  "src/features/wallet/l1/design-screens.mjs",
+  "src/features/wallet/l1/format.js",
+  "src/features/wallet/l1/format.test.mjs",
+  "src/features/wallet/l1/gateway-browser.test.mjs",
+  "src/features/wallet/l1/gateway-token.test.mjs",
+  "src/features/wallet/l1/gateway.test.mjs",
+  "src/features/wallet/l1/l1-wallet.css",
+  "src/features/wallet/l1/lib",
+  "src/features/wallet/l1/live-read-browser.test.mjs",
+  "src/features/wallet/l1/portfolio.js",
+  "src/features/wallet/l1/prepare-wasm.mjs",
+  "src/features/wallet/l1/prepare-wasm.test.mjs",
+  "src/features/wallet/l1/release1-signing.test.mjs",
+  "src/features/wallet/l1/send-browser.test.mjs",
+  "src/features/wallet/l1/send-fixture.html",
+  "src/features/wallet/l1/send-fixture.jsx",
+  "src/features/wallet/l1/session-browser.test.mjs",
+  "src/features/wallet/l1/shell-browser.test.mjs",
+  "src/features/wallet/l1/ui.jsx",
+  "src/features/wallet/l1/vite-proxy.test.mjs",
+  "src/features/wallet/l1/wasm",
+  "src/features/wallet/wallet-state.js",
+  "src/features/wallet/wallet-unlock.css",
+  "src/features/wallet/wallet-unlocked-session.js",
+  "src/features/wallet/wallet.css",
+  "src/pftl-explorer.js",
+  "src/styles-dialogs-wallet.css",
+  "src/wallet-core.js",
+]
+
+[[verification]]
+path = "src/features/wallet/l1/lib/fastpay.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "src/features/wallet/l1/lib/wallet-subscribe.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "src/features/wallet/l1/lib/tx-builder.test.js"
+kind = "test"
+
+[[verification]]
+path = "src/features/wallet/l1/custody-browser.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/submit-recovery.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "src/app/network-mode-store.test.mjs"
+kind = "test"
+
+[[posts]]
+url = "https://postfiat.org/blog/sub-second-post-quantum-fastpay-x402/"
+
+[[posts]]
+url = "https://postfiat.org/guides/fastpay/"

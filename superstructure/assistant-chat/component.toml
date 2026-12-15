@@ -1,0 +1,164 @@
+id = "assistant-chat"
+layer = "work-surfaces"
+stage = "live"
+title = "AI Chat, Stress Zero, Search, Motivation & I Ching"
+kind = "feature"
+core = false
+visibility = "community"
+owner = "@goodalexander"
+summary = "Start a conversation, search past turns or work through a guided exercise. The server gathers account context and records model use."
+depends_on = ["context-and-memory", "postgres-and-runtime-store", "accounts-and-auth", "ai-inference-and-billing"]
+tasks = []
+
+[spec]
+path = "docs/specs/assistant-chat.md"
+
+[assurance]
+required = []
+
+[[docs]]
+path = "docs/wiki/surfaces/chat.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/motivation.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/search.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/rewrite.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/user-guide.md"
+
+[[docs]]
+path = "docs/wiki/architecture/ai-providers.md"
+
+[code]
+paths = [
+  "docs/marketing/tasknode-highlight-chat.jpg",
+  "docs/marketing/tasknode-highlight-models.jpg",
+  "docs/specs/assistant-chat.md",
+  "docs/wiki/surfaces/chat.md",
+  "docs/wiki/surfaces/motivation.md",
+  "docs/wiki/surfaces/rewrite.md",
+  "docs/wiki/surfaces/search.md",
+  "prompts/basedgpt.md",
+  "prompts/chat/account_context_document_v1.md",
+  "prompts/chat/account_memory_context_v1.md",
+  "prompts/chat/help_mode_v1.md",
+  "prompts/chat/jobs_standard_chat_codex_style_draft.md",
+  "prompts/chat_modules/brainstorming.md",
+  "prompts/chat_modules/five_mirrors.md",
+  "prompts/chat_modules/i_ching_reading.md",
+  "prompts/chat_modules/motivation.md",
+  "prompts/chat_modules/post_fiat_clarity.md",
+  "prompts/chat_modules/post_fiat_knowledge.json",
+  "prompts/chat_modules/sprint_planner.md",
+  "prompts/i_ching",
+  "prompts/kravis.md",
+  "prompts/non_production/codex_ref",
+  "prompts/non_production/steve_jobs_ref/claude_5_page_jobs.md",
+  "prompts/non_production/steve_jobs_ref/jobs_chat_codex_style_draft.md",
+  "prompts/non_production/steve_jobs_ref/jobs_chat_os_v1.xml",
+  "prompts/non_production/steve_jobs_ref/openai_jobs_brainstorm.md",
+  "prompts/non_production/steve_jobs_ref/openai_jobs_motivation.md",
+  "prompts/non_production/steve_jobs_ref/steve_jobs_essence.md",
+  "prompts/non_production/steve_jobs_ref/steve_jobs_gemini_prompt.md",
+  "prompts/non_production/steve_jobs_ref/steve_jobs_principles.md",
+  "prompts/non_production/steve_jobs_ref/steve_jobs_style_guide.md",
+  "scripts/chat-attachment-smoke.mjs",
+  "scripts/chat-context-status-smoke.mjs",
+  "scripts/chat-deletion-state.test.mjs",
+  "scripts/chat-markdown-smoke.mjs",
+  "scripts/chat-modality-model-selection-smoke.mjs",
+  "scripts/chat-mode-deprecation-smoke.mjs",
+  "scripts/chat-persona-adherence-live-smoke.mjs",
+  "scripts/chat-persona-routing-smoke.mjs",
+  "scripts/chat-search-smoke.mjs",
+  "scripts/chat-spirit-prompt-smoke.mjs",
+  "scripts/chat-stream-reliability-smoke.mjs",
+  "scripts/chat-task-activity-smoke.mjs",
+  "scripts/chat-unanswered-message-smoke.mjs",
+  "scripts/i-ching-profile-smoke.mjs",
+  "scripts/post-fiat-knowledge-smoke.mjs",
+  "scripts/sync-post-fiat-knowledge.mjs",
+  "server/ambient-attachments.js",
+  "server/chat-account-context.js",
+  "server/chat-attachment-utils.js",
+  "server/chat-client-history.js",
+  "server/chat-context-load.js",
+  "server/chat-context-status.js",
+  "server/chat-conversation-ids.js",
+  "server/chat-estimate.js",
+  "server/chat-help-mode.js",
+  "server/chat-mode-defaults.js",
+  "server/chat-mode-runtime.js",
+  "server/chat-persona-prompts.js",
+  "server/chat-provider-message-builders.js",
+  "server/chat-provider-usage.js",
+  "server/chat-router.js",
+  "server/chat-search-tools.js",
+  "server/chat-spirit-context.js",
+  "server/chat-stream-heartbeat.js",
+  "server/chat-task-activity.js",
+  "server/chat-task-context.js",
+  "server/db/migrations/001_chat_billing.sql",
+  "server/db/migrations/002_chat_attachments.sql",
+  "server/db/migrations/111_i_ching_profiles.sql",
+  "server/db/migrations/184_stress_zero_and_context_briefings.sql",
+  "server/i-ching-cast.js",
+  "server/i-ching-profile.js",
+  "server/i-ching-routes.js",
+  "server/post-fiat-knowledge.js",
+  "server/product-chat-contracts.js",
+  "server/repositories/chat-assistant-messages.js",
+  "server/repositories/chat-conversation-lookup.js",
+  "server/repositories/chat-conversations.js",
+  "server/repositories/chat-task-activity.js",
+  "server/repositories/i-ching-profile.js",
+  "server/repositories/stress-zero.js",
+  "server/stress-zero-prompts.js",
+  "server/stress-zero-routes.js",
+  "server/stress-zero.test.mjs",
+  "shared/chat-attachment-policy.js",
+  "shared/chat-personas.js",
+  "src/chat-attachments.js",
+  "src/features/chat/AppChatDialogs.jsx",
+  "src/features/chat/ChatMessages.jsx",
+  "src/features/chat/ChatSearchModal.jsx",
+  "src/features/chat/ChatSurface.jsx",
+  "src/features/chat/ComposerModeChip.jsx",
+  "src/features/chat/ComposerSendButton.jsx",
+  "src/features/chat/IChingSetupDialog.jsx",
+  "src/features/chat/chat-deletion-state.js",
+  "src/features/chat/chat-markdown.js",
+  "src/features/chat/chat-search.css",
+  "src/features/chat/chat-surface-state.js",
+  "src/features/chat/chat-turns.js",
+  "src/features/chat/chat-ui-state.js",
+  "src/features/chat/use-chat-deletion.jsx",
+  "src/features/stress-zero",
+  "src/styles-chat.css",
+  "src/styles-composer.css",
+]
+
+[[verification]]
+path = "server/stress-zero.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/chat-search-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/chat-stream-reliability-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/i-ching-profile-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/chat-attachment-smoke.mjs"
+kind = "test"

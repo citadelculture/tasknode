@@ -1,0 +1,427 @@
+id = "tasks-and-rewards"
+layer = "work-surfaces"
+stage = "hybrid"
+title = "Tasks, Verification & Rewards"
+kind = "feature"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Turn personal requests and network allocations into work, review evidence and reconcile rewards. Task history and payment receipts have separate lifecycles."
+depends_on = ["context-and-memory", "messages-and-pq-protocol", "l1-wallet-and-fastpay", "postgres-and-runtime-store", "chain-replay-and-indexers", "accounts-and-auth", "ai-inference-and-billing", "postfiatl1v2:fastpay", "postfiatl1v2:message-protocol", "postfiatl1v2:signatures"]
+tasks = []
+proof_not_applicable = "Review spans worker retries, SQL locks and external settlement. No formal model covers all three."
+
+[spec]
+path = "docs/specs/tasks-and-rewards.md"
+
+[assurance]
+required = ["spec-fact-check", "code-review"]
+
+[[docs]]
+path = "docs/wiki/surfaces/tasks.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/daily-airdrop.md"
+
+[[docs]]
+path = "docs/wiki/architecture/badge-based-network-task-routing.md"
+
+[[docs]]
+path = "docs/wiki/architecture/daily-airdrop-worker.md"
+
+[[docs]]
+path = "docs/wiki/architecture/network-task-generation-worker.md"
+
+[[docs]]
+path = "docs/wiki/architecture/network-task-profile-worker.md"
+
+[[docs]]
+path = "docs/wiki/architecture/network-task-recovery.md"
+
+[[docs]]
+path = "docs/wiki/architecture/sybil-review-detection.md"
+
+[[docs]]
+path = "docs/wiki/architecture/task-async-engine.md"
+
+[[docs]]
+path = "docs/wiki/architecture/task-generation-worker.md"
+
+[[docs]]
+path = "docs/wiki/architecture/task-hive-allocation-recovery.md"
+
+[[docs]]
+path = "docs/wiki/architecture/task-lifecycle.md"
+
+[[docs]]
+path = "docs/wiki/architecture/task-review-reward-worker.md"
+
+[[docs]]
+path = "docs/wiki/architecture/deathmarch.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftasks-cutover.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-live-task-replay.md"
+
+[code]
+paths = [
+  "docker-compose.reward-test.yml",
+  "docs/archive/2026-09-05-task-architecture/task-async-engine.md",
+  "docs/archive/2026-09-05-task-architecture/task-lifecycle.md",
+  "docs/plans/badge-aware-routing-capacity-plan.md",
+  "docs/plans/network-allocation-throughput-spec-2026-09-21.md",
+  "docs/proposals",
+  "docs/specs/tasks-and-rewards.md",
+  "docs/wiki/architecture/badge-based-network-task-routing.md",
+  "docs/wiki/architecture/daily-airdrop-worker.md",
+  "docs/wiki/architecture/deathmarch.md",
+  "docs/wiki/architecture/network-task-generation-worker.md",
+  "docs/wiki/architecture/network-task-profile-worker.md",
+  "docs/wiki/architecture/network-task-recovery.md",
+  "docs/wiki/architecture/sybil-review-detection.md",
+  "docs/wiki/architecture/task-async-engine.md",
+  "docs/wiki/architecture/task-generation-worker.md",
+  "docs/wiki/architecture/task-hive-allocation-recovery.md",
+  "docs/wiki/architecture/task-lifecycle.md",
+  "docs/wiki/architecture/task-review-reward-worker.md",
+  "docs/wiki/surfaces/daily-airdrop.md",
+  "docs/wiki/surfaces/tasks.md",
+  "ops/systemd/tasknode-deathmarch.service",
+  "ops/systemd/tasknode-value-accountability.service",
+  "ops/systemd/tasknode-value-accountability.timer",
+  "prompts/chat/account_tasks_context_v1.md",
+  "prompts/chat/task_activity_context_v1.md",
+  "prompts/chat/task_node_instructions_v1.md",
+  "prompts/memory/network_task_profile_v2.md",
+  "prompts/memory/rewarded_task_memory_v1.md",
+  "prompts/non_production/deathmarch_local",
+  "prompts/non_production/drafts",
+  "prompts/non_production/task_engine_ref",
+  "prompts/profile/daily_airdrop_feedback_v1.md",
+  "prompts/profile/daily_airdrop_v1.md",
+  "prompts/task_engine",
+  "scripts/airdrop-payment-guard.test.mjs",
+  "scripts/airdrop-recovery-preview.test.mjs",
+  "scripts/bm",
+  "scripts/bm.mjs",
+  "scripts/deathmarch-event-source.mjs",
+  "scripts/deathmarch-identity.mjs",
+  "scripts/deathmarch-smoke.mjs",
+  "scripts/deathmarch-team-fanout-smoke.mjs",
+  "scripts/deathmarch.mjs",
+  "scripts/direct-write-submission-review-postgres-smoke.mjs",
+  "scripts/distribution-v3-reward-dedup-audit.mjs",
+  "scripts/docker-reward-env.mjs",
+  "scripts/duplicate-reward-reconciliation-ledger.mjs",
+  "scripts/expert-badge-evaluation-smoke.mjs",
+  "scripts/import-pftasks-user-history.mjs",
+  "scripts/import-task-replay-receipts.mjs",
+  "scripts/legacy-pftasks-history-smoke.mjs",
+  "scripts/network-badge-admin-route-smoke.mjs",
+  "scripts/network-badge-admin.mjs",
+  "scripts/network-badge-approval-state-smoke.mjs",
+  "scripts/network-badge-default-refresh.test.mjs",
+  "scripts/network-badge-profile-smoke.mjs",
+  "scripts/network-badge-verifier-jobs-smoke.mjs",
+  "scripts/network-task-allocation-repair.mjs",
+  "scripts/network-task-badge-gate-smoke.mjs",
+  "scripts/network-task-capacity-smoke.mjs",
+  "scripts/network-task-content-policy.test.mjs",
+  "scripts/network-task-direct-intake-smoke.mjs",
+  "scripts/network-task-eligibility-panel-smoke.mjs",
+  "scripts/network-task-explicit-retry-smoke.mjs",
+  "scripts/network-task-generation-recovery-smoke.mjs",
+  "scripts/network-task-profile-smoke.mjs",
+  "scripts/network-task-recovery-smoke.mjs",
+  "scripts/network-task-recovery.mjs",
+  "scripts/network-task-reward-band-smoke.mjs",
+  "scripts/network-task-reward-followup-smoke.mjs",
+  "scripts/network-task-status-packet-smoke.mjs",
+  "scripts/offchain-task-event-integrity.test.mjs",
+  "scripts/offchain-task-lifecycle-smoke.mjs",
+  "scripts/operator-review-override.mjs",
+  "scripts/profile-daily-airdrop-debt-smoke.mjs",
+  "scripts/profile-daily-airdrop-debt.mjs",
+  "scripts/profile-daily-airdrop-feedback-render-smoke.mjs",
+  "scripts/profile-daily-airdrop-feedback-smoke.mjs",
+  "scripts/profile-daily-airdrop-issuance-smoke.mjs",
+  "scripts/profile-daily-airdrop-issue.mjs",
+  "scripts/profile-daily-airdrop-packet-smoke.mjs",
+  "scripts/profile-daily-airdrop-reconcile-smoke.mjs",
+  "scripts/profile-daily-airdrop-reconcile.mjs",
+  "scripts/profile-daily-airdrop-recover.mjs",
+  "scripts/profile-daily-airdrop-recovery-smoke.mjs",
+  "scripts/profile-daily-airdrop-repair-zero-run.mjs",
+  "scripts/profile-daily-airdrop-score.mjs",
+  "scripts/profile-daily-airdrop-worker-smoke.mjs",
+  "scripts/profile-daily-airdrop-worker.mjs",
+  "scripts/query-user-tasks.mjs",
+  "scripts/reinstatement-roster.mjs",
+  "scripts/reinstatement-smoke.mjs",
+  "scripts/retired-task-loops-smoke.mjs",
+  "scripts/run-deathmarch-supervised.sh",
+  "scripts/seed-wanted.mjs",
+  "scripts/sybil-blocklist-regression.mjs",
+  "scripts/sybil-review-detector-smoke.mjs",
+  "scripts/sybil-review-detector.mjs",
+  "scripts/task-accounting-harvester-smoke.mjs",
+  "scripts/task-action-receipts-smoke.mjs",
+  "scripts/task-action-route-smoke.mjs",
+  "scripts/task-app-state-refresh-smoke.mjs",
+  "scripts/task-client-offchain-completion-smoke.mjs",
+  "scripts/task-copy-payload-smoke.mjs",
+  "scripts/task-description-format-smoke.mjs",
+  "scripts/task-detail-loading-state-smoke.mjs",
+  "scripts/task-detail-optimistic-state-smoke.mjs",
+  "scripts/task-evidence-drafts-smoke.mjs",
+  "scripts/task-evidence-file-processing-smoke.mjs",
+  "scripts/task-evidence-report-smoke.mjs",
+  "scripts/task-evidence-tar-size-smoke.mjs",
+  "scripts/task-forensics-state-smoke.mjs",
+  "scripts/task-generation-manual-retry-smoke.mjs",
+  "scripts/task-generation-reliability-smoke.mjs",
+  "scripts/task-generation-step-readiness-smoke.mjs",
+  "scripts/task-hive-allocation-audit-smoke.mjs",
+  "scripts/task-hive-allocation-repair-smoke.mjs",
+  "scripts/task-intake-generation-smoke.mjs",
+  "scripts/task-intent-assessment-smoke.mjs",
+  "scripts/task-intent-evaluation-cases.json",
+  "scripts/task-intent-live-evaluation.mjs",
+  "scripts/task-legacy-review-recovery-smoke.mjs",
+  "scripts/task-lifecycle-smoke.mjs",
+  "scripts/task-payload-size-smoke.mjs",
+  "scripts/task-projection-postgres-smoke.mjs",
+  "scripts/task-queue-leases-smoke.mjs",
+  "scripts/task-read-resilience-smoke.mjs",
+  "scripts/task-receipt-projection-smoke.mjs",
+  "scripts/task-refresh-policy-smoke.mjs",
+  "scripts/task-replay-repair.mjs",
+  "scripts/task-request-context-budget-smoke.mjs",
+  "scripts/task-request-handoff-smoke.mjs",
+  "scripts/task-request-public-state-smoke.mjs",
+  "scripts/task-request-receipts-smoke.mjs",
+  "scripts/task-request-unlock-policy-smoke.mjs",
+  "scripts/task-review-blacklist-park-smoke.mjs",
+  "scripts/task-review-double-reward-repro.mjs",
+  "scripts/task-review-idempotency-smoke.mjs",
+  "scripts/task-review-integrity-smoke.mjs",
+  "scripts/task-review-prompts-smoke.mjs",
+  "scripts/task-review-publication-contract-smoke.mjs",
+  "scripts/task-reward-forensics-signatures-smoke.mjs",
+  "scripts/task-reward-reconcile.mjs",
+  "scripts/task-reward-reconciliation-smoke.mjs",
+  "scripts/task-sync-reconciliation-smoke.mjs",
+  "scripts/task-time-format-smoke.mjs",
+  "scripts/task-visible-state-smoke.mjs",
+  "scripts/task-workflow-visibility-smoke.mjs",
+  "scripts/taskgen-credit-outage-retry-smoke.mjs",
+  "scripts/taskgen-network-v2-smoke.mjs",
+  "scripts/taskgen-replay-smoke.mjs",
+  "scripts/terminal-task-request-smoke.mjs",
+  "scripts/url-evidence-extraction-smoke.mjs",
+  "scripts/value-accountability.mjs",
+  "scripts/verification-request-status.test.mjs",
+  "scripts/xrpl-sybil-risk-matrix.mjs",
+  "server/allocation-health.js",
+  "server/board-task-detail.js",
+  "server/board-task-policy.js",
+  "server/db/migrations/006_task_projections.sql",
+  "server/db/migrations/012_task_requests.sql",
+  "server/db/migrations/019_profile_daily_airdrop.sql",
+  "server/db/migrations/020_profile_daily_airdrop_issuance.sql",
+  "server/db/migrations/024_network_task_profiles.sql",
+  "server/db/migrations/025_prune_orphan_task_projection_garbage.sql",
+  "server/db/migrations/026_network_task_profile_prompt_v2_default.sql",
+  "server/db/migrations/039_network_task_allocations.sql",
+  "server/db/migrations/040_network_task_idempotency_and_status.sql",
+  "server/db/migrations/045_profile_daily_airdrop_processing_status.sql",
+  "server/db/migrations/051_task_review_publication_locks.sql",
+  "server/db/migrations/052_taskgen_split_prompt_versions.sql",
+  "server/db/migrations/057_profile_daily_airdrop_remediation.sql",
+  "server/db/migrations/060_taskgen_replay_cache.sql",
+  "server/db/migrations/061_projection_fixture_cleanup.sql",
+  "server/db/migrations/062_orc_agents_and_activity.sql",
+  "server/db/migrations/063_orc_task_reviews.sql",
+  "server/db/migrations/064_orc_review_queue_public_items.sql",
+  "server/db/migrations/065_network_task_status_packets.sql",
+  "server/db/migrations/066_orc_work_journal.sql",
+  "server/db/migrations/067_orc_review_rollups.sql",
+  "server/db/migrations/068_orc_runtime_directives.sql",
+  "server/db/migrations/071_sybil_review_flags.sql",
+  "server/db/migrations/072_network_badges_identity_approvals.sql",
+  "server/db/migrations/073_network_badge_verifier_jobs.sql",
+  "server/db/migrations/075_task_event_write_source.sql",
+  "server/db/migrations/076_task_forensics_signatures.sql",
+  "server/db/migrations/082_task_generation_worker_ownership.sql",
+  "server/db/migrations/083_task_accounting_harvester.sql",
+  "server/db/migrations/084_task_accounting_harvest_resolution.sql",
+  "server/db/migrations/085_task_accounting_harvest_checkout.sql",
+  "server/db/migrations/086_task_accounting_harvest_resolution_outcome.sql",
+  "server/db/migrations/087_release_resolved_harvest_checkouts.sql",
+  "server/db/migrations/092_task_accounting_harvest_reports.sql",
+  "server/db/migrations/096_task_review_pre_submit_retry.sql",
+  "server/db/migrations/104_network_task_capacity_limits.sql",
+  "server/db/migrations/108_rewarded_task_memory.sql",
+  "server/db/migrations/123_task_generation_provider_retries.sql",
+  "server/db/migrations/134_network_generation_leases.sql",
+  "server/db/migrations/148_value_accountability.sql",
+  "server/db/migrations/150_value_accountability_no_routing.sql",
+  "server/db/migrations/164_blacklist_reinstatement.sql",
+  "server/db/migrations/169_fastpay_payouts.sql",
+  "server/evidence-file-extraction.js",
+  "server/expert-badge.js",
+  "server/l1/fastpay-config.js",
+  "server/l1/fastpay-daily-airdrop.js",
+  "server/l1/fastpay-order.js",
+  "server/l1/fastpay-payout-postgres.js",
+  "server/l1/fastpay-payout-postgres.test.mjs",
+  "server/l1/fastpay-payout.js",
+  "server/l1/fastpay-payout.test.mjs",
+  "server/l1/fastpay-reward-lane.js",
+  "server/l1/fastpay-rpc-client.js",
+  "server/l1/fastpay-rpc-transport.js",
+  "server/l1/fastpay-test-helpers.mjs",
+  "server/l1/fastpay-wave-a-fixes.test.mjs",
+  "server/l1/fastpay-wave-a-hardening.test.mjs",
+  "server/l1/fixtures",
+  "server/l1/task-lifecycle-pq.js",
+  "server/l1/wave-c-task-lifecycle-and-gate.test.mjs",
+  "server/merged-pr-requirement.js",
+  "server/network-badge-admin-routes.js",
+  "server/network-task-content-policy.js",
+  "server/network-task-generation-worker.js",
+  "server/network-task-recovery.js",
+  "server/offchain-task-lifecycle.js",
+  "server/profile-daily-airdrop-feedback-notice.js",
+  "server/profile-daily-airdrop-guard.js",
+  "server/profile-daily-airdrop-issuance-state.js",
+  "server/profile-daily-airdrop-issuance.js",
+  "server/profile-daily-airdrop-payload.js",
+  "server/profile-daily-airdrop-recovery.js",
+  "server/profile-daily-airdrop-worker.js",
+  "server/profile-daily-airdrop.js",
+  "server/project-leader-badge.js",
+  "server/reinstatement-routes.js",
+  "server/reinstatement.js",
+  "server/repositories/alignment-score.js",
+  "server/repositories/legacy-pftasks-history.js",
+  "server/repositories/network-badge-verifier-jobs.js",
+  "server/repositories/network-badges.js",
+  "server/repositories/network-task-allocation-sync.js",
+  "server/repositories/network-task-capacity.js",
+  "server/repositories/network-task-eligibility.js",
+  "server/repositories/network-task-enqueue.js",
+  "server/repositories/network-task-generation-credit.js",
+  "server/repositories/network-task-generation-jobs.js",
+  "server/repositories/network-task-generation-source.js",
+  "server/repositories/network-task-profile-source.js",
+  "server/repositories/network-task-profile.js",
+  "server/repositories/network-task-status.js",
+  "server/repositories/network-tasks-utils.js",
+  "server/repositories/network-tasks.js",
+  "server/repositories/orc-operations.js",
+  "server/repositories/orc-work-journal.js",
+  "server/repositories/profile-daily-airdrop.js",
+  "server/repositories/task-accounting-harvest-contract.js",
+  "server/repositories/task-accounting-harvest-report.js",
+  "server/repositories/task-accounting-harvester.js",
+  "server/repositories/task-projection-contract.js",
+  "server/repositories/task-projection-integrity.js",
+  "server/repositories/task-replay-import.js",
+  "server/repositories/task-requests.js",
+  "server/repositories/taskgen-replay-cache.js",
+  "server/repositories/tasks.js",
+  "server/task-actions.js",
+  "server/task-event-meaning.js",
+  "server/task-evidence-intent.js",
+  "server/task-evidence-processing.js",
+  "server/task-evidence-summary.js",
+  "server/task-forensics-format.js",
+  "server/task-generation-contract.js",
+  "server/task-generation-readiness.js",
+  "server/task-generation-worker.js",
+  "server/task-intent-assessment.js",
+  "server/task-legacy-review-recovery.js",
+  "server/task-lifecycle-policy.js",
+  "server/task-payload-recipients.js",
+  "server/task-payloads.js",
+  "server/task-product-config.js",
+  "server/task-projection-refresh.js",
+  "server/task-receipt-projection.js",
+  "server/task-request-bundle-security.js",
+  "server/task-request-command.js",
+  "server/task-request-context.js",
+  "server/task-request-intent.js",
+  "server/task-request-terminal-bundle.js",
+  "server/task-request.js",
+  "server/task-review-core.js",
+  "server/task-review-evidence.js",
+  "server/task-review-fastpay-option-d.test.mjs",
+  "server/task-review-publication.js",
+  "server/task-review-recovery.js",
+  "server/task-review-reward.js",
+  "server/task-review-submission.js",
+  "server/task-review-worker.js",
+  "server/task-reward-outcome.js",
+  "server/task-reward-reconciliation.js",
+  "server/task-routes.js",
+  "server/task-submission.js",
+  "server/task-transition-signatures-v2.test.mjs",
+  "server/task-transition-signatures.js",
+  "server/task-verification-view.js",
+  "server/value-accountability.js",
+  "shared/task-lifecycle.js",
+  "shared/task-steps.js",
+  "shared/task-time-format.js",
+  "src/features/tasks",
+  "src/theme/task-status-color.js",
+]
+
+[[verification]]
+path = "scripts/offchain-task-event-integrity.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/wave-c-task-lifecycle-and-gate.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/fastpay-payout.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/fastpay-wave-a-hardening.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/network-badge-verifier-jobs-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/reinstatement-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/fastpay-payout-postgres.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/task-review-fastpay-option-d.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/task-review-idempotency-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/sybil-review-detector-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/airdrop-payment-guard.test.mjs"
+kind = "test"
+
+[[posts]]
+url = "https://postfiat.org/blog/sub-second-post-quantum-fastpay-x402/"

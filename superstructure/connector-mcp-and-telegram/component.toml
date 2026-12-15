@@ -1,0 +1,111 @@
+id = "connector-mcp-and-telegram"
+layer = "agents-and-platform"
+stage = "live"
+title = "Terminal API, CLI, MCP & Telegram"
+kind = "tooling"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Connect agents to account-scoped tools or chat from a linked Telegram account. Terminal access, local prompt keys and browser signing have distinct permissions."
+depends_on = ["assistant-chat", "context-and-memory", "documents-and-prompts", "tasks-and-rewards", "directory-profile-and-nfts", "l1-wallet-and-fastpay", "accounts-and-auth", "postfiatl1v2:wallet"]
+tasks = []
+proof_not_applicable = "Client authorization spans local and hosted processes with no formal model of the combined system."
+
+[spec]
+path = "docs/specs/connector-mcp-and-telegram.md"
+
+[assurance]
+required = ["spec-fact-check"]
+
+[[docs]]
+path = "docs/wiki/surfaces/agents.md"
+
+[[docs]]
+path = "docs/wiki/architecture/tasknode-terminal-contract.md"
+
+[[docs]]
+path = "docs/wiki/architecture/telegram-bot-chat.md"
+
+[[docs]]
+path = "docs/wiki/architecture/pftl-live-task-replay.md"
+
+[[docs]]
+path = "docs/wiki/architecture/auth-wallet-boundary.md"
+
+[[docs]]
+path = "packages/tasknode-cli/README.md"
+
+[[docs]]
+path = "reference_clients/python/README.md"
+
+[code]
+paths = [
+  "docs/specs/connector-mcp-and-telegram.md",
+  "docs/telegram_view.png",
+  "docs/wiki/architecture/tasknode-terminal-contract.md",
+  "docs/wiki/architecture/telegram-bot-chat.md",
+  "docs/wiki/surfaces/agents.md",
+  "packages/tasknode-cli",
+  "prompts/non_production/steve_jobs_ref/jobs_telegram_codex_style_draft.md",
+  "public/agent-connect.js",
+  "public/telegram-app-icon.png",
+  "reference_clients",
+  "scripts/agent-connect-funnel.mjs",
+  "scripts/agent-quality-gates-smoke.mjs",
+  "scripts/agent-rate-limit-persistence-smoke.mjs",
+  "scripts/prompt-installer-smoke.mjs",
+  "scripts/tasknode-cli-smoke.mjs",
+  "scripts/tasknode-mcp-smoke.mjs",
+  "scripts/telegram-bot-events.mjs",
+  "scripts/telegram-bot-webhook-smoke.mjs",
+  "scripts/terminal-account-selection-smoke.mjs",
+  "scripts/terminal-auth-repository-smoke.mjs",
+  "scripts/terminal-chat-smoke.mjs",
+  "server/agent-connect.js",
+  "server/agent-install.js",
+  "server/agent-origin.js",
+  "server/agent-quality-gates.js",
+  "server/db/migrations/047_telegram_bot_events.sql",
+  "server/db/migrations/070_agent_rate_limit_buckets.sql",
+  "server/db/migrations/118_terminal_auth.sql",
+  "server/db/migrations/124_terminal_sessions_persistent_until_revoked.sql",
+  "server/db/migrations/129_restore_all_unrevoked_terminal_sessions.sql",
+  "server/db/migrations/151_agent_device_sessions.sql",
+  "server/l1/cli-mcp-l1-parity.test.mjs",
+  "server/l1/terminal-balance.js",
+  "server/l1/terminal-l1-parity.js",
+  "server/repositories/agent-rate-limits.js",
+  "server/repositories/telegram-bot-events.js",
+  "server/repositories/terminal-auth.js",
+  "server/runtime-store-telegram-bot.js",
+  "server/runtime-store-terminal-auth.js",
+  "server/tasknode-mcp.js",
+  "server/tasknode-terminal-evidence.js",
+  "server/tasknode-terminal-routes.js",
+  "server/telegram-bot.js",
+  "src/app/pending-agent-link.js",
+]
+
+[[verification]]
+path = "scripts/tasknode-cli-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/tasknode-mcp-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/terminal-auth-repository-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "server/l1/cli-mcp-l1-parity.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/telegram-bot-webhook-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "reference_clients/python/tests/test_agent_client.py"
+kind = "test"
