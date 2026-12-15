@@ -21,6 +21,8 @@ const models = new Map([
   ["anthropic/claude-opus-5.5", { ambient: "", image: true }],
   ["google/gemini-4-hydrogen", { ambient: "", image: true }],
   [DEEPSEEK_V41_FLASH, { ambient: "z-ai/glm-5.2", image: true }],
+  // Context briefings and Stress Zero only; not a chat picker model.
+  ["deepseek/deepseek-v4.1-flash-1214", { ambient: "", image: false }],
   [INFERENCE_MODELS.vision, { ambient: "google/gemma-4-26b-a4b-it", image: true }],
 ]);
 const aliases = new Map([

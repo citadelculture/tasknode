@@ -1,5 +1,6 @@
 import { chatContextDocumentLoadForAccount } from "./chat-account-context.js";
 import { chatMemoryContextLoadForAccount } from "./chat-memory-context.js";
+import { memoryContextWithChatBriefing } from "./context-briefing.js";
 import { chatTaskContextLoadForAccount } from "./chat-task-context.js";
 import { buildChatContextStatus, buildTaskContextStatus } from "./chat-context-status.js";
 import { teamContextForPrompt } from "./repositories/team-context.js";
@@ -24,14 +25,16 @@ export async function loadChatExecutionContext(accountId = "", {
   loadTasks = chatTaskContextLoadForAccount,
   loadTeam = teamContextForPrompt,
   loadActivity = loadChatTaskActivity,
+  withBriefing = memoryContextWithChatBriefing,
 } = {}) {
   // Load the bounded prompt inputs before the expensive generated-Team report.
   // Do not run the Tasks UI's eligibility/forensics aggregation on every chat.
-  const [contextDocumentLoad, memoryLoad, activityLoad] = await Promise.all([
+  const [contextDocumentLoad, loadedMemory, activityLoad] = await Promise.all([
     loadDocument(accountId),
     loadMemory(accountId),
     loadActivity(accountId),
   ]);
+  const memoryLoad = { ...loadedMemory, context: await withBriefing(accountId, loadedMemory.context) };
   const activityContext = activityLoad.context ? taskContextFromActivity(activityLoad.context) : null;
   const [taskLoad, teamLoad] = await Promise.all([
     activityContext

@@ -7,6 +7,7 @@ import {
   getNetworkTaskProfileState,
   resetNetworkTaskProfileMemory,
 } from "./repositories/network-task-profile.js";
+import { deleteContextBriefings } from "./repositories/stress-zero.js";
 
 export async function handleMemoryRoute({ json, readJson, req, res, session, url }) {
   if (!["/api/memory", "/api/memory/network-task-profile"].includes(url.pathname)) {
@@ -70,6 +71,8 @@ export async function handleMemoryRoute({ json, readJson, req, res, session, url
       };
     }
 
+    // A briefing is a digest of memory: once any memory is deleted it must not be served again.
+    if (result.ok) await deleteContextBriefings({ accountId: session.accountId });
     json(res, result.ok ? 200 : result.status || 400, result);
     return true;
   }

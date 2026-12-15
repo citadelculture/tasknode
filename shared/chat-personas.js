@@ -80,6 +80,16 @@ export const CHAT_MODALITIES = Object.freeze([
   }),
 ]);
 
+// Modes with their own screen. They sit in the Modes menu but are not chat
+// personalities: no chat request is ever sent with one of these ids.
+export const CHAT_SURFACE_MODES = Object.freeze([
+  Object.freeze({
+    id: "stress-zero",
+    name: "Stress Zero",
+    tagline: "Intention, gratitude, then each thought crushed to its right size.",
+  }),
+]);
+
 const chatPersonaDefinitions = Object.freeze([...CHAT_PERSONAS, ...CHAT_MODALITIES]);
 const chatPersonaIds = new Set(chatPersonaDefinitions.map((persona) => persona.id));
 const chatModalityIds = new Set(CHAT_MODALITIES.map((modality) => modality.id));

@@ -1,5 +1,5 @@
 import React, { lazy } from "react";
-import { BookOpen, Brain, CandlestickChart, Coins, Compass, CreditCard, Database, Drama, FileText, Landmark, Lightbulb, ListTodo, Network, Settings as SettingsIcon, Server, Shield, Sparkles, Trophy } from "lucide-react";
+import { BookOpen, Brain, CandlestickChart, Coins, Compass, CreditCard, Database, Drama, FileText, Landmark, Lightbulb, ListTodo, Network, Settings as SettingsIcon, Server, Shield, Sparkles, Trophy, Wind } from "lucide-react";
 import { fetchAppState, requestJson } from "../api";
 import { HoodIcon } from "./HoodIcon.jsx";
 import { appExtensionRegistry } from "../extensions/index.js";
@@ -29,6 +29,7 @@ export const CHAT_PERSONA_ICONS = Object.freeze({
   motivation: Trophy,
   "five-mirrors": Drama,
   "i-ching": BookOpen,
+  "stress-zero": Wind,
   "sprint-planner": ListTodo,
   validator: Shield,
   "post-fiat-qa": Network,

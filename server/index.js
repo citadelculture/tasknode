@@ -80,6 +80,7 @@ const [
   { handleProfileNftImageRoute, handleProfileNftPfpRoute },
   { handleMemoryRoute },
   { handleIChingRoute },
+  { handleStressZeroRoute },
   { handleIndexViewerRoute },
   { handleCollaborationRoute },
   { handleDirectoryRoute },
@@ -131,6 +132,7 @@ const [
   import("./profile-nft-image-proxy.js"),
   import("./memory-routes.js"),
   import("./i-ching-routes.js"),
+  import("./stress-zero-routes.js"),
   import("./index-viewer-routes.js"),
   import("./collaboration-routes.js"),
   import("./directory-routes.js"),
@@ -453,6 +455,7 @@ async function routeApi(req, url, res) {
   if (await handleMemoryRoute({ json, readJson, req, res, session, url })) return true;
 
   if (await handleIChingRoute({ json, readJson, req, res, session, url })) return true;
+  if (await handleStressZeroRoute({ json, readJson, req, res, session, url })) return true;
 
   if (await handlePromptRoute({ json, readJson, req, res, session, url })) return true;
   if (await handleCollaborationRoute({ json, readJson, req, res, session, url })) return true;

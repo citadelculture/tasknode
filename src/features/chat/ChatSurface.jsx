@@ -4,6 +4,7 @@ import { requestEventStream, requestJson } from "../../api";
 import { byteSize, createPastedTextAttachment, formatFileSize, mimeTypeFromFilename, promptForAttachments, readFileAsDataUrl, textFromAttachment } from "../../chat-attachments";
 import { AgentMessage, AssistantMessage, AttachmentTray, UserMessage } from "./ChatMessages.jsx";
 import { IChingSetupDialog } from "./IChingSetupDialog.jsx";
+import { StressZeroSurface } from "../stress-zero/StressZeroLazy.jsx";
 import { ComposerSendButton } from "./ComposerSendButton.jsx";
 import { appendAssistantDelta, chatTitleFromPrompt, createErrorAssistantTurn, createPendingAssistantTurn, createRecentPlaceholderThread, createUserTurn, formatElapsedSeconds, newClientConversationId, newClientCorrelationId, normalizeChatMessage, normalizeChatMessages, replaceTurnById, titleFromTurns, updatePendingAssistantProgress } from "./chat-turns";
 import { chatSurfaceDisplayState } from "./chat-ui-state.js";
@@ -21,7 +22,7 @@ import { replaceDeepResearchAssistant } from "./deep-research-turns.js";
 import { ComposerModeChip } from "./ComposerModeChip.jsx";
 import { ToolMenuRow } from "../shell/ShellControls";
 import { evaluateTaskRequestUnlockPolicy } from "../tasks/task-request-unlock-policy.js";
-import { CHAT_MODALITIES, CHAT_PERSONAS, DEFAULT_CHAT_PERSONA, chatPersonaDefinition, chatPersonaIsModality, normalizeChatPersona } from "../../../shared/chat-personas.js";
+import { CHAT_MODALITIES, CHAT_PERSONAS, CHAT_SURFACE_MODES, DEFAULT_CHAT_PERSONA, chatPersonaDefinition, chatPersonaIsModality, normalizeChatPersona } from "../../../shared/chat-personas.js";
 import { CHAT_ATTACHMENT_ACCEPT, CHAT_ATTACHMENT_MAX_BYTES, CHAT_ATTACHMENT_MAX_COUNT, CHAT_COMPOSER_MAX_HEIGHT, CHAT_PASTE_ATTACHMENT_THRESHOLD, CHAT_PERSONA_ICONS, CHAT_SCROLL_BOTTOM_THRESHOLD, CHAT_STARTER_PROMPTS, HIVE_CHAT_PLACEHOLDER, HIVE_CHAT_TITLE, TASK_REQUEST_CANONICAL_TEXT, TASK_REQUEST_PLACEHOLDER, clientHistoryPayloadFromTurns, serializeChatAttachments } from "../../app/app-shell-shared.jsx";
 
 export function ChatSurface({
@@ -1240,7 +1241,7 @@ export function ChatSurface({
                 />
                 {modalityMenuOpen && (
                   <div className="personality-menu modality-menu" role="menu" aria-label="Chat modality">
-                    {CHAT_MODALITIES.map((modality) => {
+                    {CHAT_SURFACE_MODES.concat(CHAT_MODALITIES).map((modality) => {
                       const ModalityIcon = CHAT_PERSONA_ICONS[modality.id] || Sparkles;
                       const selected = modality.id === selectedPersona;
                       return (
@@ -1357,6 +1358,7 @@ export function ChatSurface({
       )}
     </div>
   );
+  if (selectedPersona === "stress-zero") return <StressZeroSurface key={accountId} onExit={() => persistChatPersona(DEFAULT_CHAT_PERSONA)} />;
   return (
     <>
     <div className={displayState === "empty" ? "chat-surface empty" : `chat-surface ${displayState}`}>

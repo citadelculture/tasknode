@@ -297,7 +297,7 @@ const chatDocsSource = await readFile(new URL("../docs/wiki/surfaces/chat.md", i
 assert.match(frontendSource, /label="Personality"/);
 assert.match(frontendSource, /persona: isContextEdit \? DEFAULT_CHAT_PERSONA : selectedPersona/);
 assert.match(frontendSource, /CHAT_PERSONAS\.map/);
-assert.match(frontendSource, /CHAT_MODALITIES\.map/);
+assert.match(frontendSource, /CHAT_SURFACE_MODES\.concat\(CHAT_MODALITIES\)\.map/);
 assert.ok(frontendSource.includes('mode: isContextEdit ? "Thinking" : signedOut ? "Help" : selectedMode'));
 assert.match(frontendSource, /Ask a specific question before casting the I Ching/);
 assert.match(frontendSource, /IChingSetupDialog/);
