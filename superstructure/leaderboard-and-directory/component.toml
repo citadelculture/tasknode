@@ -1,0 +1,56 @@
+id = "leaderboard-and-directory"
+layer = "community-and-profile"
+stage = "hybrid"
+title = "Leaderboard & Directory"
+kind = "feature"
+core = true
+visibility = "community"
+owner = "@goodalexander"
+summary = "Rank discoverable operators by rewarded work and alignment, filter validators and inspect blacklist and reinstatement status."
+depends_on = ["profile-and-nfts", "tasks-and-rewards", "postgres-and-runtime-store", "accounts-and-auth"]
+tasks = []
+proof_not_applicable = "Ranking and access decisions depend on changing database projections and operator review. A formula test cannot certify a live case."
+
+[spec]
+path = "docs/specs/leaderboard-and-directory.md"
+
+[assurance]
+required = ["spec-fact-check", "code-review"]
+
+[[docs]]
+path = "docs/wiki/surfaces/directory.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/profile.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/daily-airdrop.md"
+
+[code]
+paths = [
+  "docs/specs/leaderboard-and-directory.md",
+  "docs/wiki/surfaces/directory.md",
+  "scripts/directory-leaderboard-smoke.mjs",
+  "scripts/directory-rewarded-tasks-smoke.mjs",
+  "scripts/reinstatement-roster.mjs",
+  "scripts/reinstatement-smoke.mjs",
+  "server/db/migrations/164_blacklist_reinstatement.sql",
+  "server/directory-routes.js",
+  "server/reinstatement-routes.js",
+  "server/reinstatement.js",
+  "server/repositories/directory-leaderboard.js",
+  "server/repositories/directory-rewarded-tasks.js",
+  "src/features/directory",
+]
+
+[[verification]]
+path = "scripts/directory-leaderboard-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/directory-rewarded-tasks-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/reinstatement-smoke.mjs"
+kind = "test"

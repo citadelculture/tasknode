@@ -1,12 +1,33 @@
 # PostgreSQL, Runtime Store & IPFS
 
-[LIVE · Task Node v2 · `a1c87617`](../../superstructure/postgres-and-runtime-store/component.toml)
+## Where this lives in the app
 
-PostgreSQL coordinates durable state between web and worker processes. A local
-JSON snapshot supports compatibility paths. IPFS holds content by identifier.
-Recovering one of those stores does not reconstruct the others.
+This is shared storage behind the app. There is no database sidebar item or
+direct browser connection to PostgreSQL.
 
-## Database and schema
+| User-visible entry | Route | React consumer |
+| --- | --- | --- |
+| Settings → Data controls | `#settings/data` | `DataSettings.jsx` |
+| Chat, Context or Docs | `#chat`, `#context`, `#docs` | `ChatSurface`, `ContextView` and `DocsLibraryView` |
+| Help → System Status | `#help/system-status-home` | `SystemStatusPage` in `DocsView.jsx` |
+
+[LIVE · Task Node v2 · `582d97cd`](../../superstructure/postgres-and-runtime-store/component.toml)
+
+## What users can do
+
+Members can reopen saved records, restore available Context revisions and
+request data management actions. Operators can check database state, worker
+observations and replication separately. To investigate a missing document,
+distinguish its metadata, encrypted body, access grant and remote editor state.
+A row in the library cannot recover missing PFDocs content.
+
+PostgreSQL stores account records, events and durable jobs. The web process
+also maintains `/data/runtime-store.json` for compatibility. IPFS retrieves
+pinned bytes by CID. Those copies have different recovery and retention rules.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### Database and schema
 
 `server/db/pool.js` exposes queries and transactions. The repositories under
 `server/repositories` translate feature operations into database changes. Keep
@@ -21,15 +42,15 @@ The sequence has gaps, so the highest number alone cannot establish readiness.
 jobs. A local test that substitutes an in-memory adapter does not exercise
 cross-process locks or transaction isolation.
 
-The ordinary migration path uses transactions. Online SQL marked `--
-migrate:autocommit` runs in separate steps split at `-- migrate:next`. Inspect
+The ordinary migration path uses transactions. Online SQL marked
+`-- migrate:autocommit` runs in separate steps split at `-- migrate:next`. Inspect
 partially completed steps before retrying an interrupted online migration.
 
 Fly runs `scripts/migrate-db.mjs` at release. With `TASKNODE_MIGRATIONS` set
 to release, subsequent process startup checks for pending files. An older
 schema can prevent a worker from reaching its queue.
 
-## Which copy is authoritative
+### Which copy is authoritative
 
 `server/repositories/runtime-authority.js` checks for PostgreSQL adapters for
 sessions, accounts, challenges, wallet links, deposits and terminal sessions.
@@ -49,7 +70,7 @@ Fly configures `/data/runtime-store.json` on the app volume and sets the
 durability flag. The development default under `/tmp` is ephemeral. Worker
 roles have no such volume in this manifest.
 
-## Pinning and replication
+### Pinning and replication
 
 `server/context-ipfs.js` supplies the pinning interface. The caller chooses
 whether a payload is public or encrypted. A CID provides content identity. It
@@ -68,7 +89,7 @@ Check initial pin, queued replication and verified retrieval separately. A
 successful request at a warm gateway says little about an independent replica.
 A valid encrypted block still needs the right decryption key.
 
-## Retention
+### Retention
 
 `server/data-retention.js` runs from the memory-profile group. It prunes in
 bounded batches per table. Defaults include 30 days for deleted chats and
@@ -85,7 +106,9 @@ rows, private drafts and worker claims stay offchain.
 proves a backup can be restored or every external pin is reachable. No
 database migration or retention job ran for this catalog.
 
-## Migration references
+## Migrations & Verification tests
+
+### Migrations
 
 - [`server/db/migrations/054_ipfs_replication_jobs.sql`](../../server/db/migrations/054_ipfs_replication_jobs.sql)
 - [`server/db/migrations/113_auth_sessions.sql`](../../server/db/migrations/113_auth_sessions.sql)
@@ -93,7 +116,7 @@ database migration or retention job ran for this catalog.
 - [`server/db/migrations/116_runtime_state_migrations.sql`](../../server/db/migrations/116_runtime_state_migrations.sql)
 - [`server/db/migrations/119_app_accounts.sql`](../../server/db/migrations/119_app_accounts.sql)
 
-## Verification
+### Verification tests
 
 - [`scripts/runtime-store-smoke.mjs`](../../scripts/runtime-store-smoke.mjs)
 - [`scripts/data-retention-smoke.mjs`](../../scripts/data-retention-smoke.mjs)

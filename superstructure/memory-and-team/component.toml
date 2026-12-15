@@ -1,0 +1,105 @@
+id = "memory-and-team"
+layer = "community-and-profile"
+stage = "live"
+title = "Memory, Team & Help"
+kind = "feature"
+core = false
+visibility = "community"
+owner = "@goodalexander"
+summary = "Inspect turn and deep memory, grant directional task-history access in Team and browse the public Help wiki."
+depends_on = ["postgres-and-runtime-store", "accounts-and-auth", "ai-inference-and-billing"]
+tasks = []
+
+[spec]
+path = "docs/specs/memory-and-team.md"
+
+[assurance]
+required = []
+
+[[docs]]
+path = "docs/wiki/surfaces/team.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/memory.md"
+
+[[docs]]
+path = "docs/wiki/architecture/deep-memory-worker.md"
+
+[[docs]]
+path = "docs/wiki/architecture/jobs-pgvector-corpus.md"
+
+[[docs]]
+path = "docs/wiki/architecture/turn-memory-worker.md"
+
+[[docs]]
+path = "docs/wiki/surfaces/user-guide.md"
+
+[code]
+paths = [
+  "docs/plans/team-context-report-plan.md",
+  "docs/public-help-manifest.json",
+  "docs/specs/memory-and-team.md",
+  "docs/wiki/architecture/deep-memory-worker.md",
+  "docs/wiki/architecture/jobs-pgvector-corpus.md",
+  "docs/wiki/architecture/turn-memory-worker.md",
+  "docs/wiki/surfaces/memory.md",
+  "docs/wiki/surfaces/team.md",
+  "docs/wiki/surfaces/user-guide.md",
+  "prompts/memory/chat_memory_v1.md",
+  "prompts/memory/deep_memory_v1.md",
+  "prompts/memory/rewarded_task_memory_v1.md",
+  "prompts/team",
+  "scripts/chat-memory-postgres-smoke.mjs",
+  "scripts/chat-memory-worker-request-smoke.mjs",
+  "scripts/jobs-corpus-ingest.mjs",
+  "scripts/jobs-corpus-pgvector-smoke.mjs",
+  "scripts/memory-backfill.mjs",
+  "scripts/public-help-boundary.mjs",
+  "scripts/rewarded-task-memory-smoke.mjs",
+  "scripts/team-context-smoke.mjs",
+  "scripts/team-context-state-smoke.mjs",
+  "scripts/terminal-team-context-smoke.mjs",
+  "server/chat-memory-context.js",
+  "server/chat-memory-worker.js",
+  "server/db/migrations/004_chat_memory.sql",
+  "server/db/migrations/005_deep_chat_memory.sql",
+  "server/db/migrations/013_deep_memory_snapshots.sql",
+  "server/db/migrations/014_jobs_corpus_pgvector.sql",
+  "server/db/migrations/108_rewarded_task_memory.sql",
+  "server/db/migrations/130_team_context_reports.sql",
+  "server/jobs-corpus.js",
+  "server/memory-routes.js",
+  "server/repositories/chat-memory-entries.js",
+  "server/repositories/chat-memory.js",
+  "server/repositories/task-reward-memory.js",
+  "server/repositories/team-context.js",
+  "server/team-context-contract.js",
+  "server/team-context-worker.js",
+  "src/features/docs",
+  "src/features/memory",
+  "src/features/team",
+]
+
+[[verification]]
+path = "scripts/team-context-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/chat-memory-postgres-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/rewarded-task-memory-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/public-help-boundary.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/jobs-corpus-pgvector-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/team-context-state-smoke.mjs"
+kind = "test"

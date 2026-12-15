@@ -1,12 +1,33 @@
-# Solana USDC & EVM Bridges
+# Deposit & Withdraw (Solana & EVM Bridges)
 
-[CODE · Task Node v2 · `a1c87617`](../../superstructure/solana-and-evm-bridges/component.toml)
+## Where this lives in the app
 
-A Solana deposit starts with USDC and needs proof before the recipient can see
-a Post Fiat credit. A withdrawal starts with an L1 burn and needs a separate
-payout. Ethereum account top-ups are another system entirely.
+Open **Deposit & withdraw** inside the [L1 wallet](l1-wallet-and-fastpay.md).
+The direction and source are controls within the tab.
 
-## Routing and readiness
+| Entry | Route or destination | React surface under `src/features/wallet/l1/bridge/` |
+| --- | --- | --- |
+| Wallet → Deposit & withdraw | `#wallet` in L1 mode or `#l1-wallet` | `index.jsx` and `Withdraw.jsx` |
+| Deposit USDC → Solana / Ethereum | [Phantom](https://phantom.com/download) / [MetaMask](https://metamask.io/download/) | `SolanaDeposit.jsx` / Ethereum deposit in `index.jsx` |
+| Withdraw USDC | `https://explorer.solana.com/tx/<signature>` or `https://etherscan.io/tx/<hash>` | `SolanaWithdraw.jsx`, `SolanaPayout.jsx` and `EthereumWithdraw.jsx` |
+| Legacy Ethereum account funding | `#settings/billing` | [BillingSettings](ai-inference-and-billing.md) |
+
+[CODE · Task Node v2 · `582d97cd`](../../superstructure/solana-and-evm-bridges/component.toml)
+
+## What users can do
+
+For Solana, connect Phantom, check the proving window and deposit intent,
+sign a USDC deposit, then track the proof and PFUSDC credit. For Ethereum,
+connect MetaMask, choose an amount, approve USDC and deposit. Follow approval
+and deposit transactions on Etherscan.
+
+Withdrawals require a destination, readiness checks, an L1 burn and a
+separate payout. Keep the existing job reference if confirmation is delayed.
+Legacy Ethereum deposits for usage credit have a separate account ledger.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### Routing and readiness
 
 `server/l1/bridge-routes.js` dispatches the wallet's `/api/l1/bridge`
 requests. The default upstream prefix is `/api/bridge`. Keep the signed-in
@@ -27,7 +48,7 @@ time and window data. `src/features/wallet/l1/bridge/use-proving-window.js`
 drives the browser display. Eligibility depends on service state as well as
 time.
 
-## From intent to credit
+### From intent to credit
 
 `src/features/wallet/l1/bridge/SolanaDeposit.jsx` selects the Phantom Solana
 provider. The browser signing path here is Phantom-only.
@@ -48,7 +69,7 @@ A recorded Solana transaction is only the source leg. Follow the job and
 reconcile the proof transaction on L1. Recovery should recover the existing
 signature and job without requesting another Phantom signature.
 
-## Burn and payout
+### Burn and payout
 
 `server/l1/withdrawal-routes.js` handles `/api/l1/bridge/solana/withdrawals`
 and the separate EVM withdrawal family. The service classifies the Solana
@@ -68,7 +89,7 @@ payout.
 service origin on the host talking to the payout worker. The public Fly
 configuration alone cannot establish the state of that host.
 
-## Legacy Ethereum top-ups
+### Legacy Ethereum top-ups
 
 `/api/usage/top-up/start` and `/api/usage/top-up/sync` reach account funding
 logic. Migration 117 stores `ethereum_deposit_accounts` and
@@ -94,11 +115,13 @@ Ethereum RPC.
 The fixtures cover shape checks, route selection and refusal. No live deposit,
 proof, burn or destination payout is established by this revision alone.
 
-## Migration references
+## Migrations & Verification tests
+
+### Migrations
 
 - [`server/db/migrations/117_ethereum_deposit_accounts.sql`](../../server/db/migrations/117_ethereum_deposit_accounts.sql)
 
-## Verification
+### Verification tests
 
 - [`server/l1/solana-bridge.test.mjs`](../../server/l1/solana-bridge.test.mjs)
 - [`server/l1/proving-window.test.mjs`](../../server/l1/proving-window.test.mjs)

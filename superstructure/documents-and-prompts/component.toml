@@ -1,7 +1,7 @@
 id = "documents-and-prompts"
-layer = "work-surfaces"
+layer = "app-surfaces"
 stage = "hybrid"
-title = "Docs Library & Prompts"
+title = "Docs"
 kind = "feature"
 core = true
 visibility = "community"
@@ -38,11 +38,11 @@ path = "docs/wiki/architecture/system-status.md"
 [code]
 paths = [
   "docs/prompts-sprint",
-  "docs/public-help-manifest.json",
   "docs/specs/documents-and-prompts.md",
   "docs/wiki/operations/prompts-sprint-phase0.md",
   "docs/wiki/surfaces/docs.md",
-  "prompts/docs",
+  "prompts/docs/manifest.json",
+  "prompts/docs/prompt_assistant_v1.md",
   "scripts/docs-assistant-limits-smoke.mjs",
   "scripts/docs-chat-history-smoke.mjs",
   "scripts/docs-folders-smoke.mjs",
@@ -72,7 +72,6 @@ paths = [
   "server/repositories/prompt-documents.js",
   "server/repositories/prompt-history.js",
   "src/features/collaboration",
-  "src/features/docs",
   "src/features/docs-library",
 ]
 

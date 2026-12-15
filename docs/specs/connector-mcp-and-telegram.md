@@ -1,13 +1,34 @@
-# Terminal API, CLI, MCP & Telegram
+# Connect an Agent (CLI/MCP) & Telegram
 
-[LIVE · Task Node v2 · `a1c87617`](../../superstructure/connector-mcp-and-telegram/component.toml)
+## Where this lives in the app
 
-Terminal clients and hosted MCP tools work on a selected Task Node account. A
-separate local MCP handles encrypted prompts. Telegram provides a chat entry
-point for a linked identity. Each client has a different authorization
-boundary.
+The signed-in Profile menu links to agent setup and Telegram. They grant
+different kinds of access.
 
-## Terminal login and device records
+| Entry | Route or destination | React surface |
+| --- | --- | --- |
+| Profile → Connect an agent | [https://postfiat.org/agents/](https://postfiat.org/agents/) in a new window | `App.jsx` via `AGENT_CONNECT_GUIDE_URL` |
+| Settings → General → Connect an agent | `#settings/general` → Guide or Create token at `/connect` | `GeneralSettings` |
+| Settings → API keys | `#settings/api-keys` for research access | `ResearchKeySettings` |
+| Docs → Devices | `#docs` → `/connect` | `PromptDevices.jsx` |
+| Profile → Telegram | `/api/auth/start/telegram` → authorization page and `https://t.me/<bot>?start=<state>` | `TelegramProfileMenuRow` |
+
+[LIVE · Task Node v2 · `582d97cd`](../../superstructure/connector-mcp-and-telegram/component.toml)
+
+## What users can do
+
+Install the CLI, authorize a client, read account and task state, request work,
+submit evidence and revoke access. Remote MCP tools and the Terminal API use
+the account session issued for the client. The API keys page manages research
+access. Use **Create token** for agent authorization.
+
+Approve prompt devices separately for the local prompts MCP. Link Telegram
+through the configured provider to message the bot. Once linked, the menu
+reports the connection and directs the member to Telegram.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### Terminal login and device records
 
 `server/tasknode-terminal-routes.js` handles
 `/api/auth/terminal/start/github`, `/api/auth/terminal/complete`,
@@ -23,7 +44,7 @@ alone does not establish permanent access. Check revocation and idle state.
 `agent_rate_limit_buckets` in 070 tracks request budgets separately from
 session validity.
 
-## API and remote MCP
+### API and remote MCP
 
 The Terminal root is `/api/terminal/tasknode`. Read status before acting. The
 tasks collection and per-task detail identify work. Requests ask for
@@ -47,7 +68,7 @@ can combine consensus PFT and FastPay objects and supports a legacy balance
 path. Check the resolved mode and linked account before comparing a displayed
 total.
 
-## Installed clients
+### Installed clients
 
 The package at this commit is `packages/tasknode-cli`. Its executable
 `packages/tasknode-cli/bin/tasknode.mjs` configures clients and can start the
@@ -63,7 +84,7 @@ examples document independent client behavior. Legacy pointer fixtures
 establish compatibility with their inputs. They cannot certify Option D
 signing.
 
-## Telegram
+### Telegram
 
 `server/telegram-bot.js` receives `/api/integrations/telegram/webhook`. It
 checks the configured secret, filters duplicate update IDs and handles private
@@ -83,7 +104,9 @@ Neither an installed CLI nor an MCP tool listing proves a live session. Verify
 action state using the account's task, receipt or message history before
 treating a transport reply as completion.
 
-## Migration references
+## Migrations & Verification tests
+
+### Migrations
 
 - [`server/db/migrations/047_telegram_bot_events.sql`](../../server/db/migrations/047_telegram_bot_events.sql)
 - [`server/db/migrations/070_agent_rate_limit_buckets.sql`](../../server/db/migrations/070_agent_rate_limit_buckets.sql)
@@ -91,7 +114,7 @@ treating a transport reply as completion.
 - [`server/db/migrations/124_terminal_sessions_persistent_until_revoked.sql`](../../server/db/migrations/124_terminal_sessions_persistent_until_revoked.sql)
 - [`server/db/migrations/151_agent_device_sessions.sql`](../../server/db/migrations/151_agent_device_sessions.sql)
 
-## Verification
+### Verification tests
 
 - [`scripts/tasknode-cli-smoke.mjs`](../../scripts/tasknode-cli-smoke.mjs)
 - [`scripts/tasknode-mcp-smoke.mjs`](../../scripts/tasknode-mcp-smoke.mjs)

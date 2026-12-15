@@ -1,30 +1,24 @@
-id = "directory-profile-and-nfts"
-layer = "network-surfaces"
+id = "profile-and-nfts"
+layer = "community-and-profile"
 stage = "hybrid"
-title = "Directory, Profiles, Team & Portrait NFTs"
+title = "Profile, Daily Airdrop & Portrait NFTs"
 kind = "feature"
 core = true
 visibility = "community"
 owner = "@goodalexander"
-summary = "Find contributors, share read access to task history and manage portraits across two ledgers. Migration tracks legacy burns and L1 delivery."
-depends_on = ["tasks-and-rewards", "l1-wallet-and-fastpay", "postgres-and-runtime-store", "accounts-and-auth", "ai-inference-and-billing", "postfiatl1v2:nft", "postfiatl1v2:identity", "postfiatl1v2:signatures"]
+summary = "Manage public identity, inspect Daily Airdrop scores and reward history, generate portraits and reconcile legacy NFT burns with L1 delivery."
+depends_on = ["tasks-and-rewards", "chain-replay-and-indexers", "l1-wallet-and-fastpay", "postgres-and-runtime-store", "accounts-and-auth", "ai-inference-and-billing", "postfiatl1v2:nft", "postfiatl1v2:identity", "postfiatl1v2:signatures"]
 tasks = []
 proof_not_applicable = "A legacy burn and an L1 receipt need two independent observations. Fixtures cannot prove cross-chain delivery."
 
 [spec]
-path = "docs/specs/directory-profile-and-nfts.md"
+path = "docs/specs/profile-and-nfts.md"
 
 [assurance]
 required = ["spec-fact-check", "code-review"]
 
 [[docs]]
-path = "docs/wiki/surfaces/directory.md"
-
-[[docs]]
 path = "docs/wiki/surfaces/profile.md"
-
-[[docs]]
-path = "docs/wiki/surfaces/team.md"
 
 [[docs]]
 path = "docs/wiki/surfaces/wallet.md"
@@ -32,16 +26,23 @@ path = "docs/wiki/surfaces/wallet.md"
 [[docs]]
 path = "docs/wiki/architecture/auth-and-connected-accounts.md"
 
+[[docs]]
+path = "docs/wiki/surfaces/daily-airdrop.md"
+
+[[docs]]
+path = "docs/wiki/architecture/daily-airdrop-worker.md"
+
 [code]
 paths = [
   "docs/plans/profile-nft-techno-mordor-2026-09-06.md",
-  "docs/plans/team-context-report-plan.md",
-  "docs/specs/directory-profile-and-nfts.md",
-  "docs/wiki/surfaces/directory.md",
+  "docs/specs/profile-and-nfts.md",
+  "docs/wiki/architecture/daily-airdrop-worker.md",
+  "docs/wiki/surfaces/daily-airdrop.md",
   "docs/wiki/surfaces/profile.md",
-  "docs/wiki/surfaces/team.md",
   "ops/nft-migration",
   "prompts/non_production/profile_nft_dev",
+  "prompts/profile/daily_airdrop_feedback_v1.md",
+  "prompts/profile/daily_airdrop_v1.md",
   "prompts/profile/operator_badge_image_review_v2.md",
   "prompts/profile/operator_badge_image_v1.md",
   "prompts/profile/operator_badge_review_v1.md",
@@ -50,16 +51,33 @@ paths = [
   "prompts/profile/profile_nft_privacy_abstraction_v1.md",
   "prompts/profile/profile_nft_privacy_review_v1.md",
   "prompts/profile/profile_nft_title_v1.md",
+  "prompts/profile/public_profile_snapshot_v1.md",
+  "prompts/profile/recommended_connections_v1.md",
   "prompts/profile/techno_mordor_reference_prompts.json",
   "scripts/__pycache__",
-  "scripts/directory-leaderboard-smoke.mjs",
-  "scripts/directory-rewarded-tasks-smoke.mjs",
+  "scripts/airdrop-payment-guard.test.mjs",
+  "scripts/airdrop-recovery-preview.test.mjs",
   "scripts/fixtures/profile-nft",
   "scripts/import-pftasks-profile-nfts.mjs",
   "scripts/l1-nft-settle.py",
   "scripts/nft-burn-migrate.mjs",
   "scripts/nft-inventory.mjs",
   "scripts/nft-migrate-live.mjs",
+  "scripts/profile-daily-airdrop-debt-smoke.mjs",
+  "scripts/profile-daily-airdrop-debt.mjs",
+  "scripts/profile-daily-airdrop-feedback-render-smoke.mjs",
+  "scripts/profile-daily-airdrop-feedback-smoke.mjs",
+  "scripts/profile-daily-airdrop-issuance-smoke.mjs",
+  "scripts/profile-daily-airdrop-issue.mjs",
+  "scripts/profile-daily-airdrop-packet-smoke.mjs",
+  "scripts/profile-daily-airdrop-reconcile-smoke.mjs",
+  "scripts/profile-daily-airdrop-reconcile.mjs",
+  "scripts/profile-daily-airdrop-recover.mjs",
+  "scripts/profile-daily-airdrop-recovery-smoke.mjs",
+  "scripts/profile-daily-airdrop-repair-zero-run.mjs",
+  "scripts/profile-daily-airdrop-score.mjs",
+  "scripts/profile-daily-airdrop-worker-smoke.mjs",
+  "scripts/profile-daily-airdrop-worker.mjs",
   "scripts/profile-nft-art-fixture.json",
   "scripts/profile-nft-art-smoke.mjs",
   "scripts/profile-nft-badge-smoke.mjs",
@@ -77,29 +95,29 @@ paths = [
   "scripts/profile-nft-thumbnail-warm.mjs",
   "scripts/profile-public-snapshot.mjs",
   "scripts/recommended-connections-smoke.mjs",
-  "scripts/team-context-smoke.mjs",
-  "scripts/team-context-state-smoke.mjs",
-  "scripts/terminal-team-context-smoke.mjs",
   "scripts/wallet-nft-inventory-smoke.mjs",
   "scripts/wallet-nft-inventory.mjs",
   "scripts/zoz-carryover-plan.mjs",
   "server/capability-profile-routes.js",
   "server/db/migrations/018_profile_nfts.sql",
+  "server/db/migrations/019_profile_daily_airdrop.sql",
+  "server/db/migrations/020_profile_daily_airdrop_issuance.sql",
   "server/db/migrations/021_profile_public_snapshots.sql",
   "server/db/migrations/022_profile_public_snapshot_prompt_uniqueness.sql",
+  "server/db/migrations/045_profile_daily_airdrop_processing_status.sql",
   "server/db/migrations/053_recommended_connections.sql",
+  "server/db/migrations/057_profile_daily_airdrop_remediation.sql",
   "server/db/migrations/095_profile_nft_daily_awards.sql",
   "server/db/migrations/097_profile_nft_daily_worker_hardening.sql",
   "server/db/migrations/106_profile_nft_render_jobs.sql",
-  "server/db/migrations/130_team_context_reports.sql",
   "server/db/migrations/136_profile_nft_art_pipeline.sql",
   "server/db/migrations/137_profile_nft_image_lookup.sql",
   "server/db/migrations/138_profile_nft_display_name.sql",
   "server/db/migrations/176_profile_nft_migrations.sql",
   "server/db/migrations/177_profile_nft_face_preferences.sql",
   "server/db/migrations/178_profile_nft_generation_limits.sql",
-  "server/directory-routes.js",
   "server/l1/dual-chain-nfts.js",
+  "server/l1/fastpay-daily-airdrop.js",
   "server/l1/nft-burn-migrator.js",
   "server/l1/nft-carryover.js",
   "server/l1/nft-inventory.js",
@@ -111,6 +129,14 @@ paths = [
   "server/l1/nft-protocol.js",
   "server/l1/wave-c-zoz-nft-migration.test.mjs",
   "server/pftl-nfts.js",
+  "server/profile-daily-airdrop-feedback-notice.js",
+  "server/profile-daily-airdrop-guard.js",
+  "server/profile-daily-airdrop-issuance-state.js",
+  "server/profile-daily-airdrop-issuance.js",
+  "server/profile-daily-airdrop-payload.js",
+  "server/profile-daily-airdrop-recovery.js",
+  "server/profile-daily-airdrop-worker.js",
+  "server/profile-daily-airdrop.js",
   "server/profile-nft-art-directions.js",
   "server/profile-nft-art-spec.js",
   "server/profile-nft-badge.js",
@@ -138,9 +164,9 @@ paths = [
   "server/public-profile-snapshot-worker.js",
   "server/recommended-connections-worker.js",
   "server/repositories/account-profiles.js",
+  "server/repositories/alignment-score.js",
   "server/repositories/collaboration-identity-suggestions.js",
-  "server/repositories/directory-leaderboard.js",
-  "server/repositories/directory-rewarded-tasks.js",
+  "server/repositories/profile-daily-airdrop.js",
   "server/repositories/profile-nft-daily-awards.js",
   "server/repositories/profile-nft-generation-policy.js",
   "server/repositories/profile-nft-migrations.js",
@@ -149,27 +175,10 @@ paths = [
   "server/repositories/profile-public.js",
   "server/repositories/recommended-connections-ranking.js",
   "server/repositories/recommended-connections.js",
-  "server/repositories/team-context.js",
-  "server/team-context-contract.js",
-  "server/team-context-worker.js",
   "shared/profile-nft-art.js",
   "shared/profile-nft-labels.js",
-  "src/features/directory",
   "src/features/profile",
-  "src/features/team",
 ]
-
-[[verification]]
-path = "scripts/directory-leaderboard-smoke.mjs"
-kind = "test"
-
-[[verification]]
-path = "scripts/directory-rewarded-tasks-smoke.mjs"
-kind = "test"
-
-[[verification]]
-path = "scripts/team-context-smoke.mjs"
-kind = "test"
 
 [[verification]]
 path = "scripts/profile-nft-flow-smoke.mjs"
@@ -185,4 +194,16 @@ kind = "test"
 
 [[verification]]
 path = "server/l1/wave-c-zoz-nft-migration.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/airdrop-payment-guard.test.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/profile-daily-airdrop-worker-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/profile-daily-airdrop-issuance-smoke.mjs"
 kind = "test"

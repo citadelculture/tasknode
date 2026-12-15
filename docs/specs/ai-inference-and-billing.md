@@ -1,12 +1,33 @@
 # AI Gateway, Credits & Billing
 
-[LIVE · Task Node v2 · `a1c87617`](../../superstructure/ai-inference-and-billing/component.toml)
+## Where this lives in the app
 
-The inference service chooses how to run a model request. Billing decides
-whether the account can afford the request and records what it cost. A funded
-user account and a funded provider account are independent requirements.
+The sidebar balance pill shows chat credit in both modes. Legacy also shows
+PFT and vault status. The account network determines what clicking opens.
 
-## Model selection
+| Entry | Route or destination | React surface |
+| --- | --- | --- |
+| L1 balance pill or Settings → Billing | Billing modal, deep link `#settings/billing` | `SidebarBalance` and `src/features/billing/BillingSettings.jsx` |
+| Legacy balance pill | `#wallet` or unlock dialog | `PrimaryWalletView` |
+| Chat → model picker | `#chat` | `ChatSurface` and `ModelOption` |
+| Billing → top up | [MetaMask](https://metamask.io/download/) and `https://etherscan.io/tx/<hash>` | `ethereum-top-up-modal.jsx` |
+
+[LIVE · Task Node v2 · `582d97cd`](../../superstructure/ai-inference-and-billing/component.toml)
+
+## What users can do
+
+Inspect available USD credit, review ledger entries and start or synchronize
+an Ethereum top-up. Validator credit rows link to `#settings/validator`.
+A member can have enough PFT to send a payment while lacking inference credit.
+
+Thinking and Instant use DeepSeek V4.1 Flash with different reasoning settings.
+The at-cost inventory in `server/chat-api-models.js` lists GPT-6 Astra,
+GPT-6.3 Astra, Kimi K3.1 Pro, Claude Opus 5.5 and Gemini 4 Hydrogen.
+Check availability, the estimate and the final provider charge separately.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### Model selection
 
 `server/chat-api-models.js` describes exact model choices, gateway identifiers
 and rate estimates. `server/chat-mode-runtime.js` resolves a mode and checks
@@ -27,7 +48,7 @@ Other eligible requests can use Ambient backup when
 `INFERENCE_AMBIENT_BACKUP_ENABLED` is explicitly true. The checked-in Fly
 environment does not request this backup.
 
-## Execution and failure
+### Execution and failure
 
 `server/inference-protocol.js` normalizes requests before dispatch.
 `server/inference-transport.js` implements ordinary responses, streaming and
@@ -56,7 +77,7 @@ rewrite with 402 while `server/inference-transport.js` can classify an
 upstream quota response as 402. The first concerns a member budget and the
 second concerns the provider.
 
-## Ledger and display
+### Ledger and display
 
 Migration 001 distinguishes `chat_model_runs`, `billing_accounts` and
 `billing_ledger_entries`. Migration 107 adds cache accounting. Migration 109
@@ -69,13 +90,13 @@ reference when resolving a duplicate report.
 
 `src/features/billing/BillingSettings.jsx` presents the account view.
 `/api/usage`, `/api/usage/actions` and `/api/usage/ledger` expose different
-detail. Ethereum top-up verification is handled by the bridge component.
+detail. The [bridge component](solana-and-evm-bridges.md) owns the Ethereum deposit verifier.
 
 `server/model-pricing-status.js` supplies pricing and cache efficiency
 diagnostics. A catalog rate is an estimate. At-cost selections use provider
 cost when available. Stress Zero explicitly exempts its default modes.
 
-## Embeddings
+### Embeddings
 
 `server/embedding-provider.js` resolves the Jobs retrieval provider and model,
 batches requests and returns vectors. Match the stored model and dimensions
@@ -92,14 +113,16 @@ Actual gateway availability, credential quotas and returned model prices vary
 at runtime. These checks do not attest a current external balance or a
 specific production invoice.
 
-## Migration references
+## Migrations & Verification tests
+
+### Migrations
 
 - [`server/db/migrations/001_chat_billing.sql`](../../server/db/migrations/001_chat_billing.sql)
 - [`server/db/migrations/107_chat_prompt_cache_accounting.sql`](../../server/db/migrations/107_chat_prompt_cache_accounting.sql)
 - [`server/db/migrations/109_chat_provider_cost_accounting.sql`](../../server/db/migrations/109_chat_provider_cost_accounting.sql)
 - [`server/db/migrations/132_vercel_inference_defaults.sql`](../../server/db/migrations/132_vercel_inference_defaults.sql)
 
-## Verification
+### Verification tests
 
 - [`scripts/chat-api-models-smoke.mjs`](../../scripts/chat-api-models-smoke.mjs)
 - [`scripts/chat-billing-postgres-smoke.mjs`](../../scripts/chat-billing-postgres-smoke.mjs)

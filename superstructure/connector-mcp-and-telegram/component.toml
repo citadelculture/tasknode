@@ -1,13 +1,13 @@
 id = "connector-mcp-and-telegram"
 layer = "agents-and-platform"
 stage = "live"
-title = "Terminal API, CLI, MCP & Telegram"
+title = "Connect an Agent (CLI/MCP) & Telegram"
 kind = "tooling"
 core = true
 visibility = "community"
 owner = "@goodalexander"
 summary = "Connect agents to account-scoped tools or chat from a linked Telegram account. Terminal access, local prompt keys and browser signing have distinct permissions."
-depends_on = ["assistant-chat", "context-and-memory", "documents-and-prompts", "tasks-and-rewards", "directory-profile-and-nfts", "l1-wallet-and-fastpay", "accounts-and-auth", "postfiatl1v2:wallet"]
+depends_on = ["assistant-chat", "context-doc", "memory-and-team", "documents-and-prompts", "tasks-and-rewards", "leaderboard-and-directory", "profile-and-nfts", "l1-wallet-and-fastpay", "accounts-and-auth", "finance-hub-and-research", "postfiatl1v2:wallet"]
 tasks = []
 proof_not_applicable = "Client authorization spans local and hosted processes with no formal model of the combined system."
 

@@ -1,13 +1,28 @@
-# Messages & the pf.msg.v1 Protocol
+# Messages & pf.msg.v1 Protocol
 
-[HYBRID · Task Node v2 · `a1c87617`](../../superstructure/messages-and-pq-protocol/component.toml)
+## Where this lives in the app
 
-There are two different paths for messages. A member opening the inbox uses
-encrypted Nostr events. Application developers sealing a Context document or
-task payload use the Post Fiat envelope codec. The paths do not share a
-mailbox.
+Messages is the private inbox. `src/extensions/builtins.jsx` registers it
+when `collaboration.messagesEnabled` is true.
 
-## The inbox in this revision
+| Entry | Route or destination | React surface |
+| --- | --- | --- |
+| More → Messages or Hive chat → Set up Messages | `#messages` | `src/features/messages/MessagesView.jsx` |
+| Inbox → Profile / Hive chat | `#profile` / `#hive-chat` | `ProfileView` / `HiveGroupChat` |
+| Protocol references | [Messaging and FastPay](https://postfiat.org/blog/post-quantum-messaging-fastpay-x402/) · [Message guide](https://postfiat.org/guides/message-protocol/) | External reading |
+
+[HYBRID · Task Node v2 · `582d97cd`](../../superstructure/messages-and-pq-protocol/component.toml)
+
+## What users can do
+
+Activate a messaging identity with the linked wallet, resolve a handle, send
+a private message and retry relay synchronization. The inbox uses NIP-17
+Nostr delivery. The public Hive channel and the L1 envelope protocol have
+different delivery and confidentiality rules.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### The inbox in this revision
 
 `src/features/messages/MessagesView.jsx` obtains configuration from
 `/api/messages/bootstrap`, manages a public identity at
@@ -32,7 +47,7 @@ conversation order.
 this view. The Fly configuration enables it. The wallet-derived Nostr identity
 and the X-Wing message key binding below serve different transports.
 
-## The L1 envelope contract
+### The L1 envelope contract
 
 `shared/l1-message-protocol.js` defines browser-safe constants, key domains,
 associated data and size bounds. `server/l1/message-codec.js` handles wire
@@ -61,7 +76,7 @@ Manifest chunks bind their index into associated data. Assembly checks the
 blocks and plaintext bounds. The shared manifest ceiling is 16 MiB. A valid
 root alone cannot repair a missing chunk.
 
-## Private payment proxy
+### Private payment proxy
 
 `server/l1/pq-routes.js` handles POST requests under `/api/l1/pq/` for
 snapshot, page, authorize, submit and receipt. It requires login, bounded JSON
@@ -81,11 +96,13 @@ A successful codec fixture shows the parties can verify and decrypt matching
 bytes. It cannot establish a public key binding, funded transfer, retained
 block or recipient delivery on the live network.
 
-## Migration references
+## Migrations & Verification tests
+
+### Migrations
 
 - [`server/db/migrations/110_docs_team_collaboration.sql`](../../server/db/migrations/110_docs_team_collaboration.sql)
 
-## Verification
+### Verification tests
 
 - [`scripts/nostr-messages-smoke.mjs`](../../scripts/nostr-messages-smoke.mjs)
 - [`scripts/nostr-signing-guard.test.mjs`](../../scripts/nostr-signing-guard.test.mjs)

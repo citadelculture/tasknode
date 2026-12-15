@@ -1,12 +1,46 @@
-# Option D Wallet & FastPay
+# Wallet (L1 FastPay & Legacy)
 
-[LIVE · Task Node v2 · `a1c87617`](../../superstructure/l1-wallet-and-fastpay/component.toml)
+## Where this lives in the app
 
-The wallet lets a member hold keys locally and choose which network to use.
-Consensus PFT and FastPay objects are separate sources of value. The browser
-reads both before deciding what an account can spend.
+The sidebar **Wallet** action calls `openWalletSummary` in `src/app/App.jsx`.
+It opens `#wallet` in both modes, subject to the Legacy unlock prompt.
+`#l1-wallet` is also a direct L1 entry when the feature is enabled.
 
-## Account and custody
+| Entry | Route or destination | React surface |
+| --- | --- | --- |
+| Sidebar footer → Post Fiat L1 / Legacy | Account preference, no new hash | `NetworkModeSwitch` in `NetworkModeUi.jsx` |
+| Wallet or Profile menu → Wallet | `#wallet` | `PrimaryWalletView.jsx` selects `L1WalletView.jsx` or Legacy `WalletView.jsx` |
+| Direct L1 entry | `#l1-wallet` | `src/features/wallet/l1/L1WalletView.jsx` |
+| L1 banner → Set up wallet / Port history | Wallet or [History Port](chain-replay-and-indexers.md) modal | `NetworkModeBanner` and `HistoryPortModal` |
+| Protocol references | [FastPay article](https://postfiat.org/blog/sub-second-post-quantum-fastpay-x402/) · [FastPay guide](https://postfiat.org/guides/fastpay/) | External reading |
+
+[LIVE · Task Node v2 · `582d97cd`](../../superstructure/l1-wallet-and-fastpay/component.toml)
+
+## What users can do
+
+Create, restore or unlock the local Option D wallet. It uses an SLH-DSA root
+and ML-DSA-87 everyday signing key. **Wallet tools** offers Download encrypted
+backup, Legacy wallet (r…) when the host supplies the callback, and Lock L1
+wallet. Forced L1-only mode hides the switch and Legacy escape. Direct L1
+entry also lacks the Legacy callback.
+
+| Seven L1 tabs | Action |
+| --- | --- |
+| Home | Inspect balances and holdings, manage FastPay. |
+| Deposit & withdraw | Move USDC through [bridge flows](solana-and-evm-bridges.md). |
+| NAVCoins | Browse the [gallery and reserve snapshots](navcoin-markets.md). |
+| Market | Select a NAVCoin for order book trading or subscription. |
+| Cash in | Check redemption terms for eligible units. |
+| Send | Transfer PFT or PFUSDC to a Post Fiat address. |
+| Activity | Follow signed transactions and incoming payments. |
+
+Tabs use local state. **Issuer desk** has an operator label in the source,
+but the consumer navigation omits it and directs issuer actions to the CLI.
+In Legacy mode a linked wallet may prompt for vault unlock before opening.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### Account and custody
 
 `src/app/NetworkMode.jsx` and `src/app/network-mode-store.js` synchronize the
 account selection through `/api/account/network-mode`. Migration 182
@@ -30,7 +64,7 @@ establish a chain appointment.
 needs an unlocked current wallet. Neither the root backup nor everyday secret
 belongs in an RPC request.
 
-## Appointment and payment
+### Appointment and payment
 
 The core checks account state before calling `root_wallet_appoint_everyday`.
 An unfunded account can remain unappointed. After submission the wallet reads
@@ -52,13 +86,13 @@ For self-unwrap, the core checks that the consumed inputs disappear and
 consensus balance reaches the expected target. A lagging read yields
 `unwrap_sync_pending`. Do not count the same value in both balances.
 
-The wallet balance control in `src/features/shell/ShellControls.jsx` displays
-PFT and chat credit separately. A member can have enough PFT for a transfer
-while lacking credit for a paid inference request.
+On Home, **Add to FastPay** wraps PFT and **Unwrap to L1** returns it to
+consensus. The [sidebar credit pill](ai-inference-and-billing.md) hides
+the Legacy PFT and vault rows in L1 mode.
 
-## Activity and recovery
+### Activity and recovery
 
-The browser calls `wallet_subscribe` over `/api/l1/rpc`. It tracks the current
+For WebSocket push the browser calls `wallet_subscribe` over `/api/l1/rpc`. It tracks the current
 socket, resubscribes after reconnect and drops late subscriptions. A push
 prompts a refresh. It cannot replace final receipt evidence.
 
@@ -83,14 +117,16 @@ Legacy PFTL uses `src/wallet-core.js`, `/api/wallet/balance`,
 records in 103 and 181 are distinct. An XRPL-style signature cannot authorize
 the Option D transaction.
 
-## Migration references
+## Migrations & Verification tests
+
+### Migrations
 
 - [`server/db/migrations/046_wallet_initiation_grants.sql`](../../server/db/migrations/046_wallet_initiation_grants.sql)
 - [`server/db/migrations/103_account_linked_wallets.sql`](../../server/db/migrations/103_account_linked_wallets.sql)
 - [`server/db/migrations/181_account_l1_wallets.sql`](../../server/db/migrations/181_account_l1_wallets.sql)
 - [`server/db/migrations/182_account_network_preferences.sql`](../../server/db/migrations/182_account_network_preferences.sql)
 
-## Verification
+### Verification tests
 
 - [`src/features/wallet/l1/lib/fastpay.test.mjs`](../../src/features/wallet/l1/lib/fastpay.test.mjs)
 - [`src/features/wallet/l1/lib/wallet-subscribe.test.mjs`](../../src/features/wallet/l1/lib/wallet-subscribe.test.mjs)

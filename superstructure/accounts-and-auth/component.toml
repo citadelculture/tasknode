@@ -1,12 +1,12 @@
 id = "accounts-and-auth"
 layer = "data-and-chain-layer"
 stage = "live"
-title = "Accounts, Sign-in & Wallet Proofs"
+title = "Accounts, Settings & Auth–Wallet Boundary"
 kind = "module"
 core = true
 visibility = "community"
 owner = "@goodalexander"
-summary = "Select an account, sign in, attach identities and prove control of a wallet. The network preference belongs to the account and signing remains separate."
+summary = "Manage sign-in, retained accounts, Settings and the network preference. Wallet ownership proofs and local unlocks have separate checks."
 depends_on = ["postgres-and-runtime-store", "chain-replay-and-indexers", "postfiatl1v2:identity", "postfiatl1v2:signatures"]
 tasks = []
 proof_not_applicable = "Session and wallet binding checks use executable challenge tests without a formal authentication model."
@@ -39,9 +39,6 @@ paths = [
   "docs/wiki/architecture/auth-and-connected-accounts.md",
   "docs/wiki/architecture/auth-wallet-boundary.md",
   "docs/wiki/architecture/resettable-signup-testing.md",
-  "prompts/profile/public_profile_snapshot_v1.md",
-  "prompts/profile/recommended_connections_v1.md",
-  "prompts/team",
   "scripts/account-data-lifecycle-smoke.mjs",
   "scripts/account-repository-smoke.mjs",
   "scripts/account-unlink-provider-smoke.mjs",
@@ -123,8 +120,10 @@ paths = [
   "shared/collaboration-challenge.js",
   "shared/wallet-challenge-guard.js",
   "src/features/identity",
+  "src/features/settings/AppDialogs.jsx",
   "src/features/settings/DataSettings.jsx",
   "src/features/settings/ProfileAccountSwitcher.jsx",
+  "src/features/settings/SettingsControls.jsx",
   "src/features/settings/account-link-rows.jsx",
   "src/features/settings/account-switch-client.js",
   "src/features/settings/account-transition-boundary.js",

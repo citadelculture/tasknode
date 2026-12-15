@@ -1,7 +1,7 @@
 id = "navcoin-markets"
 layer = "l1-wallet-and-bridges"
 stage = "hybrid"
-title = "NAVCoin Discovery, Subscriptions & Markets"
+title = "NAVCoins (Gallery, Market & Cash In)"
 kind = "feature"
 core = true
 visibility = "community"

@@ -1,12 +1,12 @@
 id = "l1-wallet-and-fastpay"
 layer = "l1-wallet-and-bridges"
 stage = "live"
-title = "Option D Wallet & FastPay"
+title = "Wallet (L1 FastPay & Legacy)"
 kind = "feature"
 core = true
 visibility = "community"
 owner = "@goodalexander"
-summary = "Keep signing keys in the browser, switch networks and move funds between the L1 balance and FastPay objects. Activity follows submissions through recovery."
+summary = "Use the account network switch, manage a local Option D wallet, pay with FastPay v3 or access a linked Legacy wallet."
 depends_on = ["chain-replay-and-indexers", "accounts-and-auth", "postfiatl1v2:wallet", "postfiatl1v2:wallet-proxy", "postfiatl1v2:signatures", "postfiatl1v2:fastpay"]
 tasks = []
 proof_not_applicable = "The browser depends on WASM and node responses. No proof package covers the signing workflow."

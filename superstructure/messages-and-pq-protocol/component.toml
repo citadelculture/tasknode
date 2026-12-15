@@ -1,7 +1,7 @@
 id = "messages-and-pq-protocol"
-layer = "network-surfaces"
+layer = "community-and-profile"
 stage = "hybrid"
-title = "Messages & the pf.msg.v1 Protocol"
+title = "Messages & pf.msg.v1 Protocol"
 kind = "feature"
 core = true
 visibility = "community"

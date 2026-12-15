@@ -3,7 +3,7 @@ title = "Task Node v2"
 vertical = "The Task Node and SuperStructure"
 visibility = "community"
 repository = "postfiatorg/tasknodeofficial"
-summary = "Quantum-resistant Post Fiat Task Node: AI chat, context, memory, PQ docs, tasks, FastPay rewards, Hive, pf.msg.v1 messaging, Option D L1 wallet, NAVCoins, Solana bridge, and agent MCP."
+summary = "Task Node connects Chat, tasks, Context, Docs and Hive to community tools, validator research and wallets. The catalog distinguishes active account features, legacy paths and quantum-resistant L1 support."
 source_roots = ["src/features", "server", "packages", "ops", "reference_clients"]
 
 shared_paths = [
@@ -88,8 +88,6 @@ shared_paths = [
   "src/extensions/builtins.jsx",
   "src/extensions/index.js",
   "src/extensions/registry.js",
-  "src/features/settings/AppDialogs.jsx",
-  "src/features/settings/SettingsControls.jsx",
   "src/formatters.js",
   "src/main.jsx",
   "src/styles-responsive.css",
@@ -105,33 +103,33 @@ shared_paths = [
 ]
 
 [[layers]]
-id = "work-surfaces"
-title = "Core Work & AI Surfaces"
-description = "Chat, Stress Zero, Context, Memory, Docs & Prompts, and Tasks & Rewards."
+id = "app-surfaces"
+title = "Core App Surfaces"
+description = "Start a chat, request work, edit Context, open Docs or join Hive."
 color = "#60a5fa"
 
 [[layers]]
-id = "network-surfaces"
-title = "Community, Messaging & Coordination"
-description = "Hive Chat & governance, Messages & pf.msg.v1 protocol, Directory, Profiles, Team, Profile NFTs, and Validator Research."
+id = "community-and-profile"
+title = "Community, Profile, Messaging & Research"
+description = "Find operators, manage portraits and rewards, read validator research, exchange messages and control sharing."
 color = "#a78bfa"
 
 [[layers]]
 id = "l1-wallet-and-bridges"
-title = "L1 Wallet, FastPay, NAVCoins & Bridges"
-description = "Option D PQ wallet & FastPay v3 payments, NAVCoin discovery/markets, and Solana/EVM bridges."
+title = "Wallet, FastPay, NAVCoins & Bridges"
+description = "Switch wallets, use FastPay, trade NAVCoins or follow a bridge transfer."
 color = "#34d399"
 
 [[layers]]
 id = "data-and-chain-layer"
-title = "Data Layer, Storage & Chain Replay"
-description = "PostgreSQL & runtime store, IPFS pinning, L1 & legacy PFTL relay/indexers/history-port, and Accounts & Auth–Wallet boundary."
+title = "Data Layer, Chain Replay & Auth"
+description = "Account access and network selection, PostgreSQL, runtime storage, IPFS, History Port and chain replay."
 color = "#fbbf24"
 
 [[layers]]
 id = "agents-and-platform"
 title = "Agents, AI Gateway & Platform Ops"
-description = "Terminal API, CLI/MCP connector, Telegram bot, AI inference & billing, and Fly.io deployment & System Status."
+description = "Connect agents and Telegram, meter model use and monitor web and worker processes."
 color = "#f472b6"
 
 [[stages]]

@@ -1,7 +1,7 @@
 id = "solana-and-evm-bridges"
 layer = "l1-wallet-and-bridges"
 stage = "code"
-title = "Solana USDC & EVM Bridges"
+title = "Deposit & Withdraw (Solana & EVM Bridges)"
 kind = "feature"
 core = true
 visibility = "community"
@@ -53,10 +53,6 @@ paths = [
   "server/l1/withdrawal-routes.test.mjs",
   "server/repositories/ethereum-deposit-accounts.js",
   "server/runtime-store-ethereum-deposits.js",
-  "src/features/billing/ethereum-top-up-modal.jsx",
-  "src/features/billing/ethereum-top-up.css",
-  "src/features/billing/ethereum-top-up.jsx",
-  "src/features/billing/evm-wallet-pay.js",
   "src/features/wallet/l1/bridge",
 ]
 

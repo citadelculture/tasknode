@@ -2,7 +2,7 @@
 
 [Product catalog](product.toml) · [Review priorities](priorities.toml) · [User guide](../docs/wiki/surfaces/user-guide.md)
 
-This map describes [a1c87617](https://github.com/postfiatorg/tasknodeofficial/tree/a1c876176a6ff252863bfc6261571fd818dbefb6).
+This map describes [582d97cd](https://github.com/postfiatorg/tasknodeofficial/tree/582d97cdc01ad80b81d3c9cf75e5733d918b86a5).
 Start with the surface a member uses. Follow `depends_on` from a component to
 the capabilities it needs. Bare IDs refer to this repository. The
 `postfiatl1v2:` prefix names an external protocol or service contract.
@@ -23,35 +23,44 @@ checks. The specs describe the source snapshot and do not claim a live probe.
 
 ## Component guide
 
-### Core Work & AI Surfaces
+The 19 components follow the five layers in [product.toml](product.toml).
+Each spec starts with entry points, direct links and visibility conditions.
+The [app shell](../src/app/App.jsx), [route helpers](../src/app/app-shell-shared.jsx)
+and [built-in extensions](../src/extensions/builtins.jsx) define navigation.
+A deep link can open the same view as a button without being the URL the
+button writes. Settings and wallet tabs also use local state.
 
-- [AI Chat, Stress Zero, Search, Motivation & I Ching](../docs/specs/assistant-chat.md) · [manifest](assistant-chat/component.toml)
-- [Account Context & Memory](../docs/specs/context-and-memory.md) · [manifest](context-and-memory/component.toml)
-- [Docs Library & Prompts](../docs/specs/documents-and-prompts.md) · [manifest](documents-and-prompts/component.toml)
-- [Tasks, Verification & Rewards](../docs/specs/tasks-and-rewards.md) · [manifest](tasks-and-rewards/component.toml)
+### Core App Surfaces
 
-### Community, Messaging & Coordination
+- [Chat (Personalities, Modes & Tools)](../docs/specs/assistant-chat.md) · [manifest](assistant-chat/component.toml)
+- [Tasks & Rewards](../docs/specs/tasks-and-rewards.md) · [manifest](tasks-and-rewards/component.toml)
+- [Context Doc](../docs/specs/context-doc.md) · [manifest](context-doc/component.toml)
+- [Docs](../docs/specs/documents-and-prompts.md) · [manifest](documents-and-prompts/component.toml)
+- [Hive, Hive Chat & Governance](../docs/specs/hive-and-governance.md) · [manifest](hive-and-governance/component.toml)
 
-- [Hive Chat, Boards & Governance](../docs/specs/hive-and-governance.md) · [manifest](hive-and-governance/component.toml)
-- [Messages & the pf.msg.v1 Protocol](../docs/specs/messages-and-pq-protocol.md) · [manifest](messages-and-pq-protocol/component.toml)
-- [Directory, Profiles, Team & Portrait NFTs](../docs/specs/directory-profile-and-nfts.md) · [manifest](directory-profile-and-nfts/component.toml)
-- [Research, Finance Hub & Campaigns](../docs/specs/research-and-campaigns.md) · [manifest](research-and-campaigns/component.toml)
+### Community, Profile, Messaging & Research
 
-### L1 Wallet, FastPay, NAVCoins & Bridges
+- [Leaderboard & Directory](../docs/specs/leaderboard-and-directory.md) · [manifest](leaderboard-and-directory/component.toml)
+- [Profile, Daily Airdrop & Portrait NFTs](../docs/specs/profile-and-nfts.md) · [manifest](profile-and-nfts/component.toml)
+- [Finance Hub & Validator Research](../docs/specs/finance-hub-and-research.md) · [manifest](finance-hub-and-research/component.toml)
+- [Messages & pf.msg.v1 Protocol](../docs/specs/messages-and-pq-protocol.md) · [manifest](messages-and-pq-protocol/component.toml)
+- [Memory, Team & Help](../docs/specs/memory-and-team.md) · [manifest](memory-and-team/component.toml)
 
-- [Option D Wallet & FastPay](../docs/specs/l1-wallet-and-fastpay.md) · [manifest](l1-wallet-and-fastpay/component.toml)
-- [NAVCoin Discovery, Subscriptions & Markets](../docs/specs/navcoin-markets.md) · [manifest](navcoin-markets/component.toml)
-- [Solana USDC & EVM Bridges](../docs/specs/solana-and-evm-bridges.md) · [manifest](solana-and-evm-bridges/component.toml)
+### Wallet, FastPay, NAVCoins & Bridges
 
-### Data Layer, Storage & Chain Replay
+- [Wallet (L1 FastPay & Legacy)](../docs/specs/l1-wallet-and-fastpay.md) · [manifest](l1-wallet-and-fastpay/component.toml)
+- [NAVCoins (Gallery, Market & Cash In)](../docs/specs/navcoin-markets.md) · [manifest](navcoin-markets/component.toml)
+- [Deposit & Withdraw (Solana & EVM Bridges)](../docs/specs/solana-and-evm-bridges.md) · [manifest](solana-and-evm-bridges/component.toml)
 
+### Data Layer, Chain Replay & Auth
+
+- [Accounts, Settings & Auth–Wallet Boundary](../docs/specs/accounts-and-auth.md) · [manifest](accounts-and-auth/component.toml)
 - [PostgreSQL, Runtime Store & IPFS](../docs/specs/postgres-and-runtime-store.md) · [manifest](postgres-and-runtime-store/component.toml)
 - [Chain Gateway, History Port & Replay](../docs/specs/chain-replay-and-indexers.md) · [manifest](chain-replay-and-indexers/component.toml)
-- [Accounts, Sign-in & Wallet Proofs](../docs/specs/accounts-and-auth.md) · [manifest](accounts-and-auth/component.toml)
 
 ### Agents, AI Gateway & Platform Ops
 
-- [Terminal API, CLI, MCP & Telegram](../docs/specs/connector-mcp-and-telegram.md) · [manifest](connector-mcp-and-telegram/component.toml)
+- [Connect an Agent (CLI/MCP) & Telegram](../docs/specs/connector-mcp-and-telegram.md) · [manifest](connector-mcp-and-telegram/component.toml)
 - [AI Gateway, Credits & Billing](../docs/specs/ai-inference-and-billing.md) · [manifest](ai-inference-and-billing/component.toml)
 - [Fly Deployment & System Status](../docs/specs/deployment-and-status.md) · [manifest](deployment-and-status/component.toml)
 
@@ -64,12 +73,14 @@ Product-wide shared files are listed individually in `shared_paths`. A manifest
 and its audit files belong to their enclosing component automatically.
 Documentation and verification references can point across ownership boundaries.
 
-The 13 core components require independent fact checks. Components with
+The 14 core components require independent fact checks. Components with
 higher financial or cryptographic risk also require code review. The
 `proof_not_applicable` rationale explains the limits of the evidence.
 The empty marker in each core audit directory preserves its location.
 Only independent reviews can supply audit records. Neither a test result
 nor a writing score counts as an audit.
+
+The manifests link all 21 surface guides and 53 architecture pages through `[[docs]]`. Help uses a separate public allowlist. A catalog link does not publish an article in Help.
 
 Stage additions first so the checker sees the same index as CI.
 
@@ -79,6 +90,7 @@ python3 -B scripts/test-component-ownership.py
 scripts/check-superstructure
 node scripts/check-file-size.mjs
 git diff --cached --check
+gitleaks git "$PWD" --staged --config .gitleaks.toml --redact --no-banner
 ```
 
 The full-history CI job reports missing assurance without blocking on it.

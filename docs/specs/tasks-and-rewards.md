@@ -1,12 +1,40 @@
-# Tasks, Verification & Rewards
+# Tasks & Rewards
 
-[HYBRID · Task Node v2 · `a1c87617`](../../superstructure/tasks-and-rewards/component.toml)
+## Where this lives in the app
 
-Personal requests start with a member. Network work starts with an allocation.
-Both need a recoverable record of what was requested, which evidence was
-reviewed and whether a payment actually settled.
+The sidebar **Tasks** badge counts outstanding items from app state.
 
-## From intent to review
+| Entry | Route | React surface |
+| --- | --- | --- |
+| Sidebar → Tasks | `#tasks` | `TasksView.jsx` and `TaskRequestQueue.jsx` |
+| Open a task | `#tasks/<id>` or `#tasks?taskId=<id>` | `TaskDetailModal.jsx` |
+| Chat → + → Request a task | `#chat` | `ChatSurface.jsx` |
+| Task evidence and receipts | Supplied GitHub links and the selected network’s transaction explorer | `TaskDetailPanels` and `TaskForensicsPanel` |
+
+[HYBRID · Task Node v2 · `582d97cd`](../../superstructure/tasks-and-rewards/component.toml)
+
+## What users can do
+
+Request personal work from the current conversation, Context and memory, or
+receive a network assignment. Follow pending generation and retry eligible
+requests in `TaskRequestQueue`. Open a task to accept or refuse it, submit
+evidence, answer review questions and inspect the reward record.
+
+| Work state | Legacy tab | Post Fiat L1 tab |
+| --- | --- | --- |
+| Outstanding | Outstanding | Open |
+| In Review | Verification | In review |
+| Refused, rejected, expired or cancelled | Refused | Refused |
+| Paid work | Rewarded | Rewarded |
+
+`task-visible-state.js` supplies the base labels. `TasksView.jsx` relabels the
+first two in L1 mode. `server/app-state.js` selects the linked L1 address or
+Legacy wallet for task reads. `App.jsx` reconciles action receipts against
+the account and that address. [Daily Airdrop](profile-and-nfts.md) has its own issuance history.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### From intent to review
 
 `server/task-routes.js` handles `/api/tasks/request`, `/api/tasks/requests`,
 `/api/tasks/detail`, `/api/tasks/action` and `/api/tasks/submission`. Intent
@@ -37,13 +65,13 @@ Migration 071 records `sybil_review_runs` and `sybil_review_flags`. A detector
 flag is a review lead. Value accountability and blacklist reinstatement use
 separate case state in migrations 148 and 164.
 
-`src/features/tasks/TaskRequestQueue.jsx` starts requests.
+`src/features/tasks/TaskRequestQueue.jsx` displays requests and retry state.
 `src/features/tasks/TaskDetailModal.jsx` fetches the task detail. The browser
 delegates actions and evidence to `src/features/tasks/task-actions.js` and
 `src/features/tasks/task-submission-actions.js`. Inspect the latest projection
 before retrying a stalled submission.
 
-## PQ publication and reward routing
+### PQ publication and reward routing
 
 `server/l1/task-lifecycle-pq.js` resolves the wallet for a new operation. It
 verifies uploaded envelopes or seals authority payloads with X-Wing,
@@ -64,27 +92,10 @@ chain.
 signed order before broadcast. Migration 169 separates
 `l1_fastpay_payout_objects`, `l1_fastpay_payouts` and `l1_fastpay_pin_outbox`.
 
-`server/l1/fastpay-payout.js` can reconcile the same v3 order hash after a
+`server/l1/fastpay-payout.js` can reconcile the same FastPay v3 order hash after a
 lost reply. A bare confirmation flag is insufficient. Require the verified
 certificate. Consensus fallback needs explicit enablement and evidence that
 the lock cannot still pay.
-
-## Daily Airdrop
-
-`/api/profile/daily-airdrop` exposes scoring state.
-`server/repositories/alignment-score.js` averages `retention_value_score` over
-eligible, completed production runs excluding fixtures. Its default window is
-30 days. No observations yield a null score. Payout amount is a separate
-quantity. Distinguish a scored run from `profile_daily_airdrop_issuances`.
-
-`server/profile-daily-airdrop-issuance.js` integrates
-`server/l1/fastpay-daily-airdrop.js`. Honor held run IDs and reconcile unknown
-attempts before retrying. A failed first receipt pin has its own recovery
-queue.
-
-Daily Airdrop can select FastPay for an L1 account or in L1-only mode. That
-choice still needs a working driver. In contrast, a previously created task
-keeps its original settlement lane.
 
 ## v2 Quantum-Resistant Chain Status & Known Gaps
 
@@ -96,27 +107,26 @@ relevant. An offchain event is no evidence of a v5 anchor.
 L1 alone establishes neither funded objects nor an active payout signer. The
 cited tests cover failure recovery without certifying live transfers.
 
-## Migration references
+## Migrations & Verification tests
+
+### Migrations
 
 - [`server/db/migrations/006_task_projections.sql`](../../server/db/migrations/006_task_projections.sql)
 - [`server/db/migrations/012_task_requests.sql`](../../server/db/migrations/012_task_requests.sql)
-- [`server/db/migrations/020_profile_daily_airdrop_issuance.sql`](../../server/db/migrations/020_profile_daily_airdrop_issuance.sql)
 - [`server/db/migrations/039_network_task_allocations.sql`](../../server/db/migrations/039_network_task_allocations.sql)
 - [`server/db/migrations/051_task_review_publication_locks.sql`](../../server/db/migrations/051_task_review_publication_locks.sql)
 - [`server/db/migrations/071_sybil_review_flags.sql`](../../server/db/migrations/071_sybil_review_flags.sql)
 - [`server/db/migrations/072_network_badges_identity_approvals.sql`](../../server/db/migrations/072_network_badges_identity_approvals.sql)
 - [`server/db/migrations/169_fastpay_payouts.sql`](../../server/db/migrations/169_fastpay_payouts.sql)
 
-## Verification
+### Verification tests
 
 - [`scripts/offchain-task-event-integrity.test.mjs`](../../scripts/offchain-task-event-integrity.test.mjs)
 - [`server/l1/wave-c-task-lifecycle-and-gate.test.mjs`](../../server/l1/wave-c-task-lifecycle-and-gate.test.mjs)
 - [`server/l1/fastpay-payout.test.mjs`](../../server/l1/fastpay-payout.test.mjs)
 - [`server/l1/fastpay-wave-a-hardening.test.mjs`](../../server/l1/fastpay-wave-a-hardening.test.mjs)
 - [`scripts/network-badge-verifier-jobs-smoke.mjs`](../../scripts/network-badge-verifier-jobs-smoke.mjs)
-- [`scripts/reinstatement-smoke.mjs`](../../scripts/reinstatement-smoke.mjs)
 - [`server/l1/fastpay-payout-postgres.test.mjs`](../../server/l1/fastpay-payout-postgres.test.mjs)
 - [`server/task-review-fastpay-option-d.test.mjs`](../../server/task-review-fastpay-option-d.test.mjs)
 - [`scripts/task-review-idempotency-smoke.mjs`](../../scripts/task-review-idempotency-smoke.mjs)
 - [`scripts/sybil-review-detector-smoke.mjs`](../../scripts/sybil-review-detector-smoke.mjs)
-- [`scripts/airdrop-payment-guard.test.mjs`](../../scripts/airdrop-payment-guard.test.mjs)

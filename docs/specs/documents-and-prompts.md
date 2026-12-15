@@ -1,12 +1,39 @@
-# Docs Library & Prompts
+# Docs
 
-[HYBRID · Task Node v2 · `a1c87617`](../../superstructure/documents-and-prompts/component.toml)
+## Where this lives in the app
 
-The library records who can open a document. The embedded PFDocs editor
-handles collaborative content. Prompts add encrypted history and device
-access. Each boundary has a different way to grant or revoke access.
+The private library appears when `collaboration.docsEnabled` is set.
+Selecting it while signed out opens login.
 
-## Library and embedded editor
+| Entry | Route or destination | React surface |
+| --- | --- | --- |
+| Sidebar → Docs | `#docs` | `DocsLibraryView.jsx` |
+| Open document | `#docs/<uuid>` → [PFDocs bridge](https://tasknode-pfdocs.fly.dev/tasknode/) | Library iframe |
+| Prompt → Save version / Prompt timeline | Within the document | `PromptTimeline.jsx` |
+| Library → Devices / Recovery | Within `#docs`, agent setup at `/connect` | `PromptDevices.jsx` and library export |
+| Old wiki link | `#docs/<slug>` → `#help/<slug>` | [DocsView.jsx](memory-and-team.md) |
+
+[HYBRID · Task Node v2 · `582d97cd`](../../superstructure/documents-and-prompts/component.toml)
+
+## What users can do
+
+Unlock the library to create a document (`pad`), spreadsheet (`sheet`) or
+prompt (`prompt`). Organize folders, share with a resolved identity, revoke
+a grant or link a task. For prompts, inspect versions in Prompt Timeline,
+approve or revoke Devices and export a Recovery package with encrypted history.
+
+The embedded editor uses the configured PFDocs origin and `/tasknode/` bridge.
+`@ODV` and `@coach` can use optional account context. `@prompt` assists with
+prompt documents. The browser checks the editor origin and correlates messages
+with the active request and channel before acting on replies.
+
+`viewFromLocation` in `app-shell-shared.jsx` treats a 36-character hex-and-hyphen
+segment as a document ID. Other nonempty segments open Help. This dispatch
+preserves old wiki links without granting access to a private document.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### Library and embedded editor
 
 `src/features/docs-library/DocsLibraryView.jsx` loads `/api/docs/library`,
 runs account setup through `/api/docs/setup` and opens an editor iframe. Fly
@@ -31,7 +58,7 @@ The Help browser in `src/features/docs/DocsView.jsx` is a separate surface.
 Its public pages are selected by `docs/public-help-manifest.json`. Publishing
 a Help page does not create a private document or a sharing grant.
 
-## Prompt history and devices
+### Prompt history and devices
 
 `server/prompt-routes.js` handles the `/api/docs/prompts/` family. Device
 endpoints include `device-key`, `history`, `documents` and `config`. A
@@ -53,7 +80,7 @@ document reference, account, creation time and ciphertext.
 `src/features/docs-library/PromptTimeline.jsx` renders the history after
 decryption.
 
-## What the grant protects
+### What the grant protects
 
 `src/features/docs-library/docs-crypto.js` uses a random root key and
 AES-256-GCM for metadata. The grant carries key material or capabilities,
@@ -86,7 +113,9 @@ The standalone pftdocs work and live L1 editor transition remain incomplete
 here. A passing envelope round trip says nothing about the availability of an
 external editor or recovery of missing document bodies.
 
-## Migration references
+## Migrations & Verification tests
+
+### Migrations
 
 - [`server/db/migrations/110_docs_team_collaboration.sql`](../../server/db/migrations/110_docs_team_collaboration.sql)
 - [`server/db/migrations/133_docs_library_folders.sql`](../../server/db/migrations/133_docs_library_folders.sql)
@@ -94,7 +123,7 @@ external editor or recovery of missing document bodies.
 - [`server/db/migrations/161_prompt_devices.sql`](../../server/db/migrations/161_prompt_devices.sql)
 - [`server/db/migrations/162_prompt_history_erasure.sql`](../../server/db/migrations/162_prompt_history_erasure.sql)
 
-## Verification
+### Verification tests
 
 - [`server/l1/pq-doc-grants.test.mjs`](../../server/l1/pq-doc-grants.test.mjs)
 - [`scripts/docs-folders-smoke.mjs`](../../scripts/docs-folders-smoke.mjs)

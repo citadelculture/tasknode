@@ -1,7 +1,7 @@
 id = "hive-and-governance"
-layer = "network-surfaces"
+layer = "app-surfaces"
 stage = "live"
-title = "Hive Chat, Boards & Governance"
+title = "Hive, Hive Chat & Governance"
 kind = "feature"
 core = true
 visibility = "community"

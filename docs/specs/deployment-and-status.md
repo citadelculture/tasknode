@@ -1,12 +1,32 @@
 # Fly Deployment & System Status
 
-[LIVE · Task Node v2 · `a1c87617`](../../superstructure/deployment-and-status/component.toml)
+## Where this lives in the app
 
-Web requests and background jobs run in different Fly process groups. The
-status dashboard combines their observations. A passing HTTP check only
-establishes that one request reached a running web process.
+System Status is the default Help page. The app does not register a standalone
+`/status` page or `#status` view at this revision.
 
-## Build and release
+| Entry | Route or destination | Renderer |
+| --- | --- | --- |
+| More → Help or Profile → Help → System Status | `#help` or `#help/system-status-home` | `SystemStatusPage` in `src/features/docs/DocsView.jsx` |
+| Dashboard refresh | `/api/system/status` | `server/system-status.js` |
+| Web and startup checks | `/health`, `/api/health` and `/api/readiness` | Server JSON |
+| Fly public origin | [Task Node](https://tasknode.postfiat.org/#help/system-status-home) | Configured app shell |
+
+[LIVE · Task Node v2 · `582d97cd`](../../superstructure/deployment-and-status/component.toml)
+
+## What users can do
+
+Refresh System Status, inspect timestamps, database state, individual worker
+observations and links to relevant Help pages. Operators can compare these
+with the build ID, startup readiness and process logs. A successful web
+probe alone cannot establish that an asynchronous job finished.
+
+Fly separates the web process from nine worker groups. CI checks source and
+catalog consistency. A runtime observation must identify the deployed build.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### Build and release
 
 `Dockerfile` uses a pinned Node Alpine base, installs dependencies, builds the
 app and calls `scripts/build-runtime-tree.mjs`. Web and worker trees have
@@ -26,7 +46,7 @@ The process commands remove portrait art credentials from web, migration and
 unrelated worker environments. The renderer is the designated image-generation
 process. Keep service secrets out of dashboard output.
 
-## Worker assignment
+### Worker assignment
 
 `server/worker-entry.js` rejects roles that would start HTTP or omit
 background work. It installs shutdown handling, waits for the database, starts
@@ -50,7 +70,7 @@ individual feature disabled by configuration.
 kill timeout. A process exit cannot establish that every external call
 completed. Recover from durable claims and receipts on restart.
 
-## Health, readiness and observability
+### Health, readiness and observability
 
 `/health` and `/api/health` return service information including uptime, build
 ID and database state. They can return 200 with the database waiting. Check
@@ -74,7 +94,7 @@ The browser loads status through `src/features/docs/DocsView.jsx`.
 report different pipelines. Compare their last useful work with the expected
 cadence before diagnosing an idle queue.
 
-## Catalog checks
+### CI and SuperStructure ownership
 
 The component-manifests job in `.github/workflows/ci.yml` checks out full
 history and runs both Python suites and `scripts/check-superstructure`. The
@@ -96,13 +116,15 @@ No deployment or production machine inventory was performed here. Compare
 actual release identity, worker heartbeats and end-to-end route results before
 declaring an operational rollout complete.
 
-## Migration references
+## Migrations & Verification tests
+
+### Migrations
 
 - [`server/db/migrations/055_user_observability_events.sql`](../../server/db/migrations/055_user_observability_events.sql)
 - [`server/db/migrations/112_api_rate_limit_buckets.sql`](../../server/db/migrations/112_api_rate_limit_buckets.sql)
 - [`server/db/migrations/116_runtime_state_migrations.sql`](../../server/db/migrations/116_runtime_state_migrations.sql)
 
-## Verification
+### Verification tests
 
 - [`scripts/runtime-role-boundary-smoke.mjs`](../../scripts/runtime-role-boundary-smoke.mjs)
 - [`scripts/system-status-smoke.mjs`](../../scripts/system-status-smoke.mjs)

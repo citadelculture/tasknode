@@ -1,12 +1,34 @@
-# Hive Chat, Boards & Governance
+# Hive, Hive Chat & Governance
 
-[LIVE · Task Node v2 · `a1c87617`](../../superstructure/hive-and-governance/component.toml)
+## Where this lives in the app
 
-Hive joins a discussion to project work. Board Manager uses project evidence
-to allocate tasks. Governance can also compare outputs from two machines. A
-chat event, a board decision and a verified replay each have separate records.
+Hive gives project work, public discussion and governance distinct destinations.
 
-## Group delivery
+| Entry | Route | React surface |
+| --- | --- | --- |
+| Sidebar → Hive (live indicator) | `#hive` | `HiveView.jsx` |
+| Sidebar → Hive chat (unread badge), Recents or Hive | `#hive-chat` | `HiveGroupChat.jsx` |
+| More → Governance | `#hive-governance` | `HiveGovernanceView.jsx` |
+| More → Hive Brain | `#hive-brain` | `HiveBrainView.jsx` |
+| Public event or evidence links | `https://njump.me/<npub-or-nevent>` and `https://ipfs-testnet.postfiat.org/ipfs/<cid>` | Group chat and governance |
+
+[LIVE · Task Node v2 · `582d97cd`](../../superstructure/hive-and-governance/component.toml)
+
+## What users can do
+
+Browse **Wanted** project needs and **Shipped** paid work. Open projects and
+follow task evidence. In public Nostr chat, select a channel, read replies
+and follow member or event links. Set up [Messages](messages-and-pq-protocol.md)
+for a posting identity. `src/extensions/builtins.jsx` allows public reading.
+
+Hive Brain shows the **Board Manager** action feed and narrated activity by board. **Secretary** packets
+and **Reports** are related project and worker outputs, with separate APIs.
+Governance shows recorded runs, evidence and Vast replay. Authorized controls
+separate fetching a quote, starting a paid run, stopping it and checking replay.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### Group delivery
 
 `server/hive-group-routes.js` serves `/api/hive/group/messages`,
 `/api/hive/group/channels` and `/api/hive/group/read`. Migration 139 creates
@@ -27,7 +49,7 @@ message appears missing.
 messaging identity. Reading a channel and publishing to it have different
 requirements.
 
-## Project and report state
+### Project and report state
 
 `/api/hive/projects` exposes project state. Migration 029 defines
 `network_projects`, contributor rows, task references and activity. The Hive
@@ -53,7 +75,7 @@ separate `/api/hive/brain` routes expose run and harvest views under
 `server/hive-brain-routes.js`. `src/features/hive/HiveGovernanceView.jsx`
 manages governance runs.
 
-## Governance and replay
+### Governance and replay
 
 `/api/hive/governance/sessions` manages session records. Migration 168
 separates deliverables and anchors. `server/hive-governance-runtime.js`
@@ -86,7 +108,9 @@ Vast credentials, host supply, a spending cap and runtime initialization
 govern paid replay. The test suite uses controlled hosts and receipts. No
 rental, successful replay or release of resources is attested here.
 
-## Migration references
+## Migrations & Verification tests
+
+### Migrations
 
 - [`server/db/migrations/029_hive_network_projects.sql`](../../server/db/migrations/029_hive_network_projects.sql)
 - [`server/db/migrations/033_board_manager_v0.sql`](../../server/db/migrations/033_board_manager_v0.sql)
@@ -98,7 +122,7 @@ rental, successful replay or release of resources is attested here.
 - [`server/db/migrations/174_hive_governance_run_turns.sql`](../../server/db/migrations/174_hive_governance_run_turns.sql)
 - [`server/db/migrations/179_hive_writer_policy.sql`](../../server/db/migrations/179_hive_writer_policy.sql)
 
-## Verification
+### Verification tests
 
 - [`scripts/hive-governance.test.mjs`](../../scripts/hive-governance.test.mjs)
 - [`scripts/hive-governance-vast.test.mjs`](../../scripts/hive-governance-vast.test.mjs)

@@ -1,17 +1,17 @@
-id = "research-and-campaigns"
-layer = "network-surfaces"
+id = "finance-hub-and-research"
+layer = "community-and-profile"
 stage = "live"
-title = "Research, Finance Hub & Campaigns"
+title = "Finance Hub & Validator Research"
 kind = "feature"
 core = false
 visibility = "community"
 owner = "@goodalexander"
-summary = "Run research and decision jobs, inspect financial indices, link validators and track campaign activity. Uptime observations and awards are separate records."
-depends_on = ["postgres-and-runtime-store", "chain-replay-and-indexers", "accounts-and-auth", "ai-inference-and-billing", "postfiatl1v2:consensus", "postfiatl1v2:ledger-state"]
+summary = "Open the validator research bundle in Finance Hub, manage access and follow uptime, index publications and Campaign Tracker activity."
+depends_on = ["assistant-chat", "postgres-and-runtime-store", "chain-replay-and-indexers", "accounts-and-auth", "ai-inference-and-billing", "postfiatl1v2:consensus", "postfiatl1v2:ledger-state"]
 tasks = []
 
 [spec]
-path = "docs/specs/research-and-campaigns.md"
+path = "docs/specs/finance-hub-and-research.md"
 
 [assurance]
 required = []
@@ -32,23 +32,17 @@ path = "docs/wiki/architecture/database.md"
 paths = [
   "docs/campaign-tracker-implementation.md",
   "docs/plans/s4b-public-bundle-delivery.md",
-  "docs/specs/research-and-campaigns.md",
+  "docs/specs/finance-hub-and-research.md",
   "docs/wiki/operations/airdrop-recovery-and-l1-uptime.md",
   "docs/wiki/operations/validator-research.md",
   "docs/wiki/plans",
   "docs/wiki/surfaces/validator-research.md",
-  "prompts/chat_modules/validator.md",
   "public/l1-validator.sh",
   "public/validator.sh",
   "scripts/campaign-tracker-body-smoke.mjs",
   "scripts/campaign-tracker-contract-smoke.mjs",
   "scripts/campaign-tracker-live-model-smoke.mjs",
   "scripts/campaign-tracker-smoke.mjs",
-  "scripts/corbanu-x-callback-smoke.mjs",
-  "scripts/decisions-boundary-smoke.mjs",
-  "scripts/decisions-repository-smoke.mjs",
-  "scripts/deep-research-boundary-smoke.mjs",
-  "scripts/deep-research-chat-smoke.mjs",
   "scripts/export-validator-work-evidence.mjs",
   "scripts/finance-hub-route-smoke.mjs",
   "scripts/fixtures/l1-uptime-feed",
@@ -82,15 +76,7 @@ paths = [
   "server/campaign-tracker-metrics.js",
   "server/campaign-tracker-model.js",
   "server/campaign-tracker-routes.js",
-  "server/chat-research-provider.js",
-  "server/corbanu-decisions.js",
-  "server/corbanu-deep-research.js",
-  "server/corbanu-x-callback.js",
-  "server/db/migrations/131_deep_research_jobs.sql",
   "server/db/migrations/140_campaign_tracker.sql",
-  "server/db/migrations/141_decision_jobs.sql",
-  "server/db/migrations/142_decision_context_snapshot.sql",
-  "server/db/migrations/147_decision_mode.sql",
   "server/db/migrations/149_index_viewer.sql",
   "server/db/migrations/152_validator_research.sql",
   "server/db/migrations/153_validator_bundles.sql",
@@ -103,9 +89,6 @@ paths = [
   "server/db/migrations/166_validator_setup_work_type.sql",
   "server/db/migrations/171_l1_validator_access.sql",
   "server/db/migrations/172_l1_uptime_feed_state.sql",
-  "server/decision-context.js",
-  "server/decision-routes.js",
-  "server/deep-research-routes.js",
   "server/index-viewer-routes.js",
   "server/l1-uptime-feed.js",
   "server/l1-validator-access.js",
@@ -114,15 +97,9 @@ paths = [
   "server/l1-validator-uptime.js",
   "server/repositories/campaign-tracker-workflows.js",
   "server/repositories/campaign-tracker.js",
-  "server/repositories/decisions.js",
-  "server/repositories/deep-research.js",
   "server/repositories/index-viewer.js",
-  "server/repositories/research-gateway.js",
   "server/repositories/validator-bindings.js",
   "server/repositories/validator-connect.js",
-  "server/research-billing.js",
-  "server/research-gateway.js",
-  "server/research-provider.js",
   "server/validator-bundle-files.js",
   "server/validator-bundles.js",
   "server/validator-connect-routes.js",
@@ -132,24 +109,9 @@ paths = [
   "server/validator-research-worker.js",
   "server/validator-rewards.js",
   "server/validator-work-evidence.js",
-  "shared/chat-research.js",
   "shared/validator-display.js",
-  "src/features/chat/DecisionArtifactCard.jsx",
-  "src/features/chat/decisions-client.js",
-  "src/features/chat/deep-research-client.js",
-  "src/features/chat/deep-research-turns.js",
-  "src/features/chat/use-decision-polling.js",
-  "src/features/chat/use-deep-research-polling.js",
   "src/features/research",
 ]
-
-[[verification]]
-path = "scripts/deep-research-boundary-smoke.mjs"
-kind = "test"
-
-[[verification]]
-path = "scripts/decisions-repository-smoke.mjs"
-kind = "test"
 
 [[verification]]
 path = "scripts/validator-research-smoke.mjs"
@@ -173,4 +135,12 @@ kind = "test"
 
 [[verification]]
 path = "scripts/campaign-tracker-contract-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/finance-hub-route-smoke.mjs"
+kind = "test"
+
+[[verification]]
+path = "scripts/index-viewer-smoke.mjs"
 kind = "test"

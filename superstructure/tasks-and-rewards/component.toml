@@ -1,13 +1,13 @@
 id = "tasks-and-rewards"
-layer = "work-surfaces"
+layer = "app-surfaces"
 stage = "hybrid"
-title = "Tasks, Verification & Rewards"
+title = "Tasks & Rewards"
 kind = "feature"
 core = true
 visibility = "community"
 owner = "@goodalexander"
 summary = "Turn personal requests and network allocations into work, review evidence and reconcile rewards. Task history and payment receipts have separate lifecycles."
-depends_on = ["context-and-memory", "messages-and-pq-protocol", "l1-wallet-and-fastpay", "postgres-and-runtime-store", "chain-replay-and-indexers", "accounts-and-auth", "ai-inference-and-billing", "postfiatl1v2:fastpay", "postfiatl1v2:message-protocol", "postfiatl1v2:signatures"]
+depends_on = ["context-doc", "memory-and-team", "messages-and-pq-protocol", "l1-wallet-and-fastpay", "postgres-and-runtime-store", "chain-replay-and-indexers", "accounts-and-auth", "ai-inference-and-billing", "postfiatl1v2:fastpay", "postfiatl1v2:message-protocol", "postfiatl1v2:signatures"]
 tasks = []
 proof_not_applicable = "Review spans worker retries, SQL locks and external settlement. No formal model covers all three."
 
@@ -21,13 +21,7 @@ required = ["spec-fact-check", "code-review"]
 path = "docs/wiki/surfaces/tasks.md"
 
 [[docs]]
-path = "docs/wiki/surfaces/daily-airdrop.md"
-
-[[docs]]
 path = "docs/wiki/architecture/badge-based-network-task-routing.md"
-
-[[docs]]
-path = "docs/wiki/architecture/daily-airdrop-worker.md"
 
 [[docs]]
 path = "docs/wiki/architecture/network-task-generation-worker.md"
@@ -75,7 +69,6 @@ paths = [
   "docs/proposals",
   "docs/specs/tasks-and-rewards.md",
   "docs/wiki/architecture/badge-based-network-task-routing.md",
-  "docs/wiki/architecture/daily-airdrop-worker.md",
   "docs/wiki/architecture/deathmarch.md",
   "docs/wiki/architecture/network-task-generation-worker.md",
   "docs/wiki/architecture/network-task-profile-worker.md",
@@ -86,7 +79,6 @@ paths = [
   "docs/wiki/architecture/task-hive-allocation-recovery.md",
   "docs/wiki/architecture/task-lifecycle.md",
   "docs/wiki/architecture/task-review-reward-worker.md",
-  "docs/wiki/surfaces/daily-airdrop.md",
   "docs/wiki/surfaces/tasks.md",
   "ops/systemd/tasknode-deathmarch.service",
   "ops/systemd/tasknode-value-accountability.service",
@@ -95,15 +87,10 @@ paths = [
   "prompts/chat/task_activity_context_v1.md",
   "prompts/chat/task_node_instructions_v1.md",
   "prompts/memory/network_task_profile_v2.md",
-  "prompts/memory/rewarded_task_memory_v1.md",
   "prompts/non_production/deathmarch_local",
   "prompts/non_production/drafts",
   "prompts/non_production/task_engine_ref",
-  "prompts/profile/daily_airdrop_feedback_v1.md",
-  "prompts/profile/daily_airdrop_v1.md",
   "prompts/task_engine",
-  "scripts/airdrop-payment-guard.test.mjs",
-  "scripts/airdrop-recovery-preview.test.mjs",
   "scripts/bm",
   "scripts/bm.mjs",
   "scripts/deathmarch-event-source.mjs",
@@ -142,24 +129,7 @@ paths = [
   "scripts/offchain-task-event-integrity.test.mjs",
   "scripts/offchain-task-lifecycle-smoke.mjs",
   "scripts/operator-review-override.mjs",
-  "scripts/profile-daily-airdrop-debt-smoke.mjs",
-  "scripts/profile-daily-airdrop-debt.mjs",
-  "scripts/profile-daily-airdrop-feedback-render-smoke.mjs",
-  "scripts/profile-daily-airdrop-feedback-smoke.mjs",
-  "scripts/profile-daily-airdrop-issuance-smoke.mjs",
-  "scripts/profile-daily-airdrop-issue.mjs",
-  "scripts/profile-daily-airdrop-packet-smoke.mjs",
-  "scripts/profile-daily-airdrop-reconcile-smoke.mjs",
-  "scripts/profile-daily-airdrop-reconcile.mjs",
-  "scripts/profile-daily-airdrop-recover.mjs",
-  "scripts/profile-daily-airdrop-recovery-smoke.mjs",
-  "scripts/profile-daily-airdrop-repair-zero-run.mjs",
-  "scripts/profile-daily-airdrop-score.mjs",
-  "scripts/profile-daily-airdrop-worker-smoke.mjs",
-  "scripts/profile-daily-airdrop-worker.mjs",
   "scripts/query-user-tasks.mjs",
-  "scripts/reinstatement-roster.mjs",
-  "scripts/reinstatement-smoke.mjs",
   "scripts/retired-task-loops-smoke.mjs",
   "scripts/run-deathmarch-supervised.sh",
   "scripts/seed-wanted.mjs",
@@ -229,17 +199,13 @@ paths = [
   "server/board-task-policy.js",
   "server/db/migrations/006_task_projections.sql",
   "server/db/migrations/012_task_requests.sql",
-  "server/db/migrations/019_profile_daily_airdrop.sql",
-  "server/db/migrations/020_profile_daily_airdrop_issuance.sql",
   "server/db/migrations/024_network_task_profiles.sql",
   "server/db/migrations/025_prune_orphan_task_projection_garbage.sql",
   "server/db/migrations/026_network_task_profile_prompt_v2_default.sql",
   "server/db/migrations/039_network_task_allocations.sql",
   "server/db/migrations/040_network_task_idempotency_and_status.sql",
-  "server/db/migrations/045_profile_daily_airdrop_processing_status.sql",
   "server/db/migrations/051_task_review_publication_locks.sql",
   "server/db/migrations/052_taskgen_split_prompt_versions.sql",
-  "server/db/migrations/057_profile_daily_airdrop_remediation.sql",
   "server/db/migrations/060_taskgen_replay_cache.sql",
   "server/db/migrations/061_projection_fixture_cleanup.sql",
   "server/db/migrations/062_orc_agents_and_activity.sql",
@@ -263,17 +229,14 @@ paths = [
   "server/db/migrations/092_task_accounting_harvest_reports.sql",
   "server/db/migrations/096_task_review_pre_submit_retry.sql",
   "server/db/migrations/104_network_task_capacity_limits.sql",
-  "server/db/migrations/108_rewarded_task_memory.sql",
   "server/db/migrations/123_task_generation_provider_retries.sql",
   "server/db/migrations/134_network_generation_leases.sql",
   "server/db/migrations/148_value_accountability.sql",
   "server/db/migrations/150_value_accountability_no_routing.sql",
-  "server/db/migrations/164_blacklist_reinstatement.sql",
   "server/db/migrations/169_fastpay_payouts.sql",
   "server/evidence-file-extraction.js",
   "server/expert-badge.js",
   "server/l1/fastpay-config.js",
-  "server/l1/fastpay-daily-airdrop.js",
   "server/l1/fastpay-order.js",
   "server/l1/fastpay-payout-postgres.js",
   "server/l1/fastpay-payout-postgres.test.mjs",
@@ -294,18 +257,7 @@ paths = [
   "server/network-task-generation-worker.js",
   "server/network-task-recovery.js",
   "server/offchain-task-lifecycle.js",
-  "server/profile-daily-airdrop-feedback-notice.js",
-  "server/profile-daily-airdrop-guard.js",
-  "server/profile-daily-airdrop-issuance-state.js",
-  "server/profile-daily-airdrop-issuance.js",
-  "server/profile-daily-airdrop-payload.js",
-  "server/profile-daily-airdrop-recovery.js",
-  "server/profile-daily-airdrop-worker.js",
-  "server/profile-daily-airdrop.js",
   "server/project-leader-badge.js",
-  "server/reinstatement-routes.js",
-  "server/reinstatement.js",
-  "server/repositories/alignment-score.js",
   "server/repositories/legacy-pftasks-history.js",
   "server/repositories/network-badge-verifier-jobs.js",
   "server/repositories/network-badges.js",
@@ -323,7 +275,6 @@ paths = [
   "server/repositories/network-tasks.js",
   "server/repositories/orc-operations.js",
   "server/repositories/orc-work-journal.js",
-  "server/repositories/profile-daily-airdrop.js",
   "server/repositories/task-accounting-harvest-contract.js",
   "server/repositories/task-accounting-harvest-report.js",
   "server/repositories/task-accounting-harvester.js",
@@ -400,10 +351,6 @@ path = "scripts/network-badge-verifier-jobs-smoke.mjs"
 kind = "test"
 
 [[verification]]
-path = "scripts/reinstatement-smoke.mjs"
-kind = "test"
-
-[[verification]]
 path = "server/l1/fastpay-payout-postgres.test.mjs"
 kind = "test"
 
@@ -417,10 +364,6 @@ kind = "test"
 
 [[verification]]
 path = "scripts/sybil-review-detector-smoke.mjs"
-kind = "test"
-
-[[verification]]
-path = "scripts/airdrop-payment-guard.test.mjs"
 kind = "test"
 
 [[posts]]

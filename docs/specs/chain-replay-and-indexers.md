@@ -1,13 +1,33 @@
 # Chain Gateway, History Port & Replay
 
-[HYBRID · Task Node v2 · `a1c87617`](../../superstructure/chain-replay-and-indexers/component.toml)
+## Where this lives in the app
 
-A wallet needs a current chain connection and a readable past. The gateway
-handles live requests. Indexers project accepted transactions. History Port
-records a sealed checkpoint of older content while legacy cache workers
-continue to collect evidence.
+Gateway and replay services supply several views. Only History Port presents
+a dedicated migration dialog.
 
-## Gateway and relay
+| Entry | Route or destination | React surface |
+| --- | --- | --- |
+| Linked Post Fiat L1 banner → Port history | Modal on the active route | `src/app/NetworkModeUi.jsx` and `HistoryPortModal.jsx` |
+| Wallet → Activity | `#wallet` in L1 mode or `#l1-wallet` | `L1WalletView` and `Activity` |
+| Tasks or Hive → transaction evidence | `#tasks` / `#hive` | `TaskDetailModal` and `HiveView` |
+| Network explorer | L1 fallback `https://explorer.postfiat.org/l1/<chainId>`, Legacy Fly setting [PFTL explorer](https://explorer.testnet.postfiat.org) | `App.jsx` selects the base |
+
+[HYBRID · Task Node v2 · `582d97cd`](../../superstructure/chain-replay-and-indexers/component.toml)
+
+## What users can do
+
+Review transaction activity and follow receipts on the correct network.
+History Port inventories Legacy Context and tasks, seals and pins the archive,
+then accepts anchor evidence for verification. A saved checkpoint allows
+the dialog to resume. The legacy unpin option requires a confirmed anchor
+and an explicit choice. Changing networks alone initiates no migration.
+
+The chain gateway handles live requests. Indexers project accepted transactions.
+Legacy PFTL cache workers collect and replay historical evidence independently.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### Gateway and relay
 
 `server/l1/release-config.js` controls L1 availability and relay settings.
 `server/l1/gateway.js` intercepts the L1 namespace and handles WebSocket
@@ -27,7 +47,7 @@ GET `/api/l1/history` can use `server/l1/history.js` to recover activity from
 blocks and archives when the ordinary index fails. Recovery is read-only. It
 does not rewrite an underlying node receipt.
 
-## Pointer projection
+### Pointer projection
 
 `server/l1/tx-indexer.js` consumes pages of `account_tx`, decodes `pf.ptr` v5
 and supports v4 reads. It classifies task, Context and document references. A
@@ -38,7 +58,7 @@ to the expected chain, account and content reference. Ignore rejected results.
 The exported in-memory store can exercise cursor replay without proving a
 durable production index exists.
 
-## History Port
+### History Port
 
 `src/app/HistoryPortModal.jsx` uses account routes for
 `/api/account/history-port/status`, `/api/account/history-port/run` and
@@ -63,7 +83,7 @@ The safety tests cover client-declared document CIDs, an unavailable
 replacement chunk and a key rotation. Confirmation is separate from optional
 cleanup. A missing reference check must preserve the old copy.
 
-## PFTL cache
+### Legacy PFTL cache, watcher and replay
 
 `server/pftl-cache-watcher.js` follows WSS. `server/pftl-cache-sync.js`
 coordinates hot and archive reads with `server/pftl-transactions.js`.
@@ -86,7 +106,9 @@ history in 127 is migration material.
 remain available by design. No historical account is claimed to have completed
 the port.
 
-## Migration references
+## Migrations & Verification tests
+
+### Migrations
 
 - [`server/db/migrations/007_pftl_transaction_cache.sql`](../../server/db/migrations/007_pftl_transaction_cache.sql)
 - [`server/db/migrations/008_pftl_cache_watcher.sql`](../../server/db/migrations/008_pftl_cache_watcher.sql)
@@ -96,7 +118,7 @@ the port.
 - [`server/db/migrations/127_legacy_pftasks_history.sql`](../../server/db/migrations/127_legacy_pftasks_history.sql)
 - [`server/db/migrations/183_account_history_port_checkpoints.sql`](../../server/db/migrations/183_account_history_port_checkpoints.sql)
 
-## Verification
+### Verification tests
 
 - [`server/l1/tx-indexer.test.mjs`](../../server/l1/tx-indexer.test.mjs)
 - [`server/l1/history-port.test.mjs`](../../server/l1/history-port.test.mjs)

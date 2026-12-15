@@ -10,7 +10,7 @@ tasks = []
 id = "custody"
 title = "Keep account access, signing and decryption separate during migration"
 document = "docs/specs/accounts-and-auth.md"
-components = ["accounts-and-auth", "messages-and-pq-protocol", "documents-and-prompts", "context-and-memory", "directory-profile-and-nfts", "connector-mcp-and-telegram"]
+components = ["accounts-and-auth", "messages-and-pq-protocol", "documents-and-prompts", "context-doc", "memory-and-team", "leaderboard-and-directory", "profile-and-nfts", "connector-mcp-and-telegram"]
 owner = "@goodalexander"
 tasks = []
 
@@ -24,8 +24,8 @@ tasks = []
 
 [[priority]]
 id = "usage"
-title = "Explain model choices and charges across interactive and queued work"
+title = "Explain model choices, research access and charges across interactive and queued work"
 document = "docs/specs/ai-inference-and-billing.md"
-components = ["ai-inference-and-billing", "assistant-chat", "research-and-campaigns"]
+components = ["ai-inference-and-billing", "assistant-chat", "finance-hub-and-research"]
 owner = "@goodalexander"
 tasks = []

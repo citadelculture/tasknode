@@ -70,7 +70,7 @@ paths = [
   "server/repositories/chat-billing.js",
   "server/repositories/taskgen-inference-ledger.js",
   "server/vercel-inference.js",
-  "src/features/billing/BillingSettings.jsx",
+  "src/features/billing",
   "src/features/shell",
 ]
 

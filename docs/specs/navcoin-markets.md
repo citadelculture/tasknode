@@ -1,12 +1,33 @@
-# NAVCoin Discovery, Subscriptions & Markets
+# NAVCoins (Gallery, Market & Cash In)
 
-[HYBRID · Task Node v2 · `a1c87617`](../../superstructure/navcoin-markets/component.toml)
+## Where this lives in the app
 
-A NAVCoin represents a particular asset and reserve policy. A subscriber
-creates units against a governed reserve. A trader instead matches orders with
-another holder. Those two sources of units have different exit rights.
+These are tabs of the unlocked [L1 wallet](l1-wallet-and-fastpay.md).
+The coin and historical snapshot profiles also support direct links.
 
-## What the gallery discovers
+| Entry | Route or destination | React surface |
+| --- | --- | --- |
+| Wallet → NAVCoins | `#wallet` in L1 mode or `#l1-wallet` → Gallery | `gallery/index.jsx` |
+| Holdings or gallery → profile | `#l1-wallet/navcoins/<slug>`, optionally `/snapshots/<epoch>` | `profile/index.jsx` |
+| Wallet → Market / Cash in | Same wallet, local tab state | `Market` / `Redeem` in `L1WalletView.jsx` |
+| Ethereum evidence | [Etherscan](https://etherscan.io/) block, token, address or transaction and `https://app.uniswap.org/explore/pools/ethereum/<pool_id>` | Coin profile |
+
+[HYBRID · Task Node v2 · `582d97cd`](../../superstructure/navcoin-markets/component.toml)
+
+## What users can do
+
+Choose a coin such as **B24** or **BMNRC**, inspect the reserve proof and
+historical NAV, then check which actions the current route supports. Market
+offers primary subscriptions or order book trading when available. Cash in
+quotes eligible tracked units at NAV. View-only cards explain blocked actions.
+
+For 6-decimal subscription and cash-in amounts the wallet uses integer atoms.
+Recheck the latest proof and capability before signing. A change in the
+finalized epoch can invalidate a quote even while the gallery is visible.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### What the gallery discovers
 
 `server/l1/navcoin-routes.js` serves `/api/l1/navcoin/registry` and
 `/api/l1/navcoin/config`. The profile reader in `server/l1/navcoin-profile.js`
@@ -35,7 +56,7 @@ snapshot. A configured relay can serve its own registry before the per-method
 fallback. Registry and config require a session and GET. A config lookup
 selects by asset ID.
 
-## Two different freshness rules
+### Two different freshness rules
 
 `src/features/wallet/l1/gallery/model.js` computes block age from submission
 height. With known limits it uses the smaller positive snapshot-age and
@@ -50,7 +71,7 @@ Primary operations reject age greater than or equal to `max_nav_age_blocks`.
 They also require live value, an unpaused route, a sound supply invariant and
 an enabled quote source. Displaying a packet cannot waive these checks.
 
-## Pricing and execution
+### Pricing and execution
 
 Compute gross atoms by rounding quantity atoms times NAV per unit divided by
 1,000,000 upward. Creation rounds up again after multiplying gross by the
@@ -67,7 +88,7 @@ to another buyer. `src/features/wallet/l1/market/pricing.js` uses integer
 atoms for the ticket. `src/features/wallet/l1/market/transaction.js` handles
 market execution.
 
-## Relay boundary
+### Relay boundary
 
 `ops/navcoin-relay.Caddyfile` forwards to loopback and caps request size.
 `ops/navcoin-relay.service` runs `server/l1/relay.js`. The relay checks
@@ -84,7 +105,13 @@ A reviewer can distinguish an expired policy from an empty book by comparing
 the finalized packet and route epochs before inspecting open offers. The tests
 use supplied states and signing fixtures.
 
-## Verification
+## Migrations & Verification tests
+
+### Migrations
+
+The wallet reads the chain registry and reserve packets directly. This flow has no Task Node SQL migration.
+
+### Verification tests
 
 - [`src/features/wallet/l1/market/config.test.mjs`](../../src/features/wallet/l1/market/config.test.mjs)
 - [`src/features/wallet/l1/market/model.test.mjs`](../../src/features/wallet/l1/market/model.test.mjs)

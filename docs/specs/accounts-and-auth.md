@@ -1,12 +1,38 @@
-# Accounts, Sign-in & Wallet Proofs
+# Accounts, Settings & Auth–Wallet Boundary
 
-[LIVE · Task Node v2 · `a1c87617`](../../superstructure/accounts-and-auth/component.toml)
+## Where this lives in the app
 
-Signing in selects a Task Node account. Linking a wallet adds proof of control
-over an address. Unlocking the browser vault makes local signing possible.
-These are three different actions with different lifetimes.
+Use the footer to sign in or switch accounts. The L1 sidebar and signed-in
+Profile menu open Settings. `#settings` opens General. The controls in
+`src/features/settings/AppDialogs.jsx` can also open the modal in place.
 
-## Session and connected identity
+| Entry | Route or destination | React surface |
+| --- | --- | --- |
+| Footer → Log in or sign up / switch, add or remove an account / Log out this account | Session dialogs | `LoginDialog` and `ProfileAccountSwitcher.jsx` |
+| Settings → General | `#settings/general` | `SettingsModal` and `GeneralSettings` |
+| Security | `#settings/security`, [Report issue](https://github.com/postfiatorg/tasknode/issues/new) | `SecuritySettings` |
+| Data controls | `#settings/data`, `/privacy` | `DataSettings` |
+| Billing | `#settings/billing` | [BillingSettings](ai-inference-and-billing.md) |
+| Validator | `#settings/validator` | [ValidatorSettings](finance-hub-and-research.md) |
+| API keys | `#settings/api-keys` | `ResearchKeySettings` |
+
+[LIVE · Task Node v2 · `582d97cd`](../../superstructure/accounts-and-auth/component.toml)
+
+## What users can do
+
+Sign in through a configured OAuth provider, email challenge or password.
+Manage connected accounts and security, choose System, Light or Dark
+appearance, export or delete account data and switch retained accounts. General
+also links to [Connect an agent](connector-mcp-and-telegram.md).
+
+A session selects the app account. Linking a wallet proves control of an
+address. Unlocking a local vault permits signing on that device. Each has its
+own checks. The footer asks for confirmation before logging out and locking
+the vault. The account network preference persists independently of unlock.
+
+## How it fits together (data layer, APIs & dependencies)
+
+### Session and connected identity
 
 `server/index.js` serves `/api/session`, `/api/auth/providers`,
 `/api/auth/email/start` and `/api/auth/email/verify`. An email challenge must
@@ -33,7 +59,7 @@ Migration 128 also defines `device_account_sets` and members.
 before accepting a delayed wallet response. `/api/auth/logout-all` serves a
 wider revocation purpose than ordinary logout.
 
-## Proof of wallet control
+### Proof of wallet control
 
 `/api/auth/wallet/start` and `/api/auth/wallet/verify` concern login. Legacy
 linking uses `/api/wallet/link/start` and `/api/wallet/link/verify`.
@@ -62,7 +88,7 @@ The multi-account tests exercise the same service with different network
 preferences. A proof or balance resolved for one account cannot substitute for
 the selected account after a switch.
 
-## Network preference
+### Network preference
 
 `server/repositories/account-wallets.js` maintains legacy
 `account_linked_wallets` separately from `account_l1_wallets`. Migration 181
@@ -84,7 +110,9 @@ Browser custody survives independently of account login. Resetting a password
 cannot recreate an absent seed. The fixtures below check proof and account
 separation without asserting an active production session.
 
-## Migration references
+## Migrations & Verification tests
+
+### Migrations
 
 - [`server/db/migrations/103_account_linked_wallets.sql`](../../server/db/migrations/103_account_linked_wallets.sql)
 - [`server/db/migrations/113_auth_sessions.sql`](../../server/db/migrations/113_auth_sessions.sql)
@@ -94,7 +122,7 @@ separation without asserting an active production session.
 - [`server/db/migrations/181_account_l1_wallets.sql`](../../server/db/migrations/181_account_l1_wallets.sql)
 - [`server/db/migrations/182_account_network_preferences.sql`](../../server/db/migrations/182_account_network_preferences.sql)
 
-## Verification
+### Verification tests
 
 - [`scripts/auth-session-repository-smoke.mjs`](../../scripts/auth-session-repository-smoke.mjs)
 - [`scripts/auth-challenge-repository-smoke.mjs`](../../scripts/auth-challenge-repository-smoke.mjs)
