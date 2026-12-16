@@ -147,6 +147,7 @@ export default function L1WalletView({ accountId, isAccountCurrent, onOpenLegacy
     ensureEverydayAppointed: () => core.ensureEverydayAppointed(),
     linkL1WalletToAccount: opts => core.linkL1WalletToAccount(opts),
     wrapToFastPay: amountAtoms => core.wrapToFastPay(amountAtoms),
+    quoteFastPay: params => core.quoteFastPay(params),
     sendFastPay: params => core.sendFastPay(params),
     mergeFastPay: () => core.mergeFastPay(),
     unwrapFromFastPay: (amountAtoms, toAddress) => core.unwrapFromFastPay(amountAtoms, toAddress),

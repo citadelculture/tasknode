@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   FASTPAY_DEFAULT_QUORUM,
+  OWNED_DEPOSIT_DEFAULT_FEE_ATOMS,
   FASTPAY_MAX_COMMITTEE_SIZE,
   FASTPAY_MAX_INPUTS,
   FASTPAY_MAX_PAYLOAD_BYTES,
@@ -24,6 +25,7 @@ import {
   fastpayMinimumFeeAtoms,
   fastpayQuorumThreshold,
   fetchOwnedObjects,
+  quoteFastPayTransfer,
   selectOwnedInputs,
   validateCommitteeAndCapabilities,
   waitForAccountSync,
@@ -94,10 +96,10 @@ function makeOwnedObject(tag, valueAtoms, version = 0) {
   };
 }
 
-test('FastPay v1.2 bounds: committee quorum, fee floor schedule, and 131,072 B payload cap', () => {
-  assert.equal(FASTPAY_MAX_COMMITTEE_SIZE, 7);
-  assert.equal(FASTPAY_DEFAULT_QUORUM, 5);
-  assert.equal(FASTPAY_MAX_INPUTS, 16);
+test('FastPay v3 bounds: committee quorum, fee floor schedule, and 131,072 B payload cap', () => {
+  assert.equal(FASTPAY_MAX_COMMITTEE_SIZE, 25);
+  assert.equal(FASTPAY_DEFAULT_QUORUM, 17);
+  assert.equal(FASTPAY_MAX_INPUTS, 64);
   assert.equal(FASTPAY_MAX_PAYLOAD_BYTES, 131_072);
 
   assert.equal(fastpayQuorumThreshold(7), 5);
@@ -106,29 +108,25 @@ test('FastPay v1.2 bounds: committee quorum, fee floor schedule, and 131,072 B p
   assert.equal(fastpayQuorumThreshold(4), 3);
   assert.equal(fastpayQuorumThreshold(1), 1);
   assert.throws(() => fastpayQuorumThreshold(0), RangeError);
-  assert.throws(() => fastpayQuorumThreshold(8), RangeError);
+  assert.throws(() => fastpayQuorumThreshold(26), RangeError);
 
-  // Sui-inspired fee floor: 25 + ceil(bytes/512) + max(0, outputs - inputs)*1000 + inputs
-  assert.equal(fastpayMinimumFeeAtoms({ weightBytes: 4582, inputs: 1, outputs: 1 }), 35n);
-  assert.equal(fastpayMinimumFeeAtoms({ weightBytes: 8513, inputs: 1, outputs: 2 }), 1043n);
-  assert.equal(fastpayMinimumFeeAtoms({ weightBytes: 5590, inputs: 10, outputs: 1 }), 46n);
-  assert.equal(fastpayMinimumFeeAtoms({ weightBytes: 512, inputs: 16, outputs: 1 }), 42n);
-  assert.equal(fastpayMinimumFeeAtoms({ weightBytes: 513, inputs: 1, outputs: 3 }), 2028n);
+  assert.ok(OWNED_DEPOSIT_DEFAULT_FEE_ATOMS >= 22n);
+  assert.equal(fastpayQuorumThreshold(25), 17);
 
   assert.doesNotThrow(() => assertFastPayPayloadBound('x'.repeat(FASTPAY_MAX_PAYLOAD_BYTES)));
   assert.throws(() => assertFastPayPayloadBound('x'.repeat(FASTPAY_MAX_PAYLOAD_BYTES + 1)), /131072/);
 });
 
-test('balance aggregation computes unified PFT, pagination retry, and needsMerge above 16 objects', async () => {
-  const objects = Array.from({ length: 18 }, (_, i) => makeOwnedObject(`frag-${i}`, 100_000n, i));
+test('balance aggregation computes unified PFT, pagination retry, and needsMerge above 64 objects', async () => {
+  const objects = Array.from({ length: 65 }, (_, i) => makeOwnedObject(`frag-${i}`, 100_000n, i));
   const agg = aggregateFastPayBalances({ consensusAtoms: 5_000_000n, ownedObjects: objects });
   assert.equal(agg.consensusAtoms, 5_000_000n);
-  assert.equal(agg.fastpayAtoms, 1_800_000n);
-  assert.equal(agg.totalPftAtoms, 6_800_000n);
-  assert.equal(agg.objectCount, 18);
+  assert.equal(agg.fastpayAtoms, 6_500_000n);
+  assert.equal(agg.totalPftAtoms, 11_500_000n);
+  assert.equal(agg.objectCount, 65);
   assert.equal(agg.needsMerge, true);
 
-  const smallAgg = aggregateFastPayBalances({ consensusAtoms: 1_000_000n, ownedObjects: objects.slice(0, 16) });
+  const smallAgg = aggregateFastPayBalances({ consensusAtoms: 1_000_000n, ownedObjects: objects.slice(0, 64) });
   assert.equal(smallAgg.needsMerge, false);
 
   let callCount = 0;
@@ -144,25 +142,125 @@ test('balance aggregation computes unified PFT, pagination retry, and needsMerge
   assert.equal(callCount, 4);
 });
 
-test('16-input cap enforcement rejects fragmented covers and caps merges to 16 smallest objects', () => {
-  const twentyFragments = Array.from({ length: 20 }, (_, i) => makeOwnedObject(`cap-${i}`, 100_000n + BigInt(i * 1000)));
-  // Single cover fails, top 16 covers at most ~1,800,000 atoms; requiring 1,950,000 triggers fastpay_merge_required
-  assert.throws(
-    () => selectOwnedInputs(twentyFragments, 1_950_000n),
-    error => error.code === 'fastpay_merge_required',
-  );
-  // Requiring more than total triggers fastpay_insufficient_balance
-  assert.throws(
-    () => selectOwnedInputs(twentyFragments, 9_999_999n),
-    error => error.code === 'fastpay_insufficient_balance',
-  );
-  // Passing maxInputs > 16 throws RangeError
-  assert.throws(() => selectOwnedInputs(twentyFragments, 100_000n, { maxInputs: 17 }), RangeError);
-
-  const mergePick = selectOwnedInputs(twentyFragments, 0n, { strategy: 'merge' });
-  assert.equal(mergePick.inputs.length, 16);
+test('64-input cap rejects fragmented covers and merges only the smallest 64 objects', () => {
+  const fragments = Array.from({ length: 65 }, (_, i) => makeOwnedObject(`cap-${i}`, 100_000n + BigInt(i)));
+  assert.throws(() => selectOwnedInputs(fragments, 6_450_000n), { code: 'fastpay_merge_required' });
+  assert.throws(() => selectOwnedInputs(fragments, 9_999_999n), { code: 'fastpay_insufficient_balance' });
+  assert.throws(() => selectOwnedInputs(fragments, 100_000n, { maxInputs: 65 }), RangeError);
+  const mergePick = selectOwnedInputs(fragments, 0n, { strategy: 'merge' });
+  assert.equal(mergePick.inputs.length, 64);
   assert.equal(mergePick.inputs[0].valueAtoms, 100_000n);
-  assert.equal(mergePick.inputs[15].valueAtoms, 115_000n);
+  assert.equal(mergePick.inputs[63].valueAtoms, 100_063n);
+});
+
+test('fee-schedule-v1 §4.3 cert and unwrap fixtures, quantum rounding, object growth and legacy floor', () => {
+  const cert = { fullCertBytes: 48_577, quorumVotes: 5, inputs: 1, outputs: 1 };
+  const unwrap = { ...cert, fullCertBytes: 44_696, operation: 'unwrap' };
+  assert.equal(fastpayMinimumFeeAtoms(cert), 394n);
+  assert.ok(fastpayMinimumFeeAtoms({ weightBytes: 4582, quorumVotes: 5 }) >= 394n);
+  assert.equal(fastpayMinimumFeeAtoms({ ...cert, pruningActive: true }), 221n);
+  assert.equal(fastpayMinimumFeeAtoms(unwrap), 356n);
+  assert.equal(fastpayMinimumFeeAtoms({ ...unwrap, pruningActive: true }), 214n);
+  assert.equal(fastpayMinimumFeeAtoms({ ...cert, outputs: 2 }), 1394n);
+  assert.equal(fastpayMinimumFeeAtoms({ ...cert, fullCertBytes: 512 }), 300n);
+  assert.equal(fastpayMinimumFeeAtoms({ ...cert, fullCertBytes: 513 }), 301n);
+  assert.equal(fastpayMinimumFeeAtoms({ fullCertBytes: 153600, inputs: 64, outputs: 2 }), 854n);
+  assert.equal(fastpayMinimumFeeAtoms({ ...cert, weightBytes: 512_000 }), 1026n);
+  assert.throws(() => fastpayMinimumFeeAtoms({ ...cert, quorumVotes: 0 }), RangeError);
+  assert.throws(() => fastpayMinimumFeeAtoms({ ...cert, outputs: 1n << 63n }), RangeError);
+});
+
+for (const [size, quorum] of [[6, 5], [7, 5], [25, 17]]) {
+  test(`FastPay ${quorum}/${size} applies only at quorum, with full ML-DSA-87 vote sizes`, async () => {
+    const { domain, recovery } = makeDomainAndRecovery();
+    const capabilities = { domain, ...recovery, validator_count: size };
+    const committee = makeCommittee(size);
+    for (const v of committee.validators) v.public_key_hex = v.public_key_hex.padEnd(2592 * 2, 'a');
+    assert.equal(validateCommitteeAndCapabilities({ committee, capabilities }).quorum, quorum);
+    assert.throws(() => validateCommitteeAndCapabilities({ committee: { ...committee, quorum: size + 1 }, capabilities }), /quorum/);
+    if (size === 25) {
+      assert.throws(() => validateCommitteeAndCapabilities({ committee: { ...committee, quorum: 5 }, capabilities }), /quorum/);
+    }
+    const inputs = size === 25 ? 64 : 1;
+    let available = quorum - 1;
+    let applies = 0;
+    let requests = 0;
+    const args = {
+      ownerPublicKeyHex: alice.everyday_public_key_hex, recipientPubkeyHex: bob.everyday_public_key_hex,
+      amountAtoms: BigInt(inputs) * 100_000n - 10_000n,
+      ownedObjects: Array.from({ length: inputs }, (_, i) => makeOwnedObject(`v3-${i}`, 100_000n)),
+      everydayBackup: alice.everyday_backup_json, wasm: wasmModule,
+      call: async (method, params) => {
+        if (method === 'owned_recovery_capabilities') return { ok: true, result: capabilities };
+        if (method === 'fastpay_recovery_committee') return { ok: true, result: committee };
+        if (method === 'fastpay_fee_quote') return { ok: true, result: { minimum_fee: 35 } };
+        if (method === 'owned_sign_v3') {
+          requests++;
+          const index = Number(params.validator_id.split('-')[1]);
+          return { ok: index < available, result: { validator_id: params.validator_id, signature_hex: 'ab'.repeat(4627) } };
+        }
+        assert.equal(method, 'owned_apply_v3');
+        applies++;
+        const cert = JSON.parse(params.cert_json);
+        assert.equal(cert.votes.length, quorum);
+        assert.equal(cert.order.inputs.length, inputs);
+        const minimum = 25 + Math.ceil(Buffer.byteLength(params.cert_json) / 512) + 10 * quorum + inputs + (inputs === 1 ? 1000 : 0) + 193;
+        assert.ok(cert.order.fee >= minimum);
+        return { ok: true, result: { applied: true } };
+      },
+    };
+    const review = await quoteFastPayTransfer(args);
+    assert.equal(review.quorum, quorum);
+    assert.equal(review.inputs, inputs);
+    await assert.rejects(executeFastPayTransfer({ ...args, maxFeeAtoms: 1 }), /fee increased/);
+    assert.equal(requests, 0);
+    await assert.rejects(executeFastPayTransfer(args), err => err instanceof FastPayQuorumError && err.quorum === quorum);
+    assert.equal(applies, 0);
+    available++;
+    const result = await executeFastPayTransfer({ ...args, maxFeeAtoms: review.minimum_fee });
+    assert.equal(String(result.feeAtoms), review.minimum_fee);
+    assert.equal(result.votes.length, quorum);
+    assert.equal(applies, 1);
+    if (size === 25) {
+      const oversizedSigner = {
+        wallet_fastpay_transfer_lock_id: wasmModule.wallet_fastpay_transfer_lock_id,
+        root_wallet_sign_everyday_tx: (...params) => ({
+          ...wasmModule.root_wallet_sign_everyday_tx(...params),
+          owner_signature_hex: 'ab'.repeat(48_000),
+        }),
+      };
+      await assert.rejects(executeFastPayTransfer({ ...args, wasm: oversizedSigner }), /signed fee budget/);
+      assert.equal(applies, 1, 'never submit a certificate above the signed budget');
+    }
+  });
+}
+
+test('25-validator merge and unwrap meter 64 inputs and 17 votes even without a fee quote', async () => {
+  const { domain, recovery } = makeDomainAndRecovery();
+  const committee = makeCommittee(25);
+  const args = {
+    ownerPublicKeyHex: alice.everyday_public_key_hex, everydayBackup: alice.everyday_backup_json, wasm: wasmModule,
+    ownedObjects: Array.from({ length: 64 }, (_, i) => makeOwnedObject(`v3-batch-${i}`, 100_000n)),
+    call: async (method, params) => {
+      if (method === 'owned_recovery_capabilities') return { ok: true, result: { domain, ...recovery } };
+      if (method === 'fastpay_recovery_committee') return { ok: true, result: committee };
+      if (method === 'fastpay_fee_quote') throw new Error('quote unavailable');
+      if (method.endsWith('_sign_v3')) {
+        return { ok: true, result: { validator_id: params.validator_id, signature_hex: 'ab'.repeat(4627) } };
+      }
+      assert.match(method, /^owned_(unwrap_)?apply_v3$/);
+      const cert = JSON.parse(params.cert_json);
+      assert.equal(cert.order.inputs.length, 64);
+      assert.equal(cert.votes.length, 17);
+      const state = method === 'owned_unwrap_apply_v3' ? 162 : 193;
+      assert.ok(cert.order.fee >= 25 + Math.ceil(Buffer.byteLength(params.cert_json) / 512) + 170 + 64 + state);
+      return { ok: true, result: { applied: true } };
+    },
+  };
+  const merge = await executeFastPayMerge(args);
+  assert.equal(merge.mergedAtoms + merge.feeAtoms, 6_400_000n);
+  const unwrap = await executeUnwrapFromFastPay({ ...args, toAddress: alice.address, amountAtoms: 6_350_000n });
+  assert.equal(unwrap.amountAtoms + unwrap.changeAtoms + unwrap.feeAtoms, 6_400_000n);
 });
 
 test('buildWrapToFastPay, buildFastPayTransfer (with pf.ptr v5 memo), buildFastPayMerge, and buildUnwrapFromFastPay sign with real Option D ML-DSA-87 WASM', () => {
@@ -209,7 +307,7 @@ test('buildWrapToFastPay, buildFastPayTransfer (with pf.ptr v5 memo), buildFastP
   assert.ok(transfer.feeAtoms >= fastpayMinimumFeeAtoms({ weightBytes: 512, inputs: 1, outputs: 2 }));
   assert.ok(transfer.bytes <= FASTPAY_MAX_PAYLOAD_BYTES);
 
-  const manyObjects = Array.from({ length: 18 }, (_, i) => makeOwnedObject(`m-${i}`, 250_000n, i));
+  const manyObjects = Array.from({ length: 65 }, (_, i) => makeOwnedObject(`m-${i}`, 250_000n, i));
   const merged = buildFastPayMerge({
     ownerPublicKeyHex: alice.everyday_public_key_hex,
     ownedObjects: manyObjects,
@@ -219,11 +317,11 @@ test('buildWrapToFastPay, buildFastPayTransfer (with pf.ptr v5 memo), buildFastP
     keyEpoch: 1,
     wasm: wasmModule,
   });
-  assert.equal(merged.inputs.length, 16);
+  assert.equal(merged.inputs.length, 64);
   assert.equal(merged.order.outputs.length, 1);
   assert.equal(merged.order.outputs[0].owner_pubkey_hex, alice.everyday_public_key_hex);
-  assert.equal(merged.mergedAtoms + merged.feeAtoms, 16n * 250_000n);
-  assert.ok(merged.feeAtoms < 1_000n, 'merge creates zero net-new objects');
+  assert.equal(merged.mergedAtoms + merged.feeAtoms, 64n * 250_000n);
+  assert.ok(merged.feeAtoms < 1_500n, 'merge creates zero net-new objects (no 1,000-atom growth surcharge)');
 
   const unwrapped = buildUnwrapFromFastPay({
     ownerPublicKeyHex: alice.everyday_public_key_hex,
@@ -247,8 +345,8 @@ test('executors run wrap, transfer, merge, and unwrap end-to-end and fail closed
   const committee = makeCommittee(7);
   assert.equal(validateCommitteeAndCapabilities({ committee, capabilities: { domain, ...recovery } }).quorum, 5);
   assert.throws(
-    () => validateCommitteeAndCapabilities({ committee: makeCommittee(8), capabilities: { domain, ...recovery } }),
-    /between 1 and 7/,
+    () => validateCommitteeAndCapabilities({ committee: makeCommittee(26), capabilities: { domain, ...recovery } }),
+    /between 1 and 25/,
   );
 
   // 1. Wrap executor
@@ -335,7 +433,7 @@ test('executors run wrap, transfer, merge, and unwrap end-to-end and fail closed
     keyEpoch: 1,
     wasm: wasmModule,
   });
-  assert.equal(mergeRes.mergedCount, 16);
+  assert.equal(mergeRes.mergedCount, 17);
   assert.equal(mergeRes.votes.length, 5);
 
   // 5. Unwrap executor

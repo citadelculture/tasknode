@@ -146,6 +146,7 @@ paths = [
   "server/system-status-readers.js",
   "server/system-status-task-workers.js",
   "server/system-status.js",
+  "server/system-status.test.mjs",
   "server/worker-entry.js",
   "vite.config.js",
 ]

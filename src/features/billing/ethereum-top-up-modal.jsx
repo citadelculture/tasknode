@@ -268,7 +268,6 @@ function WalletPayPanel({ data, metaMaskReady, onMetaMaskMissing, onRefresh }) {
                 </button>
               </p>
             )}
-            {credited && data?.pftGrant?.message && <p className="muted">{data.pftGrant.message}</p>}
           </>
         )}
       </div>
@@ -361,8 +360,7 @@ function orderedPayableAssets(assets = []) {
 }
 
 function creditNote(asset) {
-  if (asset.symbol === "USDC") return "Credited 1:1 in USD. Over $10 unlocks the 12 PFT grant for a new linked wallet.";
-  if (isUsdStablecoin(asset)) return "Credited 1:1 in USD.";
+  if (isUsdStablecoin(asset)) return "Each token adds $1 in USD usage credit to your Task Node account.";
   return `Credited in USD at the ${asset.symbol} price when it lands.`;
 }
 

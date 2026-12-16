@@ -24,7 +24,9 @@ import {
   computeRecipientKeyIdBytes,
   concatUint8Arrays,
   constantTimeEqual,
+  decodeMessageHeaderBytes,
   decodeWireFields,
+  encodeMessageHeaderBytes,
   deriveXWingWrapKekBytes,
   envelopeSigningPreimageBytes,
   isOptionDAddress,
@@ -67,58 +69,6 @@ function base64ToBytes(value) {
 function randomBytesBrowser(length) {
   const out = new Uint8Array(length);
   globalThis.crypto.getRandomValues(out);
-  return out;
-}
-
-function encodeMessageHeaderBytes(header) {
-  return concatUint8Arrays([
-    pbVarint(1, header.protocolVersion ?? 1),
-    pbString(2, header.chainId || ""),
-    pbString(3, header.schemaName || ""),
-    pbVarint(4, header.schemaId ?? 0),
-    pbVarint(5, header.kind ?? 0),
-    pbVarint(6, header.visibility ?? 0),
-    pbVarint(7, header.bodyEncoding ?? BODY_ENCODING.CANONICAL_JSON),
-    pbVarint(8, header.cipherSuite ?? CIPHER_SUITE.XWING_XCHACHA20_POLY1305),
-    pbString(9, header.senderAccount || ""),
-    pbVarint(10, header.createdAtUnixMs ?? 0),
-    pbString(11, header.taskId || ""),
-    pbString(12, header.threadId || ""),
-    pbString(13, header.contextId || ""),
-  ]);
-}
-
-function decodeMessageHeaderBytes(buf) {
-  const out = {
-    protocolVersion: 0,
-    chainId: "",
-    schemaName: "",
-    schemaId: 0,
-    kind: 0,
-    visibility: 0,
-    bodyEncoding: 0,
-    cipherSuite: 0,
-    senderAccount: "",
-    createdAtUnixMs: 0,
-    taskId: "",
-    threadId: "",
-    contextId: "",
-  };
-  for (const { fieldNum, value } of decodeWireFields(buf)) {
-    if (fieldNum === 1) out.protocolVersion = Number(value);
-    else if (fieldNum === 2) out.chainId = textDecoder.decode(value);
-    else if (fieldNum === 3) out.schemaName = textDecoder.decode(value);
-    else if (fieldNum === 4) out.schemaId = Number(value);
-    else if (fieldNum === 5) out.kind = Number(value);
-    else if (fieldNum === 6) out.visibility = Number(value);
-    else if (fieldNum === 7) out.bodyEncoding = Number(value);
-    else if (fieldNum === 8) out.cipherSuite = Number(value);
-    else if (fieldNum === 9) out.senderAccount = textDecoder.decode(value);
-    else if (fieldNum === 10) out.createdAtUnixMs = Number(value);
-    else if (fieldNum === 11) out.taskId = textDecoder.decode(value);
-    else if (fieldNum === 12) out.threadId = textDecoder.decode(value);
-    else if (fieldNum === 13) out.contextId = textDecoder.decode(value);
-  }
   return out;
 }
 
@@ -238,6 +188,10 @@ export async function sealPqDocGrantBrowser({
   payload,
   recipients = [],
   senderAccount = "",
+  senderKeyEpoch = 0,
+  replyToCid = null,
+  paymentRef = null,
+  x402Receipt = null,
   signerPublicKey,
   signerSecretKey,
   chainId = PQ_DOC_GRANT_CHAIN_ID,
@@ -260,6 +214,10 @@ export async function sealPqDocGrantBrowser({
     bodyEncoding: BODY_ENCODING.CANONICAL_JSON,
     cipherSuite: CIPHER_SUITE.XWING_XCHACHA20_POLY1305,
     senderAccount,
+    senderKeyEpoch,
+    replyToCid,
+    paymentRef,
+    x402Receipt,
     createdAtUnixMs,
   });
   const aadContext = computeMessageAadContextBytes({ chainId, headerBytes, chunkIndex: 0 });
@@ -334,6 +292,8 @@ export async function openPqDocGrantBrowser(
   {
     recipientXWingSecretKey,
     recipientXWingPublicKey,
+    expectedSchema = "",
+    strictOptionD = false,
     expectedChainId = "",
     expectedSenderAccount = "",
     expectedSenderPubkeyHex = "",
@@ -354,10 +314,6 @@ export async function openPqDocGrantBrowser(
   if (env.senderPubkey.length !== ML_DSA_87_PUBLIC_KEY_BYTES || env.signature.length !== ML_DSA_87_SIGNATURE_BYTES) {
     throw new Error("invalid_ml_dsa_87_key_or_signature_length");
   }
-  const header = decodeMessageHeaderBytes(env.headerBytes);
-  if (header.kind !== CONTENT_KIND.DOCUMENT) throw new Error("pq_doc_grant_kind_mismatch");
-  if (expectedChainId && header.chainId !== expectedChainId) throw new Error("chain_id_mismatch");
-  if (expectedSenderAccount && header.senderAccount !== expectedSenderAccount) throw new Error("sender_account_mismatch");
   if (!expectedSenderPubkeyHex) throw new Error("everyday_key_binding_required");
   if (bytesToHex(env.senderPubkey) !== String(expectedSenderPubkeyHex).trim().toLowerCase()) {
     throw new Error("sender_pubkey_mismatch");
@@ -374,6 +330,15 @@ export async function openPqDocGrantBrowser(
     throw new Error("invalid_ml_dsa_87_signature");
   }
 
+  const header = decodeMessageHeaderBytes(env.headerBytes);
+  if (header.kind !== CONTENT_KIND.DOCUMENT) throw new Error("pq_doc_grant_kind_mismatch");
+  if (expectedChainId && header.chainId !== expectedChainId) throw new Error("chain_id_mismatch");
+  if (expectedSenderAccount && header.senderAccount !== expectedSenderAccount) throw new Error("sender_account_mismatch");
+  if (!isOptionDAddress(header.senderAccount)) throw new Error("invalid_option_d_sender_account");
+  if (strictOptionD && !header.senderKeyEpoch) throw new Error("sender_key_epoch_required");
+  if (header.visibility !== VISIBILITY.PRIVATE) throw new Error("pq_doc_grant_visibility_must_be_private");
+  if (expectedSchema && header.schemaName !== expectedSchema) throw new Error("pq_doc_grant_schema_mismatch");
+  if (grant.schema && grant.schema !== header.schemaName) throw new Error("pq_doc_grant_outer_schema_mismatch");
   const encHeader = decodeXWingEncryptionHeaderBytes(env.encryptionHeaderBytes);
   const expectedAad = computeMessageAadContextBytes({
     chainId: header.chainId,
@@ -396,11 +361,14 @@ export async function openPqDocGrantBrowser(
     throw new Error("envelope_cek_commitment_mismatch");
   }
   const plaintext = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(null, env.bodyBytes, expectedAad, encHeader.aeadNonce, cek);
+  const payload = JSON.parse(textDecoder.decode(plaintext));
+  if (expectedSchema && payload?.schema !== expectedSchema) throw new Error("pq_doc_grant_schema_mismatch");
   return {
     ok: true,
+    header,
     cid: cid.multibaseCid,
     schema: header.schemaName,
     senderAccount: header.senderAccount,
-    payload: JSON.parse(textDecoder.decode(plaintext)),
+    payload,
   };
 }

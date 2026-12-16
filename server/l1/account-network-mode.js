@@ -151,7 +151,7 @@ export async function setAccountNetworkMode(accountId, mode, { db = null, store 
     const row = result?.rows?.[0] || null;
     return {
       accountId: row?.account_id || cleanId,
-      mode: normalizeNetworkMode(row?.network_mode || parsedMode),
+      mode: forcedL1Only ? NETWORK_MODES.L1_TESTNET_1 : normalizeNetworkMode(row?.network_mode, { fallback: parsedMode }),
       updatedAt: row?.updated_at ? new Date(row.updated_at).toISOString() : updatedAt,
     };
   }
@@ -161,6 +161,7 @@ export async function setAccountNetworkMode(accountId, mode, { db = null, store 
 
 export async function isAccountOnL1Network(accountId, opts = {}) {
   const { getAccountNetworkModeFn = null, ...rest } = opts || {};
+  if (isTasknodeL1Only(rest.env)) return true;
   if (typeof getAccountNetworkModeFn === "function") {
     const mode = await getAccountNetworkModeFn(accountId, rest);
     return normalizeNetworkMode(mode) === NETWORK_MODES.L1_TESTNET_1;
@@ -216,11 +217,7 @@ export async function getAccountNetworkModeSnapshot(
   const available = isL1NetworkAvailable(env);
   const l1ChainId = configuredPqChainId(env);
   const cleanId = cleanAccountId(accountId);
-  const mode = cleanId
-    ? await getAccountNetworkMode(cleanId, { db, store, env })
-    : forcedL1Only
-      ? NETWORK_MODES.L1_TESTNET_1
-      : NETWORK_MODES.LEGACY;
+  const mode = await getAccountNetworkMode(cleanId, { db, store, env });
   let l1Wallet = null;
   const shouldReadL1Wallet = Boolean(
     cleanId

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ArrowDownToLine, ArrowUpRight, CircleCheck, TriangleAlert, Zap } from 'lucide-react';
 import { pftInputAtoms } from './lib/tx-builder.js';
-import { OWNED_DEPOSIT_DEFAULT_FEE_ATOMS, fastpayMinimumFeeAtoms } from './lib/fastpay.js';
+import { OWNED_DEPOSIT_DEFAULT_FEE_ATOMS, estimateFastPayFeeAtoms } from './lib/fastpay.js';
 import { isValidAddress } from './lib/utils.js';
 import { rpcResult } from './lib/rpc-client.js';
 import { Amount, Badge, Card, CardHead, Details, Empty, IdChip, Mono, Notice, Spinner } from './ui.jsx';
 
-const ESTIMATED_FASTPAY_FEE = fastpayMinimumFeeAtoms({ weightBytes: 10_800, inputs: 1, outputs: 2 });
+const ESTIMATED_FASTPAY_FEE = estimateFastPayFeeAtoms({ inputs: 1, outputs: 2 });
 
 export default function Send({ client }) {
   const [to, setTo] = useState(''); const [amount, setAmount] = useState('');
@@ -79,12 +79,9 @@ export default function Send({ client }) {
         return;
       }
       if (lane === 'fastpay') {
-        const needed = BigInt(atoms) + ESTIMATED_FASTPAY_FEE;
-        if (fastpayAvailable < needed) throw new Error('Insufficient FastPay balance. Wrap PFT from L1 or switch to L1 Consensus.');
-        setReview({
-          intent: { kind: 'fastpay', to: recipient, amount: atoms, unit: 'PFT', memo: memoHex.trim() || null },
-          quote: { minimum_fee: Number(ESTIMATED_FASTPAY_FEE) },
-        });
+        const intent = { kind: 'fastpay', to: recipient, amount: atoms, unit: 'PFT', memo: memoHex.trim() || null };
+        const quote = await client.quoteFastPay({ to: recipient, amountAtoms: atoms, memo: intent.memo });
+        setReview({ intent, quote });
         return;
       }
       const intent = { kind: 'transfer', to: recipient, amount: atoms };
@@ -102,6 +99,7 @@ export default function Send({ client }) {
         const res = await client.sendFastPay({
           to: approved.intent.to,
           amountAtoms: approved.intent.amount,
+          maxFeeAtoms: approved.quote.minimum_fee,
           memo: approved.intent.memo ? { ptrV5DataHex: approved.intent.memo } : null,
         });
         setResult({
@@ -180,7 +178,7 @@ export default function Send({ client }) {
       {review && <Card className="l1-review" aria-label="Review transfer">
         <CardHead eyebrow={review.intent.kind === 'fastpay' ? 'FastPay · sub-second' : `Send ${review.intent.unit || 'PFT'}`} title="Review and confirm"><button type="button" className="l1-btn is-sm is-ghost" onClick={() => setReview(null)} disabled={busy}>Discard</button></CardHead>
         <dl className="l1-summary">
-          <div><dt>Lane</dt><dd>{review.intent.kind === 'fastpay' ? 'FastPay (instant quorum)' : 'L1 Consensus'}</dd></div>
+          <div><dt>Lane</dt><dd>{review.intent.kind === 'fastpay' ? `FastPay (${review.quote.quorum} votes)` : 'L1 Consensus'}</dd></div>
           <div><dt>To</dt><dd><Mono value={review.intent.to} head={8} tail={6} /></dd></div>
           <div><dt>Amount</dt><dd><Amount atoms={review.intent.amount} unit={review.intent.unit || 'PFT'} /></dd></div>
           <div><dt>Network fee</dt><dd><Amount atoms={review.quote.minimum_fee} unit="PFT" /></dd></div>

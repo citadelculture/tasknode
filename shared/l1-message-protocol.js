@@ -683,6 +683,32 @@ export function deriveXWingWrapKekBytes({
   return hkdfSha256Pure(ss, aad, info, 32);
 }
 
+function isAsciiDigits(value) {
+  if (typeof value !== "string" || value.length === 0) return false;
+  for (let i = 0; i < value.length; i += 1) {
+    const c = value.charCodeAt(i);
+    if (c < 48 || c > 57) return false;
+  }
+  return true;
+}
+
+// Preserve the usual numeric API for small epochs, without rounding large u64s.
+export function normalizeSenderKeyEpoch(value = 0) {
+  if (typeof value === "number" && !Number.isSafeInteger(value)) throw new Error("invalid_sender_key_epoch");
+  if (typeof value !== "bigint" && typeof value !== "number" && !isAsciiDigits(value)) {
+    throw new Error("invalid_sender_key_epoch");
+  }
+  const epoch = BigInt(value);
+  if (epoch < 0n || epoch > MAX_U64) throw new Error("invalid_sender_key_epoch");
+  return epoch <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(epoch) : epoch;
+}
+
+function bindingKeyEpoch(value) {
+  const epoch = normalizeSenderKeyEpoch(value);
+  if (epoch > 0xffffffff) throw new Error("invalid_key_epoch");
+  return epoch;
+}
+
 export function computeKeyBindingPreimageBytes({
   chainId,
   chain_id,
@@ -696,13 +722,15 @@ export function computeKeyBindingPreimageBytes({
   keyEpoch,
   key_epoch,
   senderKeyEpoch,
+  sender_key_epoch,
 } = {}) {
   const chainBuf = textEncoder.encode(String(chainId ?? chain_id ?? ""));
   const acctBuf = textEncoder.encode(String(account ?? ""));
   const xwingPk = toUint8Array(xwingPublicKey ?? xwing_public_key);
   const kid = toUint8Array(keyId ?? key_id);
   const createdMs = createdAtUnixMs ?? created_at_unix_ms ?? 0;
-  const epoch = keyEpoch ?? key_epoch ?? senderKeyEpoch ?? 0;
+  const epoch = bindingKeyEpoch(keyEpoch ?? key_epoch ?? 0);
+  const senderEpoch = normalizeSenderKeyEpoch(senderKeyEpoch ?? sender_key_epoch ?? 0);
   return concatUint8Arrays([
     textEncoder.encode(`${DOMAIN_MESSAGE_KEY_BIND}\0`),
     u32be(chainBuf.length),
@@ -713,6 +741,7 @@ export function computeKeyBindingPreimageBytes({
     kid,
     u64be(createdMs),
     u32be(epoch),
+    ...(senderEpoch > 0 ? [u64be(senderEpoch)] : []),
   ]);
 }
 
@@ -749,13 +778,141 @@ export function decodeIpfsCidRefBytes(buf, opts = {}) {
   return out;
 }
 
+function chainHashBytes(value) {
+  if (value == null || value === "") return new Uint8Array(0);
+  if (typeof value === "string" && (value.length !== 96 || !isHexString(value))) throw new Error("invalid_chain_hash");
+  if (typeof value !== "string" && !(value instanceof Uint8Array)) throw new Error("invalid_chain_hash");
+  const bytes = toUint8Array(value);
+  if (bytes.length && bytes.length !== CHAIN_HASH_BYTES) throw new Error("invalid_chain_hash");
+  return bytes;
+}
+
+export function encodeFastPayPaymentRefBytes(ref = null) {
+  if (!ref) return new Uint8Array(0);
+  return concatUint8Arrays([
+    pbVarint(1, ref.lane || 0),
+    pbString(2, ref.chainId || ref.chain_id || ""),
+    pbBytes(3, chainHashBytes(ref.orderHash || ref.order_hash)),
+    pbBytes(4, chainHashBytes(ref.certificateDigest || ref.certificate_digest)),
+    pbBytes(5, chainHashBytes(ref.txHash || ref.tx_hash)),
+    pbString(6, ref.assetId || ref.asset_id || ""),
+    pbString(7, ref.payerAccount || ref.payer_account || ""),
+    pbString(8, ref.payeeAccount || ref.payee_account || ""),
+    pbVarint(9, ref.amountAtoms ?? ref.amount_atoms ?? 0),
+    pbVarint(10, ref.feeAtoms ?? ref.fee_atoms ?? 0),
+    pbVarint(11, ref.finalizedHeight ?? ref.finalized_height ?? 0),
+  ]);
+}
+
+export function decodeFastPayPaymentRefBytes(buf) {
+  const out = {
+    lane: 0,
+    chainId: "",
+    orderHash: new Uint8Array(0),
+    certificateDigest: new Uint8Array(0),
+    txHash: new Uint8Array(0),
+    assetId: "",
+    payerAccount: "",
+    payeeAccount: "",
+    amountAtoms: 0n,
+    feeAtoms: 0n,
+    finalizedHeight: 0n,
+  };
+  for (const { fieldNum, value } of decodeWireFields(buf)) {
+    if (fieldNum === 1) out.lane = Number(value);
+    else if (fieldNum === 2) out.chainId = textDecoder.decode(value);
+    else if (fieldNum === 3) out.orderHash = chainHashBytes(value);
+    else if (fieldNum === 4) out.certificateDigest = chainHashBytes(value);
+    else if (fieldNum === 5) out.txHash = chainHashBytes(value);
+    else if (fieldNum === 6) out.assetId = textDecoder.decode(value);
+    else if (fieldNum === 7) out.payerAccount = textDecoder.decode(value);
+    else if (fieldNum === 8) out.payeeAccount = textDecoder.decode(value);
+    else if (fieldNum === 9) out.amountAtoms = value;
+    else if (fieldNum === 10) out.feeAtoms = value;
+    else if (fieldNum === 11) out.finalizedHeight = value;
+  }
+  out.orderHashHex = bytesToHex(out.orderHash);
+  out.certificateDigestHex = bytesToHex(out.certificateDigest);
+  out.txHashHex = bytesToHex(out.txHash);
+  return out;
+}
+
+export function encodeMessageHeaderBytes(header = {}) {
+  return concatUint8Arrays([
+    pbVarint(1, header.protocolVersion ?? header.protocol_version ?? 1),
+    pbString(2, header.chainId || header.chain_id || ""),
+    pbString(3, header.schemaName || header.schema_name || ""),
+    pbVarint(4, header.schemaId ?? header.schema_id ?? 0),
+    pbVarint(5, header.kind ?? 0),
+    pbVarint(6, header.visibility ?? 0),
+    pbVarint(7, header.bodyEncoding ?? header.body_encoding ?? BODY_ENCODING.PROTOBUF),
+    pbVarint(8, header.cipherSuite ?? header.cipher_suite ?? CIPHER_SUITE.NONE),
+    pbString(9, header.senderAccount || header.sender_account || ""),
+    pbVarint(10, header.createdAtUnixMs ?? header.created_at_unix_ms ?? 0),
+    pbString(11, header.taskId || header.task_id || ""),
+    pbString(12, header.threadId || header.thread_id || ""),
+    pbString(13, header.contextId || header.context_id || ""),
+    pbBytes(14, encodeIpfsCidRefBytes(header.replyToCid || header.reply_to_cid)),
+    pbBytes(15, encodeFastPayPaymentRefBytes(header.paymentRef || header.payment_ref)),
+    pbBytes(16, header.x402Receipt ?? header.x402_receipt),
+    pbVarint(17, normalizeSenderKeyEpoch(header.senderKeyEpoch ?? header.sender_key_epoch ?? 0)),
+  ]);
+}
+
+export function decodeMessageHeaderBytes(buf) {
+  const out = {
+    protocolVersion: 0,
+    chainId: "",
+    schemaName: "",
+    schemaId: 0,
+    kind: 0,
+    visibility: 0,
+    bodyEncoding: 0,
+    cipherSuite: 0,
+    senderAccount: "",
+    createdAtUnixMs: 0,
+    taskId: "",
+    threadId: "",
+    contextId: "",
+    replyToCid: null,
+    paymentRef: null,
+    x402Receipt: new Uint8Array(0),
+    senderKeyEpoch: 0,
+  };
+  for (const field of decodeWireFields(buf)) {
+    const { fieldNum, value } = field;
+    if (fieldNum <= 17) {
+      expectWireType(field, [1, 4, 5, 6, 7, 8, 10, 17].includes(fieldNum) ? 0 : 2);
+    }
+    if (fieldNum === 1) out.protocolVersion = Number(value);
+    else if (fieldNum === 2) out.chainId = textDecoder.decode(value);
+    else if (fieldNum === 3) out.schemaName = textDecoder.decode(value);
+    else if (fieldNum === 4) out.schemaId = Number(value);
+    else if (fieldNum === 5) out.kind = Number(value);
+    else if (fieldNum === 6) out.visibility = Number(value);
+    else if (fieldNum === 7) out.bodyEncoding = Number(value);
+    else if (fieldNum === 8) out.cipherSuite = Number(value);
+    else if (fieldNum === 9) out.senderAccount = textDecoder.decode(value);
+    else if (fieldNum === 10) out.createdAtUnixMs = Number(value);
+    else if (fieldNum === 11) out.taskId = textDecoder.decode(value);
+    else if (fieldNum === 12) out.threadId = textDecoder.decode(value);
+    else if (fieldNum === 13) out.contextId = textDecoder.decode(value);
+    else if (fieldNum === 14) out.replyToCid = decodeIpfsCidRefBytes(value);
+    else if (fieldNum === 15) out.paymentRef = decodeFastPayPaymentRefBytes(value);
+    else if (fieldNum === 16) out.x402Receipt = new Uint8Array(value);
+    else if (fieldNum === 17) out.senderKeyEpoch = normalizeSenderKeyEpoch(value);
+  }
+  return out;
+}
+
 export function encodeMessageKeyBindingBytes(binding = {}) {
   const chainId = String(binding.chainId ?? binding.chain_id ?? "");
   const account = String(binding.account ?? "");
   const xwingPublicKey = toUint8Array(binding.xwingPublicKey ?? binding.xwing_public_key);
   const keyId = toUint8Array(binding.keyId ?? binding.key_id);
   const createdAtUnixMs = binding.createdAtUnixMs ?? binding.created_at_unix_ms ?? 0;
-  const keyEpoch = binding.keyEpoch ?? binding.key_epoch ?? binding.senderKeyEpoch ?? 0;
+  const keyEpoch = bindingKeyEpoch(binding.keyEpoch ?? binding.key_epoch ?? 0);
+  const senderKeyEpoch = normalizeSenderKeyEpoch(binding.senderKeyEpoch ?? binding.sender_key_epoch ?? 0);
   const signatureAlgorithm = binding.signatureAlgorithm ?? binding.signature_algorithm ?? 0;
   const accountPubkey = toUint8Array(binding.accountPubkey ?? binding.account_pubkey);
   const signature = toUint8Array(binding.signature);
@@ -769,6 +926,7 @@ export function encodeMessageKeyBindingBytes(binding = {}) {
     pbVarint(7, signatureAlgorithm),
     pbBytes(8, accountPubkey),
     pbBytes(9, signature),
+    pbVarint(10, senderKeyEpoch),
   ]);
 }
 
@@ -780,6 +938,7 @@ export function decodeMessageKeyBindingBytes(buf, opts = {}) {
     keyId: new Uint8Array(0),
     createdAtUnixMs: 0,
     keyEpoch: 0,
+    senderKeyEpoch: 0,
     signatureAlgorithm: 0,
     accountPubkey: new Uint8Array(0),
     signature: new Uint8Array(0),
@@ -790,10 +949,11 @@ export function decodeMessageKeyBindingBytes(buf, opts = {}) {
     else if (field.fieldNum === 3) { expectWireType(field, 2); out.xwingPublicKey = new Uint8Array(field.value); }
     else if (field.fieldNum === 4) { expectWireType(field, 2); out.keyId = new Uint8Array(field.value); }
     else if (field.fieldNum === 5) { expectWireType(field, 0); out.createdAtUnixMs = Number(field.value); }
-    else if (field.fieldNum === 6) { expectWireType(field, 0); out.keyEpoch = Number(field.value); }
+    else if (field.fieldNum === 6) { expectWireType(field, 0); out.keyEpoch = bindingKeyEpoch(field.value); }
     else if (field.fieldNum === 7) { expectWireType(field, 0); out.signatureAlgorithm = Number(field.value); }
     else if (field.fieldNum === 8) { expectWireType(field, 2); out.accountPubkey = new Uint8Array(field.value); }
     else if (field.fieldNum === 9) { expectWireType(field, 2); out.signature = new Uint8Array(field.value); }
+    else if (field.fieldNum === 10) { expectWireType(field, 0); out.senderKeyEpoch = normalizeSenderKeyEpoch(field.value); }
     else { throw new Error(`unknown_message_key_binding_field:${field.fieldNum}`); }
   }
   return out;

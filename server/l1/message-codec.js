@@ -1,7 +1,9 @@
 // Node Buffer protobuf codecs for Post Fiat L1v2 `postfiat.message.v1` / `pf.ptr` v5.
 import {
-  BODY_ENCODING,
-  CHAIN_HASH_BYTES,
+  decodeFastPayPaymentRefBytes,
+  decodeMessageHeaderBytes,
+  encodeFastPayPaymentRefBytes,
+  encodeMessageHeaderBytes,
   CIDV1_RAW_BYTES,
   CIPHER_SUITE,
   CONTENT_KIND,
@@ -33,9 +35,7 @@ import {
 import {
   cidBinToMultibase,
   cidMultibaseToBin,
-  decodeIpfsCidRef,
   decodeWireFields,
-  encodeIpfsCidRef,
   pbBytes,
   pbMsg,
   pbString,
@@ -218,121 +218,34 @@ export function decodeAnyPointerMemo(memo = {}) {
   return null;
 }
 
-function chainHashBytes(value) {
-  if (value == null || value === "") return Buffer.alloc(0);
-  if (typeof value === "string" && (value.length !== 96 || !isHexString(value))) throw new Error("invalid_chain_hash");
-  if (typeof value !== "string" && !(value instanceof Uint8Array)) throw new Error("invalid_chain_hash");
-  const bytes = toBytes(value);
-  if (bytes.length && bytes.length !== CHAIN_HASH_BYTES) throw new Error("invalid_chain_hash");
-  return bytes;
+// Keep Node Buffer return types while sharing the C1 wire codec with the browser.
+export function encodeFastPayPaymentRef(ref = null) {
+  return Buffer.from(encodeFastPayPaymentRefBytes(ref));
 }
 
-export function encodeFastPayPaymentRef(ref = null) {
-  if (!ref) return Buffer.alloc(0);
-  return Buffer.concat([
-    pbVarint(1, ref.lane || 0),
-    pbString(2, ref.chainId || ref.chain_id || ""),
-    pbBytes(3, chainHashBytes(ref.orderHash || ref.order_hash)),
-    pbBytes(4, chainHashBytes(ref.certificateDigest || ref.certificate_digest)),
-    pbBytes(5, chainHashBytes(ref.txHash || ref.tx_hash)),
-    pbString(6, ref.assetId || ref.asset_id || ""),
-    pbString(7, ref.payerAccount || ref.payer_account || ""),
-    pbString(8, ref.payeeAccount || ref.payee_account || ""),
-    pbVarint(9, ref.amountAtoms ?? ref.amount_atoms ?? 0),
-    pbVarint(10, ref.feeAtoms ?? ref.fee_atoms ?? 0),
-    pbVarint(11, ref.finalizedHeight ?? ref.finalized_height ?? 0),
-  ]);
+function paymentRefBuffers(ref) {
+  return {
+    ...ref,
+    orderHash: Buffer.from(ref.orderHash),
+    certificateDigest: Buffer.from(ref.certificateDigest),
+    txHash: Buffer.from(ref.txHash),
+  };
 }
 
 export function decodeFastPayPaymentRef(buf) {
-  const out = {
-    lane: 0,
-    chainId: "",
-    orderHash: Buffer.alloc(0),
-    certificateDigest: Buffer.alloc(0),
-    txHash: Buffer.alloc(0),
-    assetId: "",
-    payerAccount: "",
-    payeeAccount: "",
-    amountAtoms: 0n,
-    feeAtoms: 0n,
-    finalizedHeight: 0n,
-  };
-  for (const { fieldNum, value } of decodeWireFields(buf)) {
-    if (fieldNum === 1) out.lane = Number(value);
-    else if (fieldNum === 2) out.chainId = value.toString("utf8");
-    else if (fieldNum === 3) out.orderHash = chainHashBytes(value);
-    else if (fieldNum === 4) out.certificateDigest = chainHashBytes(value);
-    else if (fieldNum === 5) out.txHash = chainHashBytes(value);
-    else if (fieldNum === 6) out.assetId = value.toString("utf8");
-    else if (fieldNum === 7) out.payerAccount = value.toString("utf8");
-    else if (fieldNum === 8) out.payeeAccount = value.toString("utf8");
-    else if (fieldNum === 9) out.amountAtoms = value;
-    else if (fieldNum === 10) out.feeAtoms = value;
-    else if (fieldNum === 11) out.finalizedHeight = value;
-  }
-  out.orderHashHex = out.orderHash.toString("hex");
-  out.certificateDigestHex = out.certificateDigest.toString("hex");
-  out.txHashHex = out.txHash.toString("hex");
-  return out;
+  return paymentRefBuffers(decodeFastPayPaymentRefBytes(buf));
 }
 
 export function encodeMessageHeader(header = {}) {
-  return Buffer.concat([
-    pbVarint(1, header.protocolVersion ?? header.protocol_version ?? 1),
-    pbString(2, header.chainId || header.chain_id || ""),
-    pbString(3, header.schemaName || header.schema_name || ""),
-    pbVarint(4, header.schemaId ?? header.schema_id ?? 0),
-    pbVarint(5, header.kind ?? 0),
-    pbVarint(6, header.visibility ?? 0),
-    pbVarint(7, header.bodyEncoding ?? header.body_encoding ?? BODY_ENCODING.PROTOBUF),
-    pbVarint(8, header.cipherSuite ?? header.cipher_suite ?? CIPHER_SUITE.NONE),
-    pbString(9, header.senderAccount || header.sender_account || ""),
-    pbVarint(10, header.createdAtUnixMs ?? header.created_at_unix_ms ?? 0),
-    pbString(11, header.taskId || header.task_id || ""),
-    pbString(12, header.threadId || header.thread_id || ""),
-    pbString(13, header.contextId || header.context_id || ""),
-    pbMsg(14, encodeIpfsCidRef(header.replyToCid || header.reply_to_cid)),
-    pbMsg(15, encodeFastPayPaymentRef(header.paymentRef || header.payment_ref)),
-  ]);
+  return Buffer.from(encodeMessageHeaderBytes(header));
 }
 
 export function decodeMessageHeader(buf) {
-  const out = {
-    protocolVersion: 0,
-    chainId: "",
-    schemaName: "",
-    schemaId: 0,
-    kind: 0,
-    visibility: 0,
-    bodyEncoding: 0,
-    cipherSuite: 0,
-    senderAccount: "",
-    createdAtUnixMs: 0,
-    taskId: "",
-    threadId: "",
-    contextId: "",
-    replyToCid: null,
-    paymentRef: null,
-  };
-  for (const { fieldNum, value } of decodeWireFields(buf)) {
-    if (fieldNum === 1) out.protocolVersion = Number(value);
-    else if (fieldNum === 2) out.chainId = value.toString("utf8");
-    else if (fieldNum === 3) out.schemaName = value.toString("utf8");
-    else if (fieldNum === 4) out.schemaId = Number(value);
-    else if (fieldNum === 5) out.kind = Number(value);
-    else if (fieldNum === 6) out.visibility = Number(value);
-    else if (fieldNum === 7) out.bodyEncoding = Number(value);
-    else if (fieldNum === 8) out.cipherSuite = Number(value);
-    else if (fieldNum === 9) out.senderAccount = value.toString("utf8");
-    else if (fieldNum === 10) out.createdAtUnixMs = Number(value);
-    else if (fieldNum === 11) out.taskId = value.toString("utf8");
-    else if (fieldNum === 12) out.threadId = value.toString("utf8");
-    else if (fieldNum === 13) out.contextId = value.toString("utf8");
-    else if (fieldNum === 14) out.replyToCid = decodeIpfsCidRef(value);
-    else if (fieldNum === 15) out.paymentRef = decodeFastPayPaymentRef(value);
-  }
-  return out;
+  const header = decodeMessageHeaderBytes(buf);
+  if (header.replyToCid) header.replyToCid.cidBin = Buffer.from(header.replyToCid.cidBin);
+  if (header.paymentRef) header.paymentRef = paymentRefBuffers(header.paymentRef);
+  header.x402Receipt = Buffer.from(header.x402Receipt);
+  return header;
 }
 
 export function encodeRecipientWrap(wrap = {}) {

@@ -1,13 +1,11 @@
-// Option D FastPay client engine (fast-lanes-v1.md v1.2):
-// N <= 7 committee (q = 5 for N = 7), <= 16 inputs per order, 131,072 B payload cap,
-// Sui-inspired minimum fee floor, and local ML-DSA-87 signing via root_wallet_sign_everyday_tx.
+// Option D FastPay v3 client. Keep the signed order limit separate from RPC certificate JSON.
 import { CHAIN_ID, GENESIS_HASH, PROTOCOL_VERSION, isValidAddress } from './utils.js';
 import { rpcResult } from './rpc-client.js';
 import { explicitReceipt, requireAccepted } from './tx-builder.js';
 
-export const FASTPAY_MAX_COMMITTEE_SIZE = 7;
-export const FASTPAY_DEFAULT_QUORUM = 5;
-export const FASTPAY_MAX_INPUTS = 16;
+export const FASTPAY_MAX_COMMITTEE_SIZE = 25;
+export const FASTPAY_DEFAULT_QUORUM = fastpayQuorumThreshold(FASTPAY_MAX_COMMITTEE_SIZE);
+export const FASTPAY_MAX_INPUTS = 64;
 export const FASTPAY_MAX_PAYLOAD_BYTES = 131_072;
 export const FASTPAY_MIN_BASE_FEE_ATOMS = 25n;
 export const FASTPAY_FEE_BYTE_QUANTUM = 512n;
@@ -77,27 +75,68 @@ export function fastpayQuorumThreshold(committeeSize) {
   return Math.floor((committeeSize * 2) / 3) + 1;
 }
 
-export function fastpayMinimumFeeAtoms({ weightBytes = 512, inputs = 1, outputs = 1 } = {}) {
-  const w = toBigIntAtoms(weightBytes, 'weightBytes', { allowZero: true });
+// fee-schedule-v1 §§3.2, 3.4, 4.2 (calibrated against 17/25 empirical measurements).
+const FASTPAY_VOTE_FEE = 16n;
+const FASTPAY_PRUNABLE_STATE_FEE = 20n;
+const FASTPAY_CERT_STATE_FEE = 193n;
+const FASTPAY_UNWRAP_STATE_FEE = 162n;
+
+// Before signing, budget for hex-encoded ML-DSA-87 material, JSON framing and
+// up to 255 escaped bytes per validator ID. The wallet emits at most two outputs.
+const OWNER_OVERHEAD = 16_384;
+const VOTE_OVERHEAD = 11_000;
+const MAX_CERT_JSON_BYTES = FASTPAY_MAX_PAYLOAD_BYTES + VOTE_OVERHEAD * FASTPAY_MAX_COMMITTEE_SIZE;
+
+export function fastpayMinimumFeeAtoms({
+  weightBytes = 0, fullCertBytes = null, inputs = 1, outputs = 1,
+  quorumVotes = FASTPAY_DEFAULT_QUORUM, operation = 'transfer', pruningActive = false,
+} = {}) {
+  const order = toBigIntAtoms(weightBytes, 'weightBytes', { allowZero: true });
+  const votes = toBigIntAtoms(quorumVotes, 'quorumVotes');
+  if (votes > BigInt(FASTPAY_MAX_COMMITTEE_SIZE)) throw new RangeError('Invalid FastPay quorum');
   const i = toBigIntAtoms(inputs, 'inputs', { allowZero: true });
   const o = toBigIntAtoms(outputs, 'outputs', { allowZero: true });
-  const byteQuanta = (w + FASTPAY_FEE_BYTE_QUANTUM - 1n) / FASTPAY_FEE_BYTE_QUANTUM;
-  const newObjects = o > i ? o - i : 0n;
-  const total = FASTPAY_MIN_BASE_FEE_ATOMS
-    + byteQuanta * FASTPAY_FEE_PER_BYTE_QUANTUM_ATOMS
-    + newObjects * FASTPAY_FEE_PER_NEW_OBJECT_ATOMS
-    + i * FASTPAY_FEE_PER_INPUT_ATOMS;
+  // Legacy callers know only the order size. Pad for fee/change digits,
+  // the owner signature and the entire quorum unless a full size is supplied.
+  const orderBudget = 16_384n + 128n * i;
+  const cert = fullCertBytes == null
+    ? (order + 64n > orderBudget ? order + 64n : orderBudget) + BigInt(OWNER_OVERHEAD) + BigInt(VOTE_OVERHEAD) * votes
+    : toBigIntAtoms(fullCertBytes, 'fullCertBytes', { allowZero: true });
+  const byteFee = bytes => ((bytes + FASTPAY_FEE_BYTE_QUANTUM - 1n) / FASTPAY_FEE_BYTE_QUANTUM)
+    * FASTPAY_FEE_PER_BYTE_QUANTUM_ATOMS;
+  const unwrap = operation === 'unwrap';
+  const newObjects = !unwrap && o > i ? o - i : 0n;
+  const stateFee = pruningActive === true ? FASTPAY_PRUNABLE_STATE_FEE
+    : unwrap ? FASTPAY_UNWRAP_STATE_FEE : FASTPAY_CERT_STATE_FEE;
+  const legacy = byteFee(order);
+  const schedule = byteFee(cert) + FASTPAY_VOTE_FEE * votes + stateFee;
+  const total = FASTPAY_MIN_BASE_FEE_ATOMS + (legacy > schedule ? legacy : schedule)
+    + newObjects * FASTPAY_FEE_PER_NEW_OBJECT_ATOMS + i * FASTPAY_FEE_PER_INPUT_ATOMS;
   if (total > MAX_U64) throw new RangeError('FastPay minimum fee exceeds u64');
   return total;
 }
 
+export function estimateFastPayFeeAtoms({
+  inputs = 1, outputs = 1, quorumVotes = FASTPAY_DEFAULT_QUORUM,
+  operation = 'transfer', order = null, quoteFeeAtoms = 0n,
+} = {}) {
+  const weightBytes = order ? estimateOrderWeightBytes(order) : 0;
+  const floor = fastpayMinimumFeeAtoms({ weightBytes, inputs, outputs, quorumVotes, operation });
+  const quote = toBigIntAtoms(quoteFeeAtoms, 'quoted fee', { allowZero: true });
+  return floor > quote ? floor : quote;
+}
+
 export function assertFastPayPayloadBound(payload, label = 'FastPay payload') {
+  return checkPayloadSize(payload, label, FASTPAY_MAX_PAYLOAD_BYTES);
+}
+
+function checkPayloadSize(payload, label, maxBytes) {
   const json = typeof payload === 'string' ? payload : JSON.stringify(payload);
   const bytes = encoder.encode(json).length;
-  if (bytes > FASTPAY_MAX_PAYLOAD_BYTES) {
+  if (bytes > maxBytes) {
     throw Object.assign(
-      new Error(`${label} exceeds ${FASTPAY_MAX_PAYLOAD_BYTES} byte FastPay limit (${bytes} bytes)`),
-      { code: 'fastpay_payload_too_large', bytes, maxBytes: FASTPAY_MAX_PAYLOAD_BYTES },
+      new Error(`${label} exceeds ${maxBytes} byte FastPay limit (${bytes} bytes)`),
+      { code: 'fastpay_payload_too_large', bytes, maxBytes },
     );
   }
   return { json, bytes };
@@ -240,7 +279,7 @@ const ML_DSA_87_SIG_HEX_LEN = 4627 * 2;
 
 function isValidVoteSignatureHex(value, validatorPublicKeyHex = '') {
   const clean = String(value || '').trim();
-  if (clean.length < 64 || clean.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(clean)) return false;
+  if (clean.length < 64 || clean.length > ML_DSA_87_SIG_HEX_LEN || clean.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(clean)) return false;
   const pkLen = String(validatorPublicKeyHex || '').trim().length;
   if (pkLen === ML_DSA_87_PUBKEY_HEX_LEN) return clean.length === ML_DSA_87_SIG_HEX_LEN;
   if (pkLen === ML_DSA_65_PUBKEY_HEX_LEN) return clean.length === ML_DSA_65_SIG_HEX_LEN;
@@ -308,7 +347,7 @@ export function validateCommitteeAndCapabilities({ committee, capabilities, chai
   const seenValidatorIds = new Set();
   for (const v of rawValidators) {
     const validatorId = String(v?.validator_id || v?.node_id || v?.id || '').trim();
-    if (!validatorId) continue;
+    if (!validatorId || encoder.encode(validatorId).length > 255) throw new Error('Invalid FastPay validator ID');
     if (seenValidatorIds.has(validatorId)) {
       throw new Error(`FastPay committee contains duplicate validator (${validatorId})`);
     }
@@ -337,11 +376,8 @@ export function validateCommitteeAndCapabilities({ committee, capabilities, chai
   if (committeeQuorum !== null && capQuorum !== null && committeeQuorum !== capQuorum) {
     throw new Error(`FastPay committee quorum (${committeeQuorum}) does not match capability quorum (${capQuorum})`);
   }
-  const declaredQuorum = committeeQuorum ?? capQuorum ?? minQuorum;
-  if (!Number.isSafeInteger(declaredQuorum) || declaredQuorum < 1) {
-    throw new Error(`FastPay committee quorum is invalid (${declaredQuorum})`);
-  }
-  const quorum = Math.max(minQuorum, declaredQuorum);
+  const quorum = committeeQuorum ?? capQuorum ?? minQuorum;
+  if (quorum < minQuorum) throw new Error(`FastPay committee quorum (${quorum}) below BFT minimum (${minQuorum})`);
   if (quorum > validators.length) throw new Error(`FastPay committee quorum (${quorum}) exceeds active validators (${validators.length})`);
 
   const committeeEpochFromCommittee = parseSafeNonNegativeInt(innerCommittee?.committee_epoch ?? committee?.committee_epoch);
@@ -488,7 +524,7 @@ export function buildWrapToFastPay({
   };
 }
 
-export function buildFastPayTransfer({
+function planFastPayTransfer({
   ownerPublicKeyHex,
   recipientPubkeyHex,
   amountAtoms,
@@ -497,15 +533,13 @@ export function buildFastPayTransfer({
   recovery,
   feeAtoms = null,
   quoteFeeAtoms = null,
+  quorumVotes = FASTPAY_DEFAULT_QUORUM,
   memo = null,
   nonce = Date.now() * 1000,
-  everydayBackup,
   keyEpoch = 1,
-  wasm,
 }) {
   if (!ownerPublicKeyHex || !/^[0-9a-f]+$/i.test(ownerPublicKeyHex)) throw new Error('Owner public key hex is required');
   if (!recipientPubkeyHex || !/^[0-9a-f]+$/i.test(recipientPubkeyHex)) throw new Error('Recipient public key hex is required');
-  if (!wasm?.root_wallet_sign_everyday_tx) throw new Error('Wallet WASM Option D signer is unavailable');
   const amount = toBigIntAtoms(amountAtoms, 'transfer amount');
   const memos = normalizeMemos(memo);
   const ownerPk = ownerPublicKeyHex.toLowerCase();
@@ -513,9 +547,6 @@ export function buildFastPayTransfer({
   const explicitFloor = [feeAtoms, quoteFeeAtoms]
     .filter(v => v !== null && v !== undefined)
     .reduce((max, v) => { const n = toBigIntAtoms(v, 'fee', { allowZero: true }); return n > max ? n : max; }, 0n);
-
-  const probeMinFee = fastpayMinimumFeeAtoms({ weightBytes: 9_000, inputs: 1, outputs: 2 });
-  let selection = selectOwnedInputs(ownedObjects, amount + (explicitFloor > probeMinFee ? explicitFloor : probeMinFee));
 
   const buildOrderWithOutputs = (inputs, withChange, feeValue, changeValue) => {
     const outputs = [{ owner_pubkey_hex: recipientPk, value: safeNumberAtom(amount, 'transfer amount'), asset: FASTPAY_ASSET }];
@@ -531,62 +562,52 @@ export function buildFastPayTransfer({
     };
   };
 
-  let draftTwo = buildOrderWithOutputs(selection.inputs, true, 0n, 0n);
-  let feeTwo = fastpayMinimumFeeAtoms({ weightBytes: estimateOrderWeightBytes(draftTwo), inputs: selection.inputs.length, outputs: 2 });
-  if (explicitFloor > feeTwo) feeTwo = explicitFloor;
-
-  let order, finalFee, changeAtoms;
-  if (selection.totalAtoms > amount + feeTwo) {
-    finalFee = feeTwo;
-    changeAtoms = selection.totalAtoms - amount - finalFee;
-    order = buildOrderWithOutputs(selection.inputs, true, finalFee, changeAtoms);
-  } else {
-    const draftOne = buildOrderWithOutputs(selection.inputs, false, 0n, 0n);
-    let feeOne = fastpayMinimumFeeAtoms({ weightBytes: estimateOrderWeightBytes(draftOne), inputs: selection.inputs.length, outputs: 1 });
-    if (explicitFloor > feeOne) feeOne = explicitFloor;
-    if (selection.totalAtoms < amount + feeOne) {
-      selection = selectOwnedInputs(ownedObjects, amount + feeTwo);
-      draftTwo = buildOrderWithOutputs(selection.inputs, true, 0n, 0n);
-      feeTwo = fastpayMinimumFeeAtoms({ weightBytes: estimateOrderWeightBytes(draftTwo), inputs: selection.inputs.length, outputs: 2 });
-      if (explicitFloor > feeTwo) feeTwo = explicitFloor;
-      if (selection.totalAtoms > amount + feeTwo) {
-        finalFee = feeTwo;
-        changeAtoms = selection.totalAtoms - amount - finalFee;
-        order = buildOrderWithOutputs(selection.inputs, true, finalFee, changeAtoms);
-      } else {
-        const retryFeeOne = fastpayMinimumFeeAtoms({
-          weightBytes: estimateOrderWeightBytes(buildOrderWithOutputs(selection.inputs, false, 0n, 0n)),
-          inputs: selection.inputs.length,
-          outputs: 1,
-        });
-        finalFee = selection.totalAtoms - amount;
-        if (finalFee < (explicitFloor > retryFeeOne ? explicitFloor : retryFeeOne)) {
-          throw Object.assign(new Error('Insufficient FastPay balance to cover amount and minimum fee'), { code: 'fastpay_insufficient_balance' });
-        }
-        changeAtoms = 0n;
-        order = buildOrderWithOutputs(selection.inputs, false, finalFee, 0n);
-      }
+  // Adding an input can remove the change-object charge. Start with the
+  // no-change floor and reselect until the actual input count is funded.
+  let requiredFee = explicitFloor;
+  let selection, order, finalFee, changeAtoms;
+  for (;;) {
+    selection = selectOwnedInputs(ownedObjects, amount + requiredFee);
+    const feeFor = outputs => estimateFastPayFeeAtoms({
+      inputs: selection.inputs.length, outputs, quorumVotes, quoteFeeAtoms: explicitFloor,
+      order: buildOrderWithOutputs(selection.inputs, outputs === 2, 0n, 0n),
+    });
+    const remaining = selection.totalAtoms - amount;
+    const withChange = feeFor(2);
+    if (remaining > withChange) {
+      finalFee = withChange;
+      changeAtoms = remaining - finalFee;
     } else {
-      finalFee = selection.totalAtoms - amount;
+      requiredFee = feeFor(1);
+      if (remaining < requiredFee) continue;
+      finalFee = remaining;
       changeAtoms = 0n;
-      order = buildOrderWithOutputs(selection.inputs, false, finalFee, 0n);
     }
+    order = buildOrderWithOutputs(selection.inputs, changeAtoms > 0n, finalFee, changeAtoms);
+    break;
   }
 
+  return { order, inputs: selection.inputs, amountAtoms: amount, feeAtoms: finalFee, changeAtoms };
+}
+
+export function buildFastPayTransfer({ everydayBackup, wasm, maxFeeAtoms = null, ...options }) {
+  if (!wasm?.root_wallet_sign_everyday_tx) throw new Error('Wallet WASM Option D signer is unavailable');
+  const plan = planFastPayTransfer(options);
+  if (maxFeeAtoms != null && plan.feeAtoms > toBigIntAtoms(maxFeeAtoms, 'reviewed fee')) {
+    throw new Error('FastPay fee increased. Review the transfer again.');
+  }
+  const { order } = plan;
   if (typeof wasm.wallet_fastpay_transfer_lock_id === 'function') {
     order.recovery.lock_id = wasm.wallet_fastpay_transfer_lock_id(JSON.stringify(order));
   }
-  const signedOrder = wasm.root_wallet_sign_everyday_tx(everydayBackup, BigInt(keyEpoch), 'fastpay-transfer', JSON.stringify(order));
+  const signedOrder = wasm.root_wallet_sign_everyday_tx(everydayBackup, BigInt(options.keyEpoch ?? 1), 'fastpay-transfer', JSON.stringify(order));
   const { json: signedOrderJson, bytes } = assertFastPayPayloadBound(signedOrder, 'FastPay transfer order');
   return {
+    ...plan,
     family: 'fastpay-transfer',
     order: signedOrder?.order || order,
     signedOrder,
     signedOrderJson,
-    inputs: selection.inputs,
-    amountAtoms: amount,
-    feeAtoms: finalFee,
-    changeAtoms,
     bytes,
   };
 }
@@ -598,6 +619,7 @@ export function buildFastPayMerge({
   recovery,
   feeAtoms = null,
   quoteFeeAtoms = null,
+  quorumVotes = FASTPAY_DEFAULT_QUORUM,
   nonce = Date.now() * 1000,
   everydayBackup,
   keyEpoch = 1,
@@ -621,8 +643,9 @@ export function buildFastPayMerge({
     memos: [],
   });
   const draft = buildOrder(0n, selection.totalAtoms);
-  let minFee = fastpayMinimumFeeAtoms({ weightBytes: estimateOrderWeightBytes(draft), inputs: selection.inputs.length, outputs: 1 });
-  if (explicitFloor > minFee) minFee = explicitFloor;
+  const minFee = estimateFastPayFeeAtoms({
+    order: draft, inputs: selection.inputs.length, outputs: 1, quorumVotes, quoteFeeAtoms: explicitFloor,
+  });
   if (selection.totalAtoms <= minFee) throw new Error('Selected FastPay fragments cannot cover the merge fee');
 
   const mergedAtoms = selection.totalAtoms - minFee;
@@ -653,6 +676,7 @@ export function buildUnwrapFromFastPay({
   recovery,
   feeAtoms = null,
   quoteFeeAtoms = null,
+  quorumVotes = FASTPAY_DEFAULT_QUORUM,
   memo = null,
   nonce = Date.now() * 1000,
   everydayBackup,
@@ -668,9 +692,6 @@ export function buildUnwrapFromFastPay({
     .filter(v => v !== null && v !== undefined)
     .reduce((max, v) => { const n = toBigIntAtoms(v, 'fee', { allowZero: true }); return n > max ? n : max; }, 0n);
 
-  const probeMinFee = fastpayMinimumFeeAtoms({ weightBytes: 5_000, inputs: 1, outputs: 1 });
-  let selection = selectOwnedInputs(ownedObjects, amount + (explicitFloor > probeMinFee ? explicitFloor : probeMinFee));
-
   const buildOrder = (inputs, feeValue) => ({
     domain,
     recovery: { ...recovery, owner_key_epoch: Number(keyEpoch), lock_id: '00'.repeat(48) },
@@ -683,18 +704,14 @@ export function buildUnwrapFromFastPay({
     memos,
   });
 
-  let draft = buildOrder(selection.inputs, 0n);
-  let minFee = fastpayMinimumFeeAtoms({ weightBytes: estimateOrderWeightBytes(draft), inputs: selection.inputs.length, outputs: 1 });
-  if (explicitFloor > minFee) minFee = explicitFloor;
-  if (selection.totalAtoms < amount + minFee) {
+  let selection, minFee = explicitFloor;
+  do {
     selection = selectOwnedInputs(ownedObjects, amount + minFee);
-    draft = buildOrder(selection.inputs, 0n);
-    minFee = fastpayMinimumFeeAtoms({ weightBytes: estimateOrderWeightBytes(draft), inputs: selection.inputs.length, outputs: 1 });
-    if (explicitFloor > minFee) minFee = explicitFloor;
-    if (selection.totalAtoms < amount + minFee) {
-      throw Object.assign(new Error('Insufficient FastPay balance to cover unwrap amount and fee'), { code: 'fastpay_insufficient_balance' });
-    }
-  }
+    minFee = estimateFastPayFeeAtoms({
+      order: buildOrder(selection.inputs, 0n), inputs: selection.inputs.length, outputs: 1,
+      quorumVotes, operation: 'unwrap', quoteFeeAtoms: explicitFloor,
+    });
+  } while (selection.totalAtoms < amount + minFee);
 
   const order = buildOrder(selection.inputs, minFee);
   const changeAtoms = selection.totalAtoms - amount - minFee;
@@ -714,6 +731,24 @@ export function buildUnwrapFromFastPay({
     changeAtoms,
     bytes,
   };
+}
+
+function serializeFastPayCertificate(built, votes, operation) {
+  const certificate = {
+    order: built.signedOrder.order,
+    owner_pubkey_hex: built.signedOrder.owner_pubkey_hex,
+    owner_signature_hex: built.signedOrder.owner_signature_hex,
+    votes,
+  };
+  const { json: certJson, bytes } = checkPayloadSize(certificate, `FastPay ${operation} certificate`, MAX_CERT_JSON_BYTES);
+  // The v1 verifier meters the complete JSON certificate. Fail closed if a
+  // signer or vote format change ever exceeds the pre-signing estimate.
+  const minimum = fastpayMinimumFeeAtoms({
+    weightBytes: built.bytes, fullCertBytes: bytes, quorumVotes: votes.length, operation,
+    inputs: certificate.order.inputs.length, outputs: certificate.order.outputs?.length ?? 0,
+  });
+  if (BigInt(certificate.order.fee) < minimum) throw new Error('FastPay certificate exceeds the signed fee budget');
+  return { certificate, certJson };
 }
 
 async function collectValidatorVotes({ call, method, signedOrderJson, validators, quorum, lockId }) {
@@ -917,7 +952,7 @@ export async function waitForAccountSync({
   }
 }
 
-export async function executeFastPayTransfer({
+async function prepareFastPayTransfer({
   call,
   ownerPublicKeyHex,
   recipientAddress = '',
@@ -925,9 +960,7 @@ export async function executeFastPayTransfer({
   amountAtoms,
   ownedObjects,
   memo = null,
-  everydayBackup,
   keyEpoch = 1,
-  wasm,
 }) {
   let targetPubkey = String(recipientPubkeyHex || '').trim().toLowerCase();
   if (!targetPubkey) {
@@ -951,19 +984,27 @@ export async function executeFastPayTransfer({
     outputsCount: 2,
     memoBytes,
   });
-  const built = buildFastPayTransfer({
-    ownerPublicKeyHex,
-    recipientPubkeyHex: targetPubkey,
-    amountAtoms,
-    ownedObjects,
-    domain: context.domain,
-    recovery: context.recovery,
-    quoteFeeAtoms: context.quoteFeeAtoms,
-    memo: memos.length ? memos : null,
-    everydayBackup,
-    keyEpoch,
-    wasm,
-  });
+  return {
+    context,
+    options: {
+      ownerPublicKeyHex, recipientPubkeyHex: targetPubkey, amountAtoms, ownedObjects, keyEpoch,
+      domain: context.domain, recovery: context.recovery, memo: memos,
+      quoteFeeAtoms: context.quoteFeeAtoms, quorumVotes: context.quorum,
+    },
+  };
+}
+
+// Read-only review uses the same input selection and fee floor as signing.
+export async function quoteFastPayTransfer(args) {
+  const { options, context } = await prepareFastPayTransfer(args);
+  const plan = planFastPayTransfer(options);
+  return { minimum_fee: plan.feeAtoms.toString(), quorum: context.quorum, inputs: plan.inputs.length };
+}
+
+export async function executeFastPayTransfer(args) {
+  const { call, everydayBackup, wasm, maxFeeAtoms } = args;
+  const { options, context } = await prepareFastPayTransfer(args);
+  const built = buildFastPayTransfer({ ...options, everydayBackup, wasm, maxFeeAtoms });
   const lockId = built.order?.recovery?.lock_id || '';
   const { votes } = await collectValidatorVotes({
     call,
@@ -973,13 +1014,7 @@ export async function executeFastPayTransfer({
     quorum: context.quorum,
     lockId,
   });
-  const certificate = {
-    order: built.signedOrder.order,
-    owner_pubkey_hex: built.signedOrder.owner_pubkey_hex,
-    owner_signature_hex: built.signedOrder.owner_signature_hex,
-    votes,
-  };
-  const { json: certJson } = assertFastPayPayloadBound(certificate, 'FastPay transfer certificate');
+  const { certificate, certJson } = serializeFastPayCertificate(built, votes, 'transfer');
   const applyResult = rpcResult(await call('owned_apply_v3', { cert_json: certJson }));
   const txId = typeof wasm?.wallet_fastpay_transfer_certificate_digest === 'function'
     ? wasm.wallet_fastpay_transfer_certificate_digest(certJson)
@@ -1019,6 +1054,7 @@ export async function executeFastPayMerge({
     domain: context.domain,
     recovery: context.recovery,
     quoteFeeAtoms: context.quoteFeeAtoms,
+    quorumVotes: context.quorum,
     everydayBackup,
     keyEpoch,
     wasm,
@@ -1032,13 +1068,7 @@ export async function executeFastPayMerge({
     quorum: context.quorum,
     lockId,
   });
-  const certificate = {
-    order: built.signedOrder.order,
-    owner_pubkey_hex: built.signedOrder.owner_pubkey_hex,
-    owner_signature_hex: built.signedOrder.owner_signature_hex,
-    votes,
-  };
-  const { json: certJson } = assertFastPayPayloadBound(certificate, 'FastPay merge certificate');
+  const { certificate, certJson } = serializeFastPayCertificate(built, votes, 'merge');
   const applyResult = rpcResult(await call('owned_apply_v3', { cert_json: certJson }));
   const txId = typeof wasm?.wallet_fastpay_transfer_certificate_digest === 'function'
     ? wasm.wallet_fastpay_transfer_certificate_digest(certJson)
@@ -1085,6 +1115,7 @@ export async function executeUnwrapFromFastPay({
     domain: context.domain,
     recovery: context.recovery,
     quoteFeeAtoms: context.quoteFeeAtoms,
+    quorumVotes: context.quorum,
     memo: memos.length ? memos : null,
     everydayBackup,
     keyEpoch,
@@ -1099,13 +1130,7 @@ export async function executeUnwrapFromFastPay({
     quorum: context.quorum,
     lockId,
   });
-  const certificate = {
-    order: built.signedOrder.order,
-    owner_pubkey_hex: built.signedOrder.owner_pubkey_hex,
-    owner_signature_hex: built.signedOrder.owner_signature_hex,
-    votes,
-  };
-  const { json: certJson } = assertFastPayPayloadBound(certificate, 'FastPay unwrap certificate');
+  const { certificate, certJson } = serializeFastPayCertificate(built, votes, 'unwrap');
   const applyResult = rpcResult(await call('owned_unwrap_apply_v3', { cert_json: certJson }));
   const txId = typeof wasm?.wallet_fastpay_unwrap_certificate_digest === 'function'
     ? wasm.wallet_fastpay_unwrap_certificate_digest(certJson)

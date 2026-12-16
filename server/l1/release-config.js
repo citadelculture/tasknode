@@ -19,7 +19,7 @@ export function relaySettings(env = process.env) {
 // Only server-side archive/registry reads use this transport. Browser method
 // permissions remain the gateway's narrower existing allowlist.
 export const L1_SERVER_READ_METHODS = new Set([
-  'status', 'account', 'owned_objects', 'asset_info', 'navcoin_bridge_routes',
+  'status', 'account', 'account_tx', 'account_nfts', 'owned_objects', 'asset_info', 'navcoin_bridge_routes',
   'navcoin_bridge_supply_status', 'nav_reserve_proof_status', 'book_offers',
   'blocks', 'batch_archive', 'receipts', 'tx',
 ]);

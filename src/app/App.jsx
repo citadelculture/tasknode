@@ -579,9 +579,11 @@ export function App() {
   useEffect(() => {
     refreshWalletVaultStatus({ preserveUnlock: true });
   }, [refreshWalletVaultStatus]);
+  // Wait for the account snapshot as the network hook can still reflect the previous account.
+  const legacyBalanceEnabled = signedIn && !networkMode.isL1 && appState?.networkMode?.mode === "legacy" && !appState.networkMode.forcedL1Only;
   const refreshWalletBalance = useCallback(
     async ({ force = false, address = linkedWalletAddress } = {}) => {
-      if (!signedIn || !address) return null;
+      if (!legacyBalanceEnabled || !address) return null;
       const accountCapture = { ...accountBoundaryRef.current };
       setAppState((current) => markWalletBalanceChecking(current, address));
       try {
@@ -597,21 +599,19 @@ export function App() {
         return null;
       }
     },
-    [linkedWalletAddress, signedIn]
+    [linkedWalletAddress, legacyBalanceEnabled]
   );
   useEffect(() => {
-    if (!signedIn || !linkedWalletAddress) return undefined;
+    if (!legacyBalanceEnabled || !linkedWalletAddress) return undefined;
     refreshWalletBalance({ force: true, address: linkedWalletAddress });
     const timer = window.setInterval(
       () => refreshWalletBalance({ force: true, address: linkedWalletAddress }),
       WALLET_BALANCE_REFRESH_MS
     );
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [signedIn, linkedWalletAddress, refreshWalletBalance]);
+    return () => window.clearInterval(timer);
+  }, [legacyBalanceEnabled, linkedWalletAddress, refreshWalletBalance]);
   useEffect(() => {
-    if (!signedIn || !linkedWalletAddress || typeof window === "undefined" || !window.EventSource) {
+    if (!legacyBalanceEnabled || !linkedWalletAddress || typeof window === "undefined" || !window.EventSource) {
       return undefined;
     }
     const events = new window.EventSource("/api/events");
@@ -642,7 +642,7 @@ export function App() {
       events.removeEventListener("wallet_activity", handleWalletActivity);
       events.close();
     };
-  }, [signedIn, linkedWalletAddress, refreshWalletBalance]);
+  }, [legacyBalanceEnabled, linkedWalletAddress, refreshWalletBalance]);
 
   useEffect(() => {
     let active = true;

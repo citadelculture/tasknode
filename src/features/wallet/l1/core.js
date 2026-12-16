@@ -11,6 +11,7 @@ import {
   executeUnwrapFromFastPay,
   executeWrapToFastPay,
   fetchOwnedObjects,
+  quoteFastPayTransfer,
   waitForAccountSync,
 } from './lib/fastpay.js';
 import { CHAIN_ID, GENESIS_HASH, PROTOCOL_VERSION } from './lib/utils.js';
@@ -381,11 +382,24 @@ export class L1WalletCore {
       finishSync();
     }
   }
-  async sendFastPay({ to = '', recipientPubkeyHex = '', amountAtoms, memo = null }) {
+  async quoteFastPay({ to, amountAtoms, memo = null }) {
+    this.requireUnlocked();
+    const generation = this.#generation;
+    const call = (method, params) => this.call(method, params);
+    const ownerPublicKeyHex = this.#everydayPublicKeyHex;
+    const ownedObjects = await fetchOwnedObjects(call, { address: this.address, ownerPublicKeyHex });
+    this.assertCurrent(generation);
+    const quote = await quoteFastPayTransfer({
+      call, ownerPublicKeyHex, recipientAddress: to, amountAtoms, ownedObjects, memo, keyEpoch: this.#keyEpoch || 1,
+    });
+    this.assertCurrent(generation);
+    return quote;
+  }
+  async sendFastPay({ to = '', recipientPubkeyHex = '', amountAtoms, memo = null, maxFeeAtoms = null }) {
     const ctx = await this.#prepareEverydayContext();
     const ownedObjects = await fetchOwnedObjects(ctx.call, { address: ctx.address, ownerPublicKeyHex: ctx.ownerPublicKeyHex });
     this.assertCurrent(ctx.generation);
-    const result = await executeFastPayTransfer({ ...ctx, recipientAddress: to, recipientPubkeyHex, amountAtoms, ownedObjects, memo });
+    const result = await executeFastPayTransfer({ ...ctx, recipientAddress: to, recipientPubkeyHex, amountAtoms, ownedObjects, memo, maxFeeAtoms });
     this.assertCurrent(ctx.generation);
     return result;
   }

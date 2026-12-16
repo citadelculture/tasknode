@@ -104,6 +104,7 @@ paths = [
   "server/l1/read-rpc.js",
   "server/l1/relay.js",
   "server/l1/release-config.js",
+  "server/l1/release-config.test.mjs",
   "server/l1/release.test.mjs",
   "server/l1/tx-indexer.js",
   "server/l1/tx-indexer.test.mjs",

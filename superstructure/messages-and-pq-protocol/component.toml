@@ -42,6 +42,7 @@ paths = [
   "server/l1/message-codec.js",
   "server/l1/message-protocol-v5.test.mjs",
   "server/l1/message-protocol.js",
+  "server/l1/message-protocol-option-d-parity.test.mjs",
   "server/l1/pq-routes.js",
   "server/l1/pq-routes.test.mjs",
   "server/repositories/nostr-messages.js",

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { amount } from './format.js';
 import { pftInputAtoms } from './lib/tx-builder.js';
-import { FASTPAY_MAX_INPUTS, OWNED_DEPOSIT_DEFAULT_FEE_ATOMS } from './lib/fastpay.js';
+import { estimateFastPayFeeAtoms, FASTPAY_MAX_INPUTS, OWNED_DEPOSIT_DEFAULT_FEE_ATOMS } from './lib/fastpay.js';
 import { Amount, Notice, Skeleton, Spinner } from './ui.jsx';
 
 export default function FastPayPanel({ client, balances, loading, syncing = false, onRefresh, children }) {
@@ -27,6 +27,9 @@ export default function FastPayPanel({ client, balances, loading, syncing = fals
   const formId = useId();
   const wrap = mode === 'wrap';
   const fee = OWNED_DEPOSIT_DEFAULT_FEE_ATOMS;
+  const inputs = Math.min(FASTPAY_MAX_INPUTS, Math.max(1, objectCount));
+  const unwrapFee = estimateFastPayFeeAtoms({ inputs, operation: 'unwrap' });
+  const mergeFee = estimateFastPayFeeAtoms({ inputs });
   const wrapMax = consensusAtoms > fee ? consensusAtoms - fee : 0n;
   const ready = Boolean(balances) && !loading && !waiting && balances.fastpayAvailable !== false;
   let atoms = null;
@@ -35,7 +38,7 @@ export default function FastPayPanel({ client, balances, loading, syncing = fals
     try {
       atoms = pftInputAtoms(inputAmount.trim());
       if (wrap && BigInt(atoms) > wrapMax) inputError = 'Maximum after the fee is ' + amount(wrapMax) + ' PFT.';
-      if (!wrap && BigInt(atoms) >= fastpayAtoms) inputError = 'Leave enough FastPay PFT for the network fee.';
+      if (!wrap && BigInt(atoms) + unwrapFee > fastpayAtoms) inputError = 'Leave enough FastPay PFT for the network fee.';
     } catch {
       inputError = 'Enter a positive amount with up to six decimal places.';
     }
@@ -52,7 +55,7 @@ export default function FastPayPanel({ client, balances, loading, syncing = fals
   }
 
   function fillMax() {
-    const spendable = wrap ? wrapMax : fastpayAtoms > 2_000n ? fastpayAtoms - 2_000n : 0n;
+    const spendable = wrap ? wrapMax : fastpayAtoms > unwrapFee ? fastpayAtoms - unwrapFee : 0n;
     setInputAmount(amount(spendable, { min: 0 }).replaceAll(',', ''));
   }
 
@@ -84,7 +87,7 @@ export default function FastPayPanel({ client, balances, loading, syncing = fals
     setBusy(true); setStatus(null);
     try {
       const res = await client.mergeFastPay();
-      setStatus({ tone: 'success', text: `Consolidated ${res.mergedCount} FastPay objects into 1 object.` });
+      setStatus({ tone: 'success', text: `Consolidated ${res.mergedCount} FastPay objects into 1 object. Fee ${amount(res.feeAtoms)} PFT.` });
       await onRefresh?.();
     } catch (error) {
       setStatus({ tone: 'danger', text: error?.message || 'FastPay merge failed' });
@@ -152,7 +155,7 @@ export default function FastPayPanel({ client, balances, loading, syncing = fals
               </span>
             </label>
             <div id={formId + '-details'} className="l1-funding-details" aria-live="polite">
-              {wrap && <div><span>Network fee</span><span>{amount(fee)} PFT</span></div>}
+              <div><span>{wrap ? 'Network fee' : 'Estimated network fee'}</span><span>{amount(wrap ? fee : unwrapFee)} PFT</span></div>
               {inputError ? <p className="l1-field-hint is-danger">{inputError}</p> : wrap && (
                 atoms ? <>
                   <div><span>FastPay after</span><strong>{amount(fastpayAtoms + BigInt(atoms))} PFT</strong></div>
@@ -172,7 +175,7 @@ export default function FastPayPanel({ client, balances, loading, syncing = fals
         )}
         {objectCount >= 2 && !mode && (
           <div className="l1-fastpay-merge">
-            <span>{objectCount} FastPay objects</span>
+            <span>{objectCount} FastPay objects · Estimated merge fee {amount(mergeFee)} PFT</span>
             <button type="button" className="l1-link" disabled={busy || !ready} onClick={handleMerge}>
               {busy && <Spinner size={14} />} Merge
             </button>
@@ -182,7 +185,7 @@ export default function FastPayPanel({ client, balances, loading, syncing = fals
 
       {!waiting && !mode && needsMerge && (
         <Notice tone="warning" title="FastPay objects are fragmented">
-          You hold {objectCount} owned objects (transfers use up to {FASTPAY_MAX_INPUTS} inputs). Click Merge to consolidate them in one step.
+          You hold {objectCount} owned objects (transfers use up to {FASTPAY_MAX_INPUTS} inputs). Merge consolidates up to {FASTPAY_MAX_INPUTS} objects at a time.
         </Notice>
       )}
 

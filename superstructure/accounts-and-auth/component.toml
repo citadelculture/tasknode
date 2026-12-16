@@ -73,6 +73,7 @@ paths = [
   "server/account-deletion-state.js",
   "server/account-export-state.js",
   "server/account-export.js",
+  "server/account-export.test.mjs",
   "server/account-identity.js",
   "server/account-password-auth.js",
   "server/account-routes.js",

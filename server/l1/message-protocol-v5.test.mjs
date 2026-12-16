@@ -363,7 +363,7 @@ test("MessageKeyBinding supports Option D ML-DSA-87 + key_epoch and legacy ML-DS
   assert.equal(rollback.reason, "key_epoch_rollback");
 
   // Unknown field appended to MessageKeyBinding is rejected (unsigned field guard)
-  const withUnknownField = Buffer.concat([signed1.bytes, Buffer.from([0x50, 0x01])]); // field 10 varint 1
+  const withUnknownField = Buffer.concat([signed1.bytes, Buffer.from([0x58, 0x01])]); // field 11 varint 1
   const unknownCheck = await verifyMessageKeyBinding(withUnknownField, {
     expectedChainId: CHAIN_ID,
     expectedAccountPubkeyHex: everyday.publicKeyHex,

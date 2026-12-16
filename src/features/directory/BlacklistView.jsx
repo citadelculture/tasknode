@@ -23,13 +23,17 @@ function formatDate(value) {
 
 export function BlacklistView({ accountId }) {
   const [status, setStatus] = useState("loading");
-  const [document, setDocument] = useState({ entries: [], policy: "", count: 0 });
+  const [document, setDocument] = useState({ entries: [], policy: "" });
 
   const load = useCallback(async () => {
     setStatus("loading");
     try {
       const result = await requestJson("/api/directory/blacklist");
-      setDocument({ entries: result.entries || [], policy: result.policy || "", count: result.count || 0 });
+      if (!result.ok || result.body?.ok === false || !Array.isArray(result.body?.entries)) {
+        setStatus("error");
+        return;
+      }
+      setDocument({ entries: result.body.entries, policy: result.body.policy || "" });
       setStatus("ready");
     } catch {
       setStatus("error");
@@ -53,7 +57,7 @@ export function BlacklistView({ accountId }) {
       </header>
       {accountId && <ReinstatementOverrides accountId={accountId} refreshDirectory={load} />}
       {status === "loading" && <div className="directory-empty">Loading blacklist.</div>}
-      {status === "error" && <div className="directory-empty">The blacklist could not be loaded.</div>}
+      {status === "error" && <div role="alert" className="directory-empty">The blacklist could not be loaded.</div>}
       {status === "ready" && document.entries.length === 0 && (
         <div className="directory-empty">No accounts are blacklisted.</div>
       )}

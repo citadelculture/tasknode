@@ -7,6 +7,7 @@ import { startHiveGroupWorker } from "./hive-group-worker.js";
 import { startHiveBoardSecretaryWorker } from "./hive-board-secretary-worker.js";
 import { startHiveGovernanceVastWorker } from "./hive-governance-vast-worker.js";
 import { startBmNarratorWorker } from "./bm-narrator-worker.js";
+import { isTasknodeL1Only } from "./l1/context-pq.js";
 import { startIpfsReplicationWorker } from "./ipfs-replication-worker.js";
 import { startNetworkTaskGenerationWorker } from "./network-task-generation-worker.js";
 import { startPftlCacheRetentionWorker } from "./pftl-cache-maintenance.js";
@@ -33,7 +34,9 @@ function productionMonolithBlocked(role = tasknodeProcessRole()) {
 }
 
 function startPftlWorkers(startOne) {
+  // This process also owns IPFS replication, independent of the legacy cache.
   startOne("ipfs_replication", startIpfsReplicationWorker);
+  if (isTasknodeL1Only()) return;
   startOne("pftl_cache", startPftlCacheWorker);
   startOne("pftl_archive", startPftlArchiveWorker);
   startOne("pftl_cache_watcher", startPftlCacheWatcher);

@@ -1,6 +1,7 @@
 import { databaseEnabled, databaseStatus, poolMetrics } from "./db/pool.js";
 import {
   intEnv,
+  iso,
   summarizeCategories,
   tableMap,
   workerHeartbeatStatus,
@@ -183,9 +184,20 @@ export async function readSystemStatus({
   networkSpendDays = DEFAULT_NETWORK_TASK_SPEND_DAYS,
   boardManagerCostDays = DEFAULT_BOARD_MANAGER_COST_DAYS,
   workerHeartbeatGroup = null,
+  aggregateOnly = false,
 } = {}) {
   const generatedAt = new Date();
   const nowMs = generatedAt.getTime();
+  if (aggregateOnly) {
+    const categories = await categoryItems(await tableMap(), nowMs);
+    const { enabled, durable } = databaseStatus();
+    return {
+      ok: true,
+      generatedAt: generatedAt.toISOString(),
+      database: { enabled, durable },
+      summary: summarizeCategories(categories),
+    };
+  }
   const selfGroup = workerHeartbeatGroup || inferWorkerGroup();
   const workerHeartbeatScope = workerHeartbeatScopeMetadata({ selfGroup });
   const workerHeartbeats = workerHeartbeatStatus(
@@ -267,12 +279,53 @@ async function systemStatusSnapshot(options) {
   return entry.promise;
 }
 
-export async function handleSystemStatusRoute({ json, res, url } = {}) {
+async function isStatusOperator(req, env, getSessionImpl) {
+  if (!req?.headers?.cookie) return false;
+  const accounts = [env.TASKNODE_OPERATOR_ACCOUNT_IDS, env.TASKNODE_ADMIN_ACCOUNT_IDS]
+    .join(",").split(/[,\s]+/).filter(Boolean);
+  if (!accounts.length) return false;
+  // The router passes ServerResponse without its session. Use the same cookie
+  // parser and verified session lookup as the HTTP boundary.
+  const { cookieValue } = await import("./server-http-boundary.js");
+  const { sessionCookieName } = await import("./runtime-store.js");
+  const id = cookieValue(req, sessionCookieName);
+  if (!id) return false;
+  const getSession = getSessionImpl ?? (await import("./repositories/auth-sessions.js")).getSession;
+  const session = await getSession(id);
+  const signedIn = session?.authenticated === true || (session?.authenticated === undefined && session?.status === "signed_in");
+  return signedIn && accounts.includes(session.accountId);
+}
+
+function publicHealth(status) {
+  const summary = {};
+  for (const key of ["ok", "warning", "critical", "unknown", "disabled", "total"]) {
+    const count = status.summary?.[key];
+    summary[key] = Number.isSafeInteger(count) && count >= 0 ? count : 0;
+  }
+  return {
+    ok: status.ok === true,
+    generatedAt: iso(status.generatedAt),
+    database: { enabled: status.database?.enabled === true, durable: status.database?.durable === true },
+    summary,
+  };
+}
+
+export async function handleSystemStatusRoute({
+  json, res, url, env = process.env, getSessionImpl, snapshot = systemStatusSnapshot,
+} = {}) {
   if (url.pathname !== "/api/system/status") return false;
-  const status = await systemStatusSnapshot({
-    networkSpendDays: url.searchParams.get("networkSpendDays") || DEFAULT_NETWORK_TASK_SPEND_DAYS,
-    boardManagerCostDays: url.searchParams.get("boardManagerCostDays") || DEFAULT_BOARD_MANAGER_COST_DAYS,
-  });
-  json(res, 200, status);
+  let body;
+  try {
+    const operator = await isStatusOperator(res?.req, env, getSessionImpl);
+    const status = await snapshot(operator ? {
+      networkSpendDays: url.searchParams.get("networkSpendDays") || DEFAULT_NETWORK_TASK_SPEND_DAYS,
+      boardManagerCostDays: url.searchParams.get("boardManagerCostDays") || DEFAULT_BOARD_MANAGER_COST_DAYS,
+    } : { aggregateOnly: true });
+    body = operator ? status : publicHealth(status);
+  } catch {
+    json(res, 503, { ok: false });
+    return true;
+  }
+  json(res, 200, body);
   return true;
 }

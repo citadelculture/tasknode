@@ -82,6 +82,7 @@ shared_paths = [
   "shared/text-protocol.js",
   "src/api.js",
   "src/app/App.jsx",
+  "src/app/legacy-wallet-polling.test.mjs",
   "src/app/HoodIcon.jsx",
   "src/app/app-shell-shared.jsx",
   "src/extensions/ExtensionSurface.jsx",
