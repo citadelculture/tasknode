@@ -14,6 +14,7 @@ export default function Send({ client }) {
   const [review, setReview] = useState(null); const [busy, setBusy] = useState(false);
   const [wrapping, setWrapping] = useState(false);
   const [error, setError] = useState(''); const [result, setResult] = useState(null);
+  const [payments, setPayments] = useState([]);
   const [available, setAvailable] = useState(null);
   const [fastpayAvailable, setFastpayAvailable] = useState(0n);
   const [laneOverride, setLaneOverride] = useState(''); // '' (auto) | 'fastpay' | 'consensus'
@@ -21,6 +22,32 @@ export default function Send({ client }) {
   const [assetId, setAssetId] = useState(''); const [lines, setLines] = useState([]);
   const line = lines.find(item => item.asset_id === assetId) || null;
   const unit = line ? 'PFUSDC' : 'PFT';
+
+  useEffect(() => {
+    if (!client.unlocked || !client.pendingFastPayTransfers) return undefined;
+    let active = true;
+    client.pendingFastPayTransfers().then(saved => {
+      if (!active || !saved.length) return;
+      setPayments(current => [
+        ...current, ...saved.filter(row => !current.some(payment => payment.txId === row.txId)),
+      ]);
+      for (const row of saved) {
+        void row.applyCompletion?.then(outcome => { if (active) updatePayment(outcome); });
+      }
+    }).catch(() => { if (active) setError('FastPay recovery storage is unavailable.'); });
+    return () => { active = false; };
+  }, [client]);
+
+  function updatePayment({ txId, status }) {
+    setPayments(current => current.map(payment => payment.txId === txId ? { ...payment, status, applyCompletion: undefined } : payment));
+  }
+  async function retryApply(txId) {
+    if (busy) return;
+    setBusy(true); setError('');
+    try { updatePayment(await client.retryFastPayApply(txId)); }
+    catch { setError('Could not verify the saved payment. Keep this browser’s recovery data and try again later.'); }
+    finally { setBusy(false); }
+  }
 
   async function loadBalances() {
     const value = await client.getBalances();
@@ -41,7 +68,7 @@ export default function Send({ client }) {
     void load();
     return () => { active = false; clearTimeout(timer); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, result]);
+  }, [client, result, payments]);
 
   let parsedAtoms = 0n;
   try { if (amount.trim()) parsedAtoms = BigInt(pftInputAtoms(amount.trim())); } catch { parsedAtoms = 0n; }
@@ -102,16 +129,11 @@ export default function Send({ client }) {
           maxFeeAtoms: approved.quote.minimum_fee,
           memo: approved.intent.memo ? { ptrV5DataHex: approved.intent.memo } : null,
         });
-        setResult({
-          txId: res.txId,
-          lane: 'fastpay',
-          unit: 'PFT',
-          amount: approved.intent.amount,
-          fee: String(res.feeAtoms),
-          votesCount: res.votes?.length || 0,
-          senderDelta: String(-BigInt(approved.intent.amount) - BigInt(res.feeAtoms)),
-          receiverDelta: approved.intent.amount,
-        });
+        const payment = { txId: res.txId, status: res.status, certified: res.status === 'certified',
+          amount: approved.intent.amount, to: approved.intent.to };
+        setPayments(current => [payment, ...current.filter(item => item.txId !== res.txId)]);
+        if (res.applyCompletion) void res.applyCompletion.then(updatePayment);
+        setAmount(''); setMemoHex('');
         return;
       }
       if (approved.intent.kind === 'asset') {
@@ -141,7 +163,7 @@ export default function Send({ client }) {
   return <div className="l1-view l1-split is-even">
     <Card className="l1-ticket">
       <CardHead eyebrow="Transfer" title={`Send ${unit}`}>
-        {!line && <Badge tone={lane === 'fastpay' ? 'accent' : 'neutral'}>{lane === 'fastpay' ? 'FastPay · sub-second' : 'L1 Consensus'}</Badge>}
+        {!line && <Badge tone={lane === 'fastpay' ? 'accent' : 'neutral'}>{lane === 'fastpay' ? 'FastPay' : 'L1 Consensus'}</Badge>}
       </CardHead>
       <form style={{ display: 'grid', gap: 14 }} onSubmit={event => { event.preventDefault(); if (!busy) void quote(); }}>
         <label className="l1-field"><span>Asset</span><select aria-label="Asset to send" value={assetId} disabled={busy} onChange={e => { setAssetId(e.target.value); setReview(null); }}>
@@ -150,7 +172,7 @@ export default function Send({ client }) {
         {!line && <div className="l1-field">
           <span className="l1-field-label">Payment lane</span>
           <div className="l1-seg" role="radiogroup" aria-label="Payment lane">
-            <label><input type="radio" name="pft-lane" value="fastpay" checked={lane === 'fastpay'} disabled={busy} onChange={() => { setLaneOverride('fastpay'); setReview(null); }} /><span><Zap size={13} aria-hidden /> FastPay (sub-second)</span></label>
+            <label><input type="radio" name="pft-lane" value="fastpay" checked={lane === 'fastpay'} disabled={busy} onChange={() => { setLaneOverride('fastpay'); setReview(null); }} /><span><Zap size={13} aria-hidden /> FastPay</span></label>
             <label><input type="radio" name="pft-lane" value="consensus" checked={lane === 'consensus'} disabled={busy} onChange={() => { setLaneOverride('consensus'); setReview(null); }} /><span>L1 Consensus</span></label>
           </div>
           <span className="l1-field-hint">
@@ -159,12 +181,12 @@ export default function Send({ client }) {
           </span>
         </div>}
         {!line && lane === 'fastpay' && fastpayShortfall > 0n && <Notice tone="info" title="FastPay balance is low" action={canQuickWrap ? <button type="button" className="l1-btn is-sm is-accent" disabled={wrapping || busy} onClick={quickWrapFromL1}>{wrapping ? <Spinner size={13} /> : <ArrowDownToLine size={13} aria-hidden />}Wrap from L1</button> : null}>
-          {canQuickWrap ? <>Wrap <Amount atoms={fastpayShortfall} unit="PFT" /> from your L1 Consensus balance for instant delivery, or switch to L1 Consensus.</> : 'Switch to L1 Consensus or wrap PFT into FastPay first.'}
+          {canQuickWrap ? <>Wrap <Amount atoms={fastpayShortfall} unit="PFT" /> from your L1 Consensus balance to use FastPay, or switch to L1 Consensus.</> : 'Switch to L1 Consensus or wrap PFT into FastPay first.'}
         </Notice>}
         <label className="l1-field"><span>Recipient</span><input aria-label="Recipient pf address" placeholder="pf…" spellCheck={false} autoComplete="off" className="l1-mono-input" value={to} disabled={busy} onChange={e => { setTo(e.target.value); setReview(null); }} />
           {recipientLooksWrong && <span className="l1-field-hint is-danger">A Post Fiat address starts with pf followed by 64 hex characters (or 40 for legacy addresses).</span>}</label>
         <label className="l1-field"><span>Amount</span><span className="l1-input-wrap"><input aria-label={`${unit} amount`} inputMode="decimal" placeholder="0.00" value={amount} disabled={busy} onChange={e => { setAmount(e.target.value); setReview(null); }} /><span className="l1-input-suffix">{unit}</span></span>
-          <span className="l1-field-hint"><span>{line ? <>Available <Amount atoms={line.balance} unit="PFUSDC" /></> : lane === 'fastpay' ? <>FastPay available <Amount atoms={fastpayAvailable} unit="PFT" /></> : available != null ? <>Available <Amount atoms={available} unit="PFT" /></> : ''}</span><span>{lane === 'fastpay' ? 'Sub-second quorum finality' : 'Fee quoted before you confirm'}</span></span></label>
+          <span className="l1-field-hint"><span>{line ? <>Available <Amount atoms={line.balance} unit="PFUSDC" /></> : lane === 'fastpay' ? <>FastPay available <Amount atoms={fastpayAvailable} unit="PFT" /></> : available != null ? <>Available <Amount atoms={available} unit="PFT" /></> : ''}</span><span>{lane === 'fastpay' ? 'Validator quorum' : 'Fee quoted before you confirm'}</span></span></label>
         {!line && lane === 'fastpay' && <Details summary="Optional pf.ptr v5 memo">
           <label className="l1-field"><span>Memo hex (up to 256 bytes)</span><input aria-label="FastPay memo hex" placeholder="0a2401551220…" spellCheck={false} autoComplete="off" className="l1-mono-input" value={memoHex} disabled={busy} onChange={e => { setMemoHex(e.target.value); setReview(null); }} /></label>
         </Details>}
@@ -173,10 +195,10 @@ export default function Send({ client }) {
       {error && <div style={{ marginTop: 14 }}><Notice tone="danger" role="alert">{error}</Notice></div>}
     </Card>
     <div className="l1-stack">
-      {!review && !result && !busy && <Card><Empty icon={ArrowUpRight} title="Review before anything is signed">Enter a recipient and amount. You will see the lane, network fee, and total before confirming.</Empty></Card>}
+      {!payments.length && !review && !result && !busy && <Card><Empty icon={ArrowUpRight} title="Review before anything is signed">Enter a recipient and amount. You will see the lane, network fee, and total before confirming.</Empty></Card>}
       {busy && !result && <Card><p className="l1-status-line" role="status"><Spinner />Waiting for wallet operation…</p></Card>}
       {review && <Card className="l1-review" aria-label="Review transfer">
-        <CardHead eyebrow={review.intent.kind === 'fastpay' ? 'FastPay · sub-second' : `Send ${review.intent.unit || 'PFT'}`} title="Review and confirm"><button type="button" className="l1-btn is-sm is-ghost" onClick={() => setReview(null)} disabled={busy}>Discard</button></CardHead>
+        <CardHead eyebrow={review.intent.kind === 'fastpay' ? 'FastPay' : `Send ${review.intent.unit || 'PFT'}`} title="Review and confirm"><button type="button" className="l1-btn is-sm is-ghost" onClick={() => setReview(null)} disabled={busy}>Discard</button></CardHead>
         <dl className="l1-summary">
           <div><dt>Lane</dt><dd>{review.intent.kind === 'fastpay' ? `FastPay (${review.quote.quorum} votes)` : 'L1 Consensus'}</dd></div>
           <div><dt>To</dt><dd><Mono value={review.intent.to} head={8} tail={6} /></dd></div>
@@ -186,19 +208,35 @@ export default function Send({ client }) {
         </dl>
         <button type="button" className="l1-btn is-primary is-lg is-block" disabled={busy} onClick={send}>Confirm and send {review.intent.unit || 'PFT'}</button>
       </Card>}
+      {payments.map(payment => <Card key={payment.txId} className="l1-review" aria-label="FastPay payment">
+        <div role="status">
+          <h4>{payment.status === 'applied' ? 'Spendable' : payment.status === 'certified' ? 'Final (certified)'
+            : payment.status === 'stalled' ? 'Stalled apply recovery' : 'Sent via FastPay'}</h4>
+          {payment.amount && <p><Amount atoms={payment.amount} unit="PFT" /> to <Mono value={payment.to} head={8} tail={6} /></p>}
+          {payment.status === 'certified' && <p>The proxy saved your payment. The recipient’s funds and your change cannot be spent until validators apply it.</p>}
+          {payment.status === 'applied' && <p>Validators confirmed the payment. The recipient can spend the funds and you can spend your change. Balances may take a moment to refresh.</p>}
+          {payment.status === 'finalized' && <p>The proxy returned an apply response. Check Activity for balance changes.</p>}
+          {payment.status === 'stalled' && <>
+            <p>{payment.certified ? 'Your payment is final (certified).' : 'Your browser saved a certificate. The proxy’s confirmation is unknown.'} Spendability is unconfirmed. Do not send again.</p>
+            <button type="button" className="l1-btn is-sm is-accent" disabled={busy} onClick={() => retryApply(payment.txId)}>Retry apply</button>
+            <p className="l1-muted">Retry uses the same certificate without signing another payment.</p>
+          </>}
+        </div>
+        <div className="l1-row"><span>Certificate</span><IdChip value={payment.txId} label="certificate digest" /></div>
+      </Card>)}
       {result && <Card className="l1-review" aria-label="Transfer result"><div className="l1-outcome">
         <div className="l1-outcome-head">
           <span className={`l1-outcome-icon ${result.pendingBalances || !matched ? 'is-warning' : ''}`}>{result.pendingBalances ? <Spinner size={22} /> : matched ? <CircleCheck size={22} aria-hidden /> : <TriangleAlert size={22} aria-hidden />}</span>
-          <div><h4>{result.pendingBalances ? 'Accepted — checking balances' : result.lane === 'fastpay' ? 'Sent via FastPay' : 'Sent'}</h4><p>{result.lane === 'fastpay' ? `Finalized by ${result.votesCount} validator votes.` : 'Accepted execution receipt from the chain.'}</p></div>
+          <div><h4>{result.pendingBalances ? 'Accepted — checking balances' : 'Sent'}</h4><p>Accepted execution receipt from the chain.</p></div>
         </div>
         {result.pendingBalances ? <p className="l1-muted">Receipt accepted; balance changes still unverified.</p> : <>
           <div className="l1-deltas">
             <div className="l1-delta is-down"><small>Your balance</small><span><Amount atoms={result.senderDelta} unit={result.unit || 'PFT'} sign /></span></div>
             <div className="l1-delta is-up"><small>Recipient balance</small><span><Amount atoms={result.receiverDelta} unit={result.unit || 'PFT'} sign /></span></div>
           </div>
-          <Notice tone={matched ? 'success' : 'warning'}>{matched ? (result.lane === 'fastpay' ? 'FastPay certificate finalized and applied.' : result.unit ? 'Both balance changes match the payment.' : 'Both balance changes match the payment and fee.') : 'Balance changes differ from the expected payment; inspect activity.'}</Notice>
+          <Notice tone={matched ? 'success' : 'warning'}>{matched ? (result.unit ? 'Both balance changes match the payment.' : 'Both balance changes match the payment and fee.') : 'Balance changes differ from the expected payment; inspect activity.'}</Notice>
         </>}
-        <div className="l1-row"><span className="l1-muted l1-small">{result.lane === 'fastpay' ? 'Certificate' : 'Receipt'}</span><IdChip value={result.txId} label="transaction id" /></div>
+        <div className="l1-row"><span className="l1-muted l1-small">Receipt</span><IdChip value={result.txId} label="transaction id" /></div>
       </div></Card>}
     </div>
   </div>;

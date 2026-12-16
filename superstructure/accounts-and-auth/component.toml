@@ -108,6 +108,7 @@ paths = [
   "server/repositories/accounts.js",
   "server/repositories/auth-challenges.js",
   "server/repositories/auth-sessions.js",
+  "server/session-invalidation.js",
   "server/repositories/auth-state-migration.js",
   "server/repositories/collaboration-proofs.js",
   "server/repositories/device-account-sets.js",

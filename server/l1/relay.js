@@ -32,7 +32,7 @@ async function readJson(req, maxBytes = 16384) {
 // No user wallet keys, governance methods or arbitrary destinations exist here. One service key
 // may be configured: the NFT migration issuer, which can only mint into the migrated-NFT
 // collection and only after this host has itself seen the owner's burn on the old chain.
-export function createRelayServer(env = process.env, injectedRead, injectedNftMigration) {
+export function createRelayServer(env = process.env, injectedRead, injectedNftMigration, timing = values => console.info(JSON.stringify(values))) {
   const settings = relaySettings({ ...env, L1_RELAY_URL: env.L1_RELAY_PUBLIC_ORIGIN });
   if (!settings || !env.L1_WALLET_PROXY_URL || !env.L1_WALLET_PROXY_ORIGIN
       || (!env.L1_WALLET_PROXY_TOKEN && !env.L1_WALLET_PROXY_TOKEN_FILE)) throw Error('L1 relay configuration incomplete');
@@ -46,7 +46,9 @@ export function createRelayServer(env = process.env, injectedRead, injectedNftMi
   const gateway = registerL1Gateway(inner, {
     env: { ...env, L1_RELAY_URL: '', TASKNODE_L1_ENABLED: 'true', TASKNODE_PUBLIC_URL: settings.origin },
     getSession: async () => ({ accountId: 'relay-service', authenticated: true }),
-    cookieValue: () => '', json, readJson, recoverSubmit: null,
+    cookieValue: () => '', json, readJson, recoverSubmit: null, relayCredential: settings.token,
+    // The inner gateway calls this numeric-only sink only with L1_LATENCY_DEBUG.
+    timing: ({ at_ms, gateway_forward_ms }) => timing({ at_ms, relay_hop_ms: gateway_forward_ms }),
   });
   // The coin list is read here, beside the validators, and kept warm so the public site gets it in one request.
   const registry = () => injectedRead ? Promise.reject(Error('unavailable')) : getNavcoinRegistry({ ...env, L1_RELAY_URL: '' });

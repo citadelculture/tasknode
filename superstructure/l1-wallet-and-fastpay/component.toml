@@ -14,6 +14,9 @@ proof_not_applicable = "The browser depends on WASM and node responses. No proof
 [spec]
 path = "docs/specs/l1-wallet-and-fastpay.md"
 
+[[docs]]
+path = "docs/specs/l1-gateway-wallet-latency-v1.md"
+
 [assurance]
 required = ["spec-fact-check", "code-review"]
 
@@ -35,6 +38,7 @@ path = "docs/wiki/architecture/encryption.md"
 [code]
 paths = [
   "docs/specs/l1-wallet-and-fastpay.md",
+  "docs/specs/l1-gateway-wallet-latency-v1.md",
   "docs/wiki/surfaces/wallet.md",
   "scripts/l1-derive-master-seed.py",
   "scripts/realtime-wallet-events-smoke.mjs",

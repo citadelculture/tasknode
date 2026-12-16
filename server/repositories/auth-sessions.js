@@ -1,6 +1,7 @@
+import { invalidateSessions } from "../session-invalidation.js";
 import { createHash, randomUUID } from "node:crypto";
 import { accountIdentityProfile } from "../account-identity.js";
-import { databaseEnabled, query } from "../db/pool.js";
+import { afterCommandCommit, databaseEnabled, query } from "../db/pool.js";
 import {
   createAccountSession as createRuntimeAccountSession,
   createDevSession as createRuntimeDevSession,
@@ -142,6 +143,7 @@ export async function destroySession(sessionId = "") {
       RETURNING token_hash`,
     [tokenHash(sessionId)]
   );
+  afterCommandCommit(() => invalidateSessions({ sessionId }));
   return result.rowCount > 0;
 }
 
@@ -158,6 +160,7 @@ export async function revokeSessionsForAccount({ accountId = "", exceptSessionId
         AND ($2 = '' OR token_hash <> $2)`,
     [normalized, exceptHash]
   );
+  afterCommandCommit(() => invalidateSessions({ accountId: normalized, exceptSessionId }));
   return { revoked: result.rowCount, adapter: "postgres" };
 }
 

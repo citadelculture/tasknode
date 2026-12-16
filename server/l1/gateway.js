@@ -11,8 +11,9 @@ import { createSubmitRecovery } from './submit-recovery.js';
 import { createProfileHandler } from './navcoin-profile.js';
 
 import { L1_READ_METHODS, L1_SUBMIT_METHODS } from '../../src/features/wallet/l1/lib/rpc-methods.js';
+import { signedIn, socketSession } from './gateway-session.js';
+
 const MAX_BYTES = 1024 * 1024;
-const signedIn = session => Boolean(session?.accountId && (session?.authenticated === true || session?.status === 'signed_in'));
 const sameOrigin = (req, env) => req.headers.origin === requestOriginFromBoundary(req, env);
 export async function readProxyToken(env = process.env) {
   let token = String(env.L1_WALLET_PROXY_TOKEN || '').trim();
@@ -53,10 +54,17 @@ function validateRequest(request) {
     || !['string', 'number'].includes(typeof request.id)
     || typeof request.method !== 'string' || !request.params || Array.isArray(request.params) || typeof request.params !== 'object') return 'l1_invalid_request';
   if (!L1_READ_METHODS.has(request.method) && !L1_SUBMIT_METHODS.has(request.method)) return 'l1_method_not_allowed';
-  if (findCustodyMaterial(request.params).length) return 'l1_custody_material_rejected';
+  if (findCustodyMaterial(request).length) return 'l1_custody_material_rejected';
   return null;
 }
-export function registerL1Gateway(server, { getSession, getTerminalSession = null, sessionCookieName, cookieValue, json, readJson, env = process.env, recoverSubmit = createSubmitRecovery(env) }) {
+export function registerL1Gateway(server, { getSession, getTerminalSession = null, sessionCookieName, cookieValue, json, readJson, env = process.env, recoverSubmit = createSubmitRecovery(env),
+  now = () => performance.now(), relayCredential = '', timing = values => console.info(JSON.stringify(values)) }) {
+  const parallel = env.L1_GATEWAY_PARALLEL === 'true';
+  const debug = env.L1_LATENCY_DEBUG === 'true';
+  const ttl = parallel ? Math.max(0, Math.min(5000, Number(env.L1_GATEWAY_SESSION_TTL_MS ?? 5000) || 0)) : 0;
+  const size = Number(env.L1_GATEWAY_COMMITTEE_SIZE ?? 25);
+  const committeeSize = Number.isInteger(size) && size >= 1 && size <= 25 ? size : 25;
+  const maxFrames = parallel ? Math.max(32, 2 * committeeSize + 16) : 32;
   const enabled = l1Enabled(env);
   const relay = enabled ? relaySettings(env) : null;
   const solanaOrigin = enabled && !relay ? solanaWithdrawalOrigin(env) : null;
@@ -126,62 +134,149 @@ export function registerL1Gateway(server, { getSession, getTerminalSession = nul
     if (!enabled || req.url !== '/api/l1/rpc') { reject('404 Not Found'); return; }
     void (async () => {
       if (!sameOrigin(req, env)) { reject('403 Forbidden'); return; }
-      const session = await authenticate(req);
-      if (!signedIn(session)) { reject('401 Unauthorized'); return; }
+      let client;
+      const revoke = () => client?.close(1008, 'L1 session changed');
+      const auth = socketSession({ sessionId: cookieValue(req, sessionCookieName), getSession, ttl, now, revoke });
+      socket.once('close', auth.stop);
+      const session = await auth.check();
+      if (!auth.valid(session)) { reject('401 Unauthorized'); return; }
       if (!relay && !env.L1_WALLET_PROXY_URL) { reject('503 Service Unavailable'); return; }
       const upstreamUrl = proxyWebSocketUrl(relay ? `${relay.origin}/api/l1/rpc` : env.L1_WALLET_PROXY_URL);
       const authentication = await credentials;
       if (!authentication) { reject('503 Service Unavailable'); return; }
+      if (!auth.valid(session)) { reject('401 Unauthorized'); return; }
       const proxyToken = authentication.token;
-      wss.handleUpgrade(req, socket, head, client => {
+      const secrets = new Set();
+      for (const value of [proxyToken, relay?.token, relayCredential].filter(Boolean)) {
+        secrets.add(value);
+        secrets.add(JSON.stringify(value).slice(1, -1));
+      }
+      const unsafe = text => {
+        for (const value of secrets) if (text.includes(value)) return true;
+        return false;
+      };
+      wss.handleUpgrade(req, socket, head, ws => {
+        client = ws;
         sessions.add(client);
         const upstream = new WebSocket(upstreamUrl, { maxPayload: MAX_BYTES, handshakeTimeout: 10000,
           ...(relay ? { origin: relay.origin, headers: { Authorization: `Bearer ${relay.token}` } } : proxyOrigin ? { origin: proxyOrigin } : {}) });
-        let queue = Promise.resolve();
-        const submissions = new Map();
+        const pending = new Map(), submissions = new Map();
         const opened = new Promise((resolve, rejectOpen) => { upstream.once('open', resolve); upstream.once('error', rejectOpen); });
         opened.catch(() => {});
-        const stop = () => { submissions.clear(); sessions.delete(client); if (upstream.readyState === WebSocket.CONNECTING) upstream.terminate(); else upstream.close(); };
+        const stop = () => {
+          pending.clear(); submissions.clear(); sessions.delete(client);
+          if (upstream.readyState === WebSocket.CONNECTING) upstream.terminate();
+          else upstream.close();
+        };
         client.on('close', stop);
         client.on('error', stop);
         upstream.on('error', () => client.close(1011, 'L1 proxy unavailable'));
         upstream.on('close', () => client.close(1011, 'L1 proxy disconnected'));
-        const current = async () => { const latest = await authenticate(req); return signedIn(latest) && latest.accountId === session.accountId; };
+        function respond(payload, lease) {
+          if (unsafe(payload) || findCustodyMaterial(payload).length) { client.close(1011, 'Unsafe L1 proxy response'); return; }
+          if (!auth.valid(lease)) { revoke(); return; }
+          if (client.readyState === WebSocket.OPEN) client.send(payload);
+        }
         upstream.on('message', data => {
           void (async () => {
-            if (!await current()) { client.close(1008, 'L1 session changed'); return; }
             let payload = data.toString();
-            if ((proxyToken && payload.includes(proxyToken)) || (relay && payload.includes(relay.token))) { client.close(1011, 'Unsafe L1 proxy response'); return; }
-            const response = JSON.parse(payload), submitted = submissions.get(response.id);
-            submissions.delete(response.id);
-            if (submitted && submitted.method.startsWith('mempool_submit_') && response.ok === false && response.error?.code === 'proxy_connection_error' && recoverSubmit) {
-              const recovered = await recoverSubmit(submitted).catch(() => null);
-              if (!await current()) { client.close(1008, 'L1 session changed'); return; }
+            const response = JSON.parse(payload);
+            // Check both the original wire text and decoded JSON escapes.
+            if (unsafe(payload) || unsafe(JSON.stringify(response))) { client.close(1011, 'Unsafe L1 proxy response'); return; }
+            const entry = pending.get(response.id);
+            if (entry && (!entry.sent || entry.responding)) { client.close(1011, 'Unexpected L1 response'); return; }
+            if (entry) entry.responding = true;
+            // Reuse a still-current inbound lease. Pushes and late replies
+            // must obtain their own, including after a slow recovery.
+            let lease = ttl && auth.valid(entry?.lease) ? entry.lease : await auth.check();
+            if (!auth.valid(lease)) { revoke(); return; }
+            if (entry?.recoverable && response.ok === false && response.error?.code === 'proxy_connection_error' && recoverSubmit) {
+              const recovered = await recoverSubmit(entry.recoverable).catch(() => null);
+              lease = await auth.check();
               if (recovered) payload = JSON.stringify({ version: response.version, id: response.id, ok: true, result: recovered });
             }
-            if (client.readyState === WebSocket.OPEN) client.send(payload);
+            if (entry) {
+              pending.delete(response.id);
+              if (entry.group && --entry.group.count === 0) submissions.delete(entry.group.key);
+              else entry.group?.targets.delete(entry.target);
+            }
+            respond(payload, lease);
           })().catch(() => client.close(1011, 'L1 session unavailable'));
         });
-        let queued = 0;
+
+        // A signed order is one submission. Only distinct validator targets
+        // for those exact bytes may share its slot. Every frame owns an id.
+        function reserve(request, entry) {
+          if (!L1_SUBMIT_METHODS.has(request.method)) return true;
+          const { method, params } = request;
+          const vote = parallel && (method === 'owned_sign_v3' || method === 'owned_unwrap_sign_v3')
+            && typeof params.order_json === 'string' && params.order_json
+            && typeof params.validator_id === 'string' && params.validator_id
+            && Object.keys(params).length === 2;
+          const key = vote ? method + '\0' + params.order_json : Symbol();
+          let group = submissions.get(key);
+          if (!group) {
+            if (submissions.size >= 8) return false;
+            group = { key, count: 0, targets: new Set() };
+            submissions.set(key, group);
+          }
+          if (group.count >= committeeSize || group.targets.has(params.validator_id)) return false;
+          entry.target = params.validator_id;
+          entry.group = group;
+          group.targets.add(entry.target);
+          group.count++;
+          if (method.startsWith('mempool_submit_')) entry.recoverable = request;
+          return true;
+        }
+        let serial = Promise.resolve(), queued = 0;
         client.on('message', (data, binary) => {
-          if (binary || ++queued > 32) { client.close(1008, 'Invalid L1 request'); return; }
-          queue = queue.then(async () => {
-            if (!await current()) { client.close(1008, 'L1 session changed'); return; }
-            let request;
-            try { request = JSON.parse(data.toString()); } catch { client.close(1008, 'Invalid L1 JSON'); return; }
-            const error = validateRequest(request);
-            if (error) { client.send(JSON.stringify({ version: 'postfiat-local-rpc-v1', id: request?.id ?? null, ok: false, error: { code: error, message: error } })); return; }
-            await opened;
-            if (!await current() || client.readyState !== WebSocket.OPEN) { client.close(1008, 'L1 session changed'); return; }
-            if (submissions.has(request.id)) { client.close(1008, 'Duplicate L1 request id'); return; }
-            if (L1_SUBMIT_METHODS.has(request.method)) {
-              if (submissions.size >= 8) { client.close(1008, 'Too many pending submissions'); return; }
-              submissions.set(request.id, request);
-            }
-            // Rebuild the envelope: browser-supplied proxy credentials and unknown fields never pass through.
-            upstream.send(JSON.stringify({ version: request.version, id: request.id, method: request.method, params: request.params,
-              ...(proxyToken ? { proxy_auth_token: proxyToken } : {}) }));
-          }).catch(() => client.close(1011, 'L1 gateway unavailable')).finally(() => { queued -= 1; });
+          if (client.readyState !== WebSocket.OPEN) return;
+          if (binary || ++queued + pending.size > maxFrames) { client.close(1008, 'Invalid L1 request'); return; }
+          const start = performance.now();
+          const forward = async () => {
+            let reserved = false;
+            try {
+              let authMs = 0;
+              if (!parallel) {
+                const first = performance.now();
+                if (!auth.valid(await auth.check())) { revoke(); return; }
+                authMs = performance.now() - first;
+              }
+              let request;
+              try { request = JSON.parse(data.toString()); } catch { client.close(1008, 'Invalid L1 JSON'); return; }
+              const error = validateRequest(request);
+              if (pending.has(request?.id)) { client.close(1008, 'Duplicate L1 request id'); return; }
+              const entry = {};
+              if (!error) {
+                if (!reserve(request, entry)) { client.close(1008, 'Too many pending submissions'); return; }
+                pending.set(request.id, entry);
+                queued--; reserved = true;
+                await opened;
+              }
+              const authStart = performance.now();
+              const lease = await auth.check();
+              authMs += performance.now() - authStart;
+              if (error) {
+                const id = ['string', 'number'].includes(typeof request?.id) ? request.id : null;
+                respond(JSON.stringify({ version: 'postfiat-local-rpc-v1', id, ok: false, error: { code: error, message: error } }), lease);
+                return;
+              }
+              const payload = JSON.stringify({ version: request.version, id: request.id, method: request.method, params: request.params,
+                ...(proxyToken ? { proxy_auth_token: proxyToken } : {}) });
+              if (!auth.valid(lease)) { revoke(); return; }
+              if (client.readyState !== WebSocket.OPEN || upstream.readyState !== WebSocket.OPEN) return;
+              entry.lease = lease;
+              entry.sent = true;
+              upstream.send(payload);
+              if (debug) {
+                const elapsed = performance.now() - start;
+                timing({ at_ms: Date.now(), gateway_auth_ms: authMs, gateway_forward_ms: elapsed });
+              }
+            } finally { if (!reserved) queued--; }
+          };
+          const fail = () => client.close(1011, 'L1 gateway unavailable');
+          if (parallel) void forward().catch(fail);
+          else serial = serial.then(forward).catch(fail);
         });
       });
     })().catch(() => reject('503 Service Unavailable'));

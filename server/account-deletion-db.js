@@ -1,4 +1,5 @@
-import { databaseEnabled, transaction } from "./db/pool.js";
+import { invalidateSessions } from "./session-invalidation.js";
+import { afterCommandCommit, databaseEnabled, transaction } from "./db/pool.js";
 import {
   buildAccountDeletionAuditRecord,
   insertAccountDeletionAuditRecord,
@@ -50,7 +51,7 @@ export async function deleteAccountDatabaseData({
   insertAuditImpl = insertAccountDeletionAuditRecord,
 } = {}) {
   if (!databaseReady) return { enabled: false, skipped: true };
-  return transactionImpl(async (client) => {
+  const result = await transactionImpl(async (client) => {
     const auditRecord = buildAccountDeletionAuditRecord({
       account,
       accountId,
@@ -114,4 +115,6 @@ export async function deleteAccountDatabaseData({
       walletInitiationGrants: grants.rowCount,
     };
   });
+  afterCommandCommit(() => invalidateSessions({ accountId }));
+  return result;
 }

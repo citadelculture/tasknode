@@ -2,6 +2,8 @@
 
 ## Where this lives in the app
 
+[Payment latency and certificate recovery](l1-gateway-wallet-latency-v1.md)
+
 The sidebar **Wallet** action calls `openWalletSummary` in `src/app/App.jsx`.
 It opens `#wallet` in both modes, subject to the Legacy unlock prompt.
 `#l1-wallet` is also a direct L1 entry when the feature is enabled.

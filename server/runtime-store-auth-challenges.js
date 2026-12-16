@@ -1,3 +1,4 @@
+import { invalidateSessions } from "./session-invalidation.js";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 
 function hashEquals(left, right) {
@@ -163,6 +164,7 @@ export function createRuntimeAuthChallengeStore({ state, saveState } = {}) {
   function destroySession(sessionId) {
     if (!sessionId || !state.sessions[sessionId]) return false;
     delete state.sessions[sessionId];
+    invalidateSessions({ sessionId });
     saveState();
     return true;
   }
@@ -182,6 +184,7 @@ export function createRuntimeAuthChallengeStore({ state, saveState } = {}) {
       if (session?.deviceAccountSetId !== setId) continue;
       if (accountId && session.accountId !== accountId) continue;
       delete state.sessions[sessionId];
+      invalidateSessions({ sessionId });
       revoked += 1;
     }
     if (revoked) saveState();
@@ -194,6 +197,7 @@ export function createRuntimeAuthChallengeStore({ state, saveState } = {}) {
     for (const [sessionId, session] of Object.entries(state.sessions)) {
       if (session?.accountId !== accountId || sessionId === exceptSessionId) continue;
       delete state.sessions[sessionId];
+      invalidateSessions({ sessionId });
       revoked += 1;
     }
     if (revoked) saveState();

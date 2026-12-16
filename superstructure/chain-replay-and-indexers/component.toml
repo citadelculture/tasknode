@@ -92,6 +92,8 @@ paths = [
   "server/l1/cutover-gate-pr6a.test.mjs",
   "server/l1/gateway-recovery.test.mjs",
   "server/l1/gateway.js",
+  "server/l1/gateway-session.js",
+  "server/l1/gateway-latency.test.mjs",
   "server/l1/history-port-archive.js",
   "server/l1/history-port-collector.js",
   "server/l1/history-port-safety.test.mjs",

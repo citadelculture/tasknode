@@ -1,7 +1,8 @@
+import { invalidateSessions } from "../session-invalidation.js";
 import { createHash, randomUUID } from "node:crypto";
 import { accountIdentityProfile, normalizeHiveHandle, providerAliasDefaults } from "../account-identity.js";
 import { accountDeletionAuditSnapshot } from "../account-deletion-audit.js";
-import { databaseEnabled, query, transaction } from "../db/pool.js";
+import { afterCommandCommit, databaseEnabled, query, transaction } from "../db/pool.js";
 import {
   findAccountByEmail as findRuntimeByEmail,
   findAccountByHandle as findRuntimeByHandle,
@@ -552,7 +553,10 @@ export async function absorbEmptyDuplicateAccount(options = {}) {
     }
     return { ok: true, mergeEventId, sourceAccountId, targetAccountId, moved, account: publicAccount(target) };
   });
-  if (result.ok) await refreshRuntimeCache([sourceAccountId, targetAccountId]);
+  if (result.ok) {
+    afterCommandCommit(() => invalidateSessions({ accountId: sourceAccountId }));
+    await refreshRuntimeCache([sourceAccountId, targetAccountId]);
+  }
   return result;
 }
 
@@ -919,7 +923,10 @@ export async function recoverSplitProviderAccount(options = {}) {
     }
     return { ...preview, dryRun: false, mergeEventId, moved: metadata.moved };
   });
-  if (!dryRun && !result.alreadyMerged) await refreshRuntimeCache();
+  if (!dryRun && !result.alreadyMerged) {
+    afterCommandCommit(() => invalidateSessions({ accountId: sourceAccountId }));
+    await refreshRuntimeCache();
+  }
   return result;
 }
 

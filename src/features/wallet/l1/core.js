@@ -12,6 +12,7 @@ import {
   executeWrapToFastPay,
   fetchOwnedObjects,
   quoteFastPayTransfer,
+  retryFastPayApply,
   waitForAccountSync,
 } from './lib/fastpay.js';
 import { CHAIN_ID, GENESIS_HASH, PROTOCOL_VERSION } from './lib/utils.js';
@@ -62,6 +63,7 @@ export class L1WalletCore {
   #pendingBalanceSync = null;
   #balanceSyncEpoch = 0;
   #pendingUnwrap = null;
+  #applying = new Map();
   #balanceSyncReleases = new Set();
   #appointing = null;
   #generation = 0;
@@ -334,7 +336,10 @@ export class L1WalletCore {
     return {
       generation,
       wasm,
-      call: (method, params, timeoutMs) => this.call(method, params, timeoutMs),
+      call: (method, params, timeoutMs) => {
+        this.assertCurrent(generation);
+        return this.call(method, params, timeoutMs);
+      },
       address: this.address,
       ownerPublicKeyHex: this.#everydayPublicKeyHex,
       everydayBackup: this.#everydayBackup,
@@ -399,8 +404,38 @@ export class L1WalletCore {
     const ctx = await this.#prepareEverydayContext();
     const ownedObjects = await fetchOwnedObjects(ctx.call, { address: ctx.address, ownerPublicKeyHex: ctx.ownerPublicKeyHex });
     this.assertCurrent(ctx.generation);
-    const result = await executeFastPayTransfer({ ...ctx, recipientAddress: to, recipientPubkeyHex, amountAtoms, ownedObjects, memo, maxFeeAtoms });
+    const result = await executeFastPayTransfer({
+      ...ctx, recipientAddress: to, recipientPubkeyHex, amountAtoms, ownedObjects, memo, maxFeeAtoms,
+      certificateFinalityMode: import.meta.env?.VITE_FASTPAY_CERTIFICATE_FINALITY === 'true',
+    });
     this.assertCurrent(ctx.generation);
+    if (result.applyCompletion) {
+      this.#applying.set(result.txId, result.applyCompletion);
+      void result.applyCompletion.then(() => this.#applying.delete(result.txId));
+    }
+    return result;
+  }
+  async pendingFastPayTransfers() {
+    this.requireUnlocked();
+    const generation = this.#generation;
+    const { pendingTransfers } = await import('./lib/fastpay-finality.js');
+    this.assertCurrent(generation);
+    return pendingTransfers(this.#everydayPublicKeyHex).map(txId => {
+      const applyCompletion = this.#applying.get(txId);
+      return { txId, status: applyCompletion ? 'certified' : 'stalled', certified: Boolean(applyCompletion), applyCompletion };
+    });
+  }
+  async retryFastPayApply(txId) {
+    this.requireUnlocked();
+    const generation = this.#generation;
+    const ownerPublicKeyHex = this.#everydayPublicKeyHex;
+    const wasm = await initWasm();
+    const call = (method, params, timeoutMs) => {
+      this.assertCurrent(generation);
+      return this.call(method, params, timeoutMs);
+    };
+    const result = await retryFastPayApply({ call, wasm, ownerPublicKeyHex, txId });
+    this.assertCurrent(generation);
     return result;
   }
   async mergeFastPay() {

@@ -8,6 +8,8 @@ const commandTransaction = new AsyncLocalStorage();
 // flag prevents deferred jobs from retaining a released transaction connection.
 export function transactionCommand(work, { statementTimeoutMs: requestedTimeout } = {}) {
   const commandTimeout = requestedTimeout === undefined ? statementTimeoutMs : Math.min(15_000, Math.max(500, Number(requestedTimeout) || statementTimeoutMs));
+  const outer = commandTransaction.getStore();
+  const afterCommit = [];
   return transaction(async (client) => {
     await client.query("SELECT set_config('statement_timeout', $1, true)", [String(commandTimeout)]);
     // pg starts query_timeout when a query is submitted, including time spent
@@ -23,7 +25,7 @@ export function transactionCommand(work, { statementTimeoutMs: requestedTimeout 
       pending = result.catch(() => {});
       return result;
     };
-    const scope = { client: scopedClient, active: true };
+    const scope = { client: scopedClient, active: true, afterCommit };
     try {
       return await commandTransaction.run(scope, () => work(scopedClient));
     } finally {
@@ -32,7 +34,19 @@ export function transactionCommand(work, { statementTimeoutMs: requestedTimeout 
       // this connection. Detached later work must use a fresh pool connection.
       await pending;
     }
+  }).then(result => {
+    if (outer?.active) outer.afterCommit.push(...afterCommit);
+    else for (const notify of afterCommit) notify();
+    return result;
   });
+}
+
+// Repository writes may share a command transaction. Publish revocation only
+// once a fresh connection can see it, before returning to the caller.
+export function afterCommandCommit(notify) {
+  const scope = commandTransaction.getStore();
+  if (scope?.active) scope.afterCommit.push(notify);
+  else notify();
 }
 
 const { Pool } = pg;

@@ -1,5 +1,6 @@
+import { invalidateSessions } from "../session-invalidation.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { databaseEnabled, query, transaction } from "../db/pool.js";
+import { afterCommandCommit, databaseEnabled, query, transaction } from "../db/pool.js";
 import {
   attachRuntimeSessionToDeviceAccountSet,
   revokeRuntimeSessionsForDeviceAccountSet,
@@ -231,7 +232,8 @@ export async function removeDeviceAccount({ token = "", accountId = "" } = {}) {
     const sessions = revokeRuntimeSessionsForDeviceAccountSet({ setId: set.setId, accountId: normalized });
     return { ok: true, setId: set.setId, revokedSessions: sessions.revoked };
   }
-  return transaction(async (client) => {
+  const hashes = new Set();
+  const outcome = await transaction(async (client) => {
     const result = await client.query(
       `UPDATE device_account_set_members SET revoked_at = now()
         WHERE set_id = $1 AND account_id = $2 AND revoked_at IS NULL
@@ -241,11 +243,14 @@ export async function removeDeviceAccount({ token = "", accountId = "" } = {}) {
     if (!result.rows[0]) return { ok: false, error: "account_switch_membership_required" };
     const sessions = await client.query(
       `UPDATE auth_sessions SET revoked_at = now()
-        WHERE device_account_set_id = $1 AND account_id = $2 AND revoked_at IS NULL`,
+        WHERE device_account_set_id = $1 AND account_id = $2 AND revoked_at IS NULL RETURNING token_hash`,
       [set.setId, normalized]
     );
+    for (const row of sessions.rows) hashes.add(row.token_hash);
     return { ok: true, setId: set.setId, revokedSessions: sessions.rowCount };
   });
+  if (hashes.size) afterCommandCommit(() => invalidateSessions({ hashes }));
+  return outcome;
 }
 
 export async function attachSessionToDeviceAccountSet({ sessionId = "", setId = "" } = {}) {
@@ -267,14 +272,18 @@ export async function revokeDeviceAccountSet({ token = "" } = {}) {
     const sessions = revokeRuntimeSessionsForDeviceAccountSet({ setId: set.setId });
     return { ok: true, revokedSessions: sessions.revoked };
   }
-  return transaction(async (client) => {
+  const hashes = new Set();
+  const outcome = await transaction(async (client) => {
     await client.query("UPDATE device_account_sets SET revoked_at = now() WHERE set_id = $1", [set.setId]);
     const sessions = await client.query(
-      "UPDATE auth_sessions SET revoked_at = now() WHERE device_account_set_id = $1 AND revoked_at IS NULL",
+      "UPDATE auth_sessions SET revoked_at = now() WHERE device_account_set_id = $1 AND revoked_at IS NULL RETURNING token_hash",
       [set.setId]
     );
+    for (const row of sessions.rows) hashes.add(row.token_hash);
     return { ok: true, revokedSessions: sessions.rowCount };
   });
+  if (hashes.size) afterCommandCommit(() => invalidateSessions({ hashes }));
+  return outcome;
 }
 
 export async function __resetRuntimeDeviceAccountSetsForTests() {

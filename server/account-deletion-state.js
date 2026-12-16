@@ -1,3 +1,4 @@
+import { invalidateSessions } from "./session-invalidation.js";
 import { createHash, randomUUID } from "node:crypto";
 import { buildAccountDeletionAuditRecord } from "./account-deletion-audit.js";
 
@@ -60,6 +61,8 @@ export function deleteRuntimeAccountDataForState({
     accountDeletionAudit: 0,
   };
 
+  invalidateSessions({ accountId: normalizedAccountId });
+  if (actorSessionId) invalidateSessions({ sessionId: actorSessionId });
   if (account) {
     state.accountDeletionAudit.push(buildAccountDeletionAuditRecord({
       account,

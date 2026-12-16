@@ -323,7 +323,7 @@ export function validateCommitteeAndCapabilities({ committee, capabilities, chai
   if (!domain || domain.chain_id !== chainId || domain.genesis_hash !== genesisHash || Number(domain.protocol_version) !== Number(protocolVersion)) {
     throw new Error(`FastPay recovery domain does not match ${chainId}`);
   }
-  if (committee?.active === false) {
+  if (committee?.active === false || committee?.committee?.active === false) {
     throw new Error('FastPay recovery committee is not active');
   }
   const innerCommittee = committee?.committee && typeof committee.committee === 'object'
@@ -751,7 +751,7 @@ function serializeFastPayCertificate(built, votes, operation) {
   return { certificate, certJson };
 }
 
-async function collectValidatorVotes({ call, method, signedOrderJson, validators, quorum, lockId }) {
+async function collectValidatorVotes({ call, method, signedOrderJson, validators, quorum, lockId, verifyVote }) {
   const votes = [];
   const failures = [];
   const seen = new Set();
@@ -794,7 +794,8 @@ async function collectValidatorVotes({ call, method, signedOrderJson, validators
           if (settled) return;
           const sig = String(resp?.result?.signature_hex || '').trim().toLowerCase();
           const voterId = String(resp?.result?.validator_id || validator.validatorId).trim();
-          if (resp?.ok && voterId === validator.validatorId && memberIds.has(voterId) && isValidVoteSignatureHex(sig, validator.publicKeyHex)) {
+          if (resp?.ok && voterId === validator.validatorId && memberIds.has(voterId) && isValidVoteSignatureHex(sig, validator.publicKeyHex)
+              && (!verifyVote || (resp.result.validator_id === voterId && verifyVote(voterId, sig)))) {
             if (!seen.has(voterId)) {
               seen.add(voterId);
               votes.push({ validator_id: voterId, signature_hex: sig });
@@ -833,7 +834,7 @@ async function fetchFastPayContext(call, { operation, ownerPublicKeyHex, inputsC
   const committee = rpcResult(committeeResp);
   const validated = validateCommitteeAndCapabilities({ committee, capabilities });
   const quoteFeeAtoms = quoteResp?.ok ? quoteFloorOrZero(quoteResp.result) : 0n;
-  return { ...validated, quoteFeeAtoms };
+  return { ...validated, quoteFeeAtoms, durable: capabilities.durable_enqueue === true };
 }
 
 export async function executeWrapToFastPay({
@@ -1001,26 +1002,43 @@ export async function quoteFastPayTransfer(args) {
   return { minimum_fee: plan.feeAtoms.toString(), quorum: context.quorum, inputs: plan.inputs.length };
 }
 
+export async function retryFastPayApply({ call, wasm, ownerPublicKeyHex, txId, storage }) {
+  const [caps, committee] = await Promise.all([call('owned_recovery_capabilities', {}), call('fastpay_recovery_committee', {})]);
+  const context = validateCommitteeAndCapabilities({ capabilities: rpcResult(caps), committee: rpcResult(committee) });
+  const { replayTransfer } = await import('./fastpay-finality.js');
+  return replayTransfer({ call, wasm, ownerPublicKeyHex, txId, storage, context });
+}
+
 export async function executeFastPayTransfer(args) {
   const { call, everydayBackup, wasm, maxFeeAtoms } = args;
   const { options, context } = await prepareFastPayTransfer(args);
+  const finality = args.certificateFinalityMode === true ? await import('./fastpay-finality.js') : null;
   const built = buildFastPayTransfer({ ...options, everydayBackup, wasm, maxFeeAtoms });
   const lockId = built.order?.recovery?.lock_id || '';
+  const verifyVote = finality?.voteVerifier(built.order, context);
+  if (finality && context.durable) {
+    if (typeof wasm.wallet_fastpay_transfer_certificate_digest !== 'function'
+        || typeof wasm.wallet_verify_fastpay_apply_ack !== 'function'
+        || typeof wasm.wallet_fastpay_transfer_lock_id !== 'function') throw Error('FastPay verifier unavailable');
+    finality.checkRecoveryStorage(built.signedOrder.owner_pubkey_hex, built.bytes + context.quorum * VOTE_OVERHEAD, args.storage);
+  }
   const { votes } = await collectValidatorVotes({
     call,
-    method: 'owned_sign_v3',
+    method: 'owned_sign_v3', verifyVote,
     signedOrderJson: built.signedOrderJson,
     validators: context.validators,
     quorum: context.quorum,
     lockId,
   });
   const { certificate, certJson } = serializeFastPayCertificate(built, votes, 'transfer');
-  const applyResult = rpcResult(await call('owned_apply_v3', { cert_json: certJson }));
   const txId = typeof wasm?.wallet_fastpay_transfer_certificate_digest === 'function'
     ? wasm.wallet_fastpay_transfer_certificate_digest(certJson)
     : lockId;
+  const outcome = finality && context.durable
+    ? await finality.enqueueTransfer({ call, wasm, context, certificate, certJson, txId, storage: args.storage })
+    : { status: 'finalized', applyResult: rpcResult(await call('owned_apply_v3', { cert_json: certJson })) };
   return {
-    status: 'finalized',
+    ...outcome,
     lane: 'fastpay',
     txId,
     lockId,
@@ -1029,7 +1047,6 @@ export async function executeFastPayTransfer(args) {
     changeAtoms: built.changeAtoms,
     votes,
     certificate,
-    applyResult,
   };
 }
 
