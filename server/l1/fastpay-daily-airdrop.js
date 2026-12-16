@@ -74,7 +74,7 @@ export async function issueDailyAirdropViaFastPay({
       code: "daily_airdrop_l1_wallet_required",
       status: 409,
       submissionAttempted: false,
-      actionRequired: "Link an Option D postfiat-testnet-1 wallet in the Wallet tab before receiving L1 daily airdrops.",
+      actionRequired: `Link an Option D ${fastpayDriver.chainId || DEFAULT_FASTPAY_CHAIN_ID} wallet in the Wallet tab before receiving L1 daily airdrops.`,
     });
     throw error;
   }

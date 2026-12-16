@@ -26,6 +26,7 @@ try {
   await page.getByText('B23 is retired', { exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Review buy offer', exact: true }).count(), 0);
   await page.evaluate(() => window.galleryFixture.home());
+  await page.locator('.l1-holdings summary').click();
   await page.locator('.l1-asset').filter({hasText: 'Retired · historical NAV excluded'}).waitFor();
   await page.getByRole('button', { name: 'Explore NAVCoins', exact: true }).first().waitFor();
   await page.screenshot({ path: `${evidence}/registry-home.png`, fullPage: true });

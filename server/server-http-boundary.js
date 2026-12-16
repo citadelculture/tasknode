@@ -1,3 +1,4 @@
+import { CHAIN_ID as L1_CHAIN_ID } from "../shared/l1-domain.js";
 import { DEFAULT_NOSTR_RELAYS, hiveRelayLists, ownedWriteTransport } from "./hive-relay-config.js";
 import { createReadStream, existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
@@ -111,7 +112,7 @@ export function runtimeConfig() {
     siteOrigin: process.env.VITE_SITE_ORIGIN || process.env.TASKNODE_PUBLIC_URL || "",
     pftlExplorerUrl: process.env.VITE_PFTL_EXPLORER_URL || process.env.PFTL_EXPLORER_URL || "",
     l1ExplorerUrl: process.env.VITE_L1_EXPLORER_URL || process.env.L1_EXPLORER_URL || "",
-    l1ChainId: process.env.TASKNODE_L1_CHAIN_ID || "postfiat-testnet-1",
+    l1ChainId: L1_CHAIN_ID,
     pftlWssUrl: process.env.VITE_PFTL_WSS_URL || "",
     analyticsEnabled: process.env.VITE_ANALYTICS_ENABLED !== "false",
     posthogHost: process.env.VITE_POSTHOG_HOST || process.env.POSTHOG_UI_HOST || "",

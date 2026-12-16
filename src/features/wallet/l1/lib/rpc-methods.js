@@ -19,6 +19,7 @@ export const L1_SUBMIT_METHODS = new Set([
   'mempool_submit_fastlane_primary_finality',
   'owned_sign_v3',
   'owned_apply_v3',
+  'owned_certify_v3',
   'owned_unwrap_sign_v3',
   'owned_unwrap_apply_v3',
 ]);

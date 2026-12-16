@@ -344,3 +344,24 @@ test('RpcClient onReconnect and onDisconnect fire only for opened sockets and cl
   );
 });
 
+
+test('FastPay order and certificate limits apply to UTF-8 bytes before dispatch', async () => {
+  await withFakeWebSocket(ws => {
+    ws.sendImpl = raw => {
+      const { id, params } = JSON.parse(raw);
+      ws.deliver({ id, ok: true, result: Buffer.byteLength(params.cert_json) });
+    };
+    queueMicrotask(() => ws.open());
+  }, async ({ instances }) => {
+    const rpc = new RpcClient('ws://fixture.invalid/api/l1/rpc');
+    try {
+      await assert.rejects(rpc.call('owned_sign_v3', { order_json: 'é'.repeat(65537) }), /order_too_large/);
+      await assert.rejects(rpc.call('owned_apply_v3', { cert_json: 'x'.repeat(524289) }), /certificate_too_large/);
+      assert.equal(instances.length, 0);
+      for (const [method, size] of [['owned_apply_v3', 178635], ['owned_unwrap_apply_v3', 173498], ['owned_certify_v3', 524288]]) {
+        const cert_json = JSON.stringify({ data: 'a'.repeat(size - 11) });
+        assert.equal((await rpc.call(method, { cert_json })).result, size);
+      }
+    } finally { rpc.close(); }
+  });
+});

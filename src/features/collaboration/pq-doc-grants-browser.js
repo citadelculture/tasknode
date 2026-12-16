@@ -1,6 +1,7 @@
 // Browser-safe PQ Docs Library & Prompts key-wrapping companion built on
 // zero-dependency shared/l1-message-protocol.js and lazily loaded PQ primitives.
 // Wire-compatible byte-for-byte with server/l1/pq-doc-grants.js.
+import { CHAIN_ID as PQ_DOC_GRANT_CHAIN_ID } from "../../../shared/l1-domain.js";
 import { canonicalJson } from "../../../shared/canonical-json.js";
 import {
   AEAD_KEY_BYTES,
@@ -39,7 +40,7 @@ import {
 
 export const PQ_DOC_GRANT_VERSION = 2;
 export const PQ_DOC_GRANT_ENC = "ENC_XWING_XCHACHA20P1305_MLDSA87";
-export const PQ_DOC_GRANT_CHAIN_ID = "postfiat-testnet-1";
+export { PQ_DOC_GRANT_CHAIN_ID };
 const ROOT_DOC_SCHEMA = ["pf", "docs", "root_key", "v1"].join(".");
 export const PQ_DOC_GRANT_SCHEMA = Object.freeze({
   ROOT_KEY: ROOT_DOC_SCHEMA,

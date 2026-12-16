@@ -1,3 +1,4 @@
+import { CHAIN_ID as L1_CHAIN_ID } from "../shared/l1-domain.js";
 import { handleAgentRelease } from "./agent-install.js";
 import { listPromptDevices, revokePromptDevice } from "./repositories/prompt-devices.js";
 import { getDocsAccount } from "./repositories/collaboration.js";
@@ -71,7 +72,7 @@ export async function agentAccountIdentity({ accountId = "", githubUsername = ""
   if (networkResult.ok && networkResult.snapshot) {
     const isL1 = networkResult.snapshot.mode === NETWORK_MODES.L1_TESTNET_1;
     networkMode = isL1 ? NETWORK_MODES.L1_TESTNET_1 : NETWORK_MODES.LEGACY;
-    chainId = isL1 ? (networkResult.snapshot.chainId || networkResult.snapshot.l1ChainId || "postfiat-testnet-1") : LEGACY_CHAIN_ID;
+    chainId = isL1 ? (networkResult.snapshot.chainId || networkResult.snapshot.l1ChainId || L1_CHAIN_ID) : LEGACY_CHAIN_ID;
     if (isL1) {
       activeWalletAddress = networkResult.snapshot.l1WalletLinked && networkResult.snapshot.l1Address
         ? String(networkResult.snapshot.l1Address)

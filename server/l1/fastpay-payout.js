@@ -199,7 +199,7 @@ function defaultRawCidv1PinFn(env) {
 // Crash-safe FastPay payout driver (Option D ML-DSA-87 + key_epoch + pf<64-hex> default;
 // preserves backward compatibility when legacy ML-DSA-65 signer options are passed):
 // 1. Persists (payout_id, object_id, order_hash, signed_order_bytes) BEFORE validator submission.
-// 2. Enforces fast-lanes-v1.md v1.2 bounds (N<=7/q=5, max 16 inputs, 131,072 B cap, Sui fee floor).
+// 2. Checks committee, input, signed order and fee limits before submission.
 // 3. Retries ALWAYS query / resubmit the EXACT persisted order_hash (zero equivocation, zero double-pay).
 // 4. Falls back to consensus payment_v2 only when switched on and only after the FastPay lock is proved cancelled.
 // 5. Async IPFS raw-CIDv1 pinning runs in parallel so IPFS I/O never stalls FastPay finality.
@@ -499,6 +499,7 @@ export function createFastPayPayoutDriver({
             memos,
           };
           const minimum = fastpayMinimumFeeAtoms({
+            committeeSize, quorum: committeeQuorum,
             weightBytes: ownedTransferV3SigningBytes(draft).length,
             inputsConsumed: draft.inputs.length,
             outputsCreated: outputs.length,

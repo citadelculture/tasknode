@@ -1,9 +1,10 @@
+import { CHAIN_ID as DEFAULT_L1_CHAIN_ID } from "../../shared/l1-domain.js";
 export const NETWORK_MODES = Object.freeze({
   LEGACY: "legacy",
   L1_TESTNET_1: "l1_testnet_1",
 });
 
-export const DEFAULT_L1_CHAIN_ID = "postfiat-testnet-1";
+export { DEFAULT_L1_CHAIN_ID };
 export const LEGACY_CHAIN_ID = "postfiatd";
 
 export function normalizeNetworkModeValue(value) {

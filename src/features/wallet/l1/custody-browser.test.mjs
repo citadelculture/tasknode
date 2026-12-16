@@ -12,7 +12,7 @@ try {
  await page.getByLabel('Wallet passphrase',{exact:true}).fill('synthetic-test-only-passphrase');
  await page.getByRole('button',{name:'Create L1 wallet',exact:true}).click();
  await page.getByTestId('l1-address').waitFor();
- const address=await page.getByTestId('l1-address').textContent();assert.match(address,/^pf[0-9a-f]{40}$/);
+ const address=await page.getByTestId('l1-address').textContent();assert.match(address,/^pf[0-9a-f]{64}$/);
  await page.screenshot({path:EVIDENCE+'/custody.png'});
  await page.reload();
  await page.getByRole('button',{name:'Unlock L1 wallet',exact:true}).waitFor();
@@ -21,5 +21,5 @@ try {
  await page.getByTestId('l1-address').waitFor();
  assert.equal(await page.getByTestId('l1-address').textContent(),address);
  assert.deepEqual(errors,[]);
- console.log('PASS: served page creates devnet-2 pf address with real WASM; encrypted IndexedDB vault unlocks to same address after reload. Synthetic account only.');
+ console.log('PASS: served page creates Option D pf address with real WASM; encrypted IndexedDB vault unlocks to same address after reload. Synthetic account only.');
 } finally {await browser.close();}

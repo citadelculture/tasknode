@@ -141,9 +141,9 @@ test("Option D ML-DSA-87 + key_epoch + pf<64-hex> + postfiat-testnet-1 envelope,
   assert.equal(pinned.cid, expectedCid);
   assert.equal(pinnedCalls.length, 1);
 
-  // Enforce fast-lanes-v1.md v1.2 bounds: N <= 7, q = 5, max 16 inputs, 131,072 B cap, Sui fee floor
+  // Legacy 5/7 committee remains valid under the expanded bounds.
   assert.equal(validateFastPayCommitteeBounds({ committeeSize: 7, quorum: 5 }).quorum, 5);
-  assert.throws(() => validateFastPayCommitteeBounds({ committeeSize: 8, quorum: 6 }), /fastpay_committee_exceeds_option_d_cap/);
+  assert.throws(() => validateFastPayCommitteeBounds({ committeeSize: 26, quorum: 18 }), /fastpay_committee_exceeds_option_d_cap/);
   assert.throws(() => validateFastPayCommitteeBounds({ committeeSize: 7, quorum: 4 }), /fastpay_committee_quorum_invalid/);
 
   const store = new InMemoryFastPayPayoutStore([
@@ -166,7 +166,7 @@ test("Option D ML-DSA-87 + key_epoch + pf<64-hex> + postfiat-testnet-1 envelope,
     },
   });
 
-  // >16 inputs rejected before submission
+  // >64 inputs rejected before submission
   await assert.rejects(
     () =>
       driver.executePayout({
@@ -180,7 +180,7 @@ test("Option D ML-DSA-87 + key_epoch + pf<64-hex> + postfiat-testnet-1 envelope,
           version: 1,
         })),
       }),
-    /fastpay_order_inputs_exceed_cap:17/
+    /fastpay_order_inputs_exceed_cap:65/
   );
 
   // Normal Option D payout succeeds and satisfies 131,072 B cap and Sui minimum fee floor

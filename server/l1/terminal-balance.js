@@ -2,9 +2,9 @@
 // `/api/terminal/tasknode/balance`, with clean fallback to legacy `fetchPftBalance`
 // when no Option D L1 wallet is linked and legacy mode is still enabled.
 
+import { configuredL1ChainId } from "../../shared/l1-domain.js";
 import { isOptionDAddress } from "../../shared/l1-message-protocol.js";
 import {
-  DEFAULT_OPTION_D_CHAIN_ID,
   getLinkedL1Wallet,
 } from "../repositories/account-wallets.js";
 import WebSocket from "ws";
@@ -201,14 +201,14 @@ function sumOwnedPftObjects(rows = []) {
 export async function fetchOptionDL1UnifiedBalance({
   l1Address = "",
   everydayPubkeyHex = "",
-  chainId = DEFAULT_OPTION_D_CHAIN_ID,
+  chainId = "",
   env = process.env,
   rpc = null,
   fetchImpl = fetch,
   now = () => Date.now(),
 } = {}) {
   const cleanAddress = safeText(l1Address, 120).toLowerCase();
-  const cleanChain = safeText(chainId || env?.TASKNODE_L1_CHAIN_ID || DEFAULT_OPTION_D_CHAIN_ID, 80) || DEFAULT_OPTION_D_CHAIN_ID;
+  const cleanChain = safeText(chainId, 80) || configuredL1ChainId(env);
   if (!isOptionDAddress(cleanAddress)) {
     return {
       ok: false,
@@ -307,7 +307,7 @@ export async function resolveTerminalBalance({
   rpc = null,
   fetchImpl = fetch,
 } = {}) {
-  const chainId = safeText(env?.TASKNODE_L1_CHAIN_ID || DEFAULT_OPTION_D_CHAIN_ID, 80) || DEFAULT_OPTION_D_CHAIN_ID;
+  const chainId = configuredL1ChainId(env);
   let accountOnL1 = env?.TASKNODE_L1_ONLY === "true";
   let explicitlyLegacy = false;
   if (networkMode) {

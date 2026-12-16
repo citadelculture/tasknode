@@ -66,6 +66,8 @@ paths = [
   "server/wallet-initiation-grants-db.js",
   "server/wallet-send.js",
   "shared/l1-everyday-key.js",
+  "shared/fastpay-protocol.js",
+  "shared/l1-domain.js",
   "shared/l1-unified-kdf.js",
   "src/app/NetworkMode.jsx",
   "src/app/NetworkModeUi.jsx",

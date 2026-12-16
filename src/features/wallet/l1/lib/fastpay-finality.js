@@ -1,3 +1,4 @@
+import { MAX_CERT_JSON_BYTES } from '../../../../../shared/fastpay-protocol.js';
 import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { assertNoCustodyMaterial } from './custody-boundary.js';
 import { rpcResult } from './rpc-client.js';
@@ -54,9 +55,15 @@ export function voteVerifier(order, { validators }) {
   const message = transferSigningBytes(order);
   const unique = new Set(validators.map(v => v.publicKeyHex));
   if (unique.size !== validators.length) throw Error('Duplicate FastPay validator key');
-  const keys = new Map(validators.map(v => [v.validatorId, bytes(v.publicKeyHex, 1952)]));
+  const keys = new Map(validators.map(({ validatorId, publicKeyHex }) => {
+    const algorithm = publicKeyHex.length === ml_dsa87.lengths.publicKey * 2 ? ml_dsa87 : ml_dsa65;
+    return [validatorId, { algorithm, key: bytes(publicKeyHex, algorithm.lengths.publicKey) }];
+  }));
   return (id, signature) => {
-    try { return keys.has(id) && ml_dsa65.verify(bytes(signature, 3309), message, keys.get(id), { context: voteContext }); }
+    const member = keys.get(id);
+    if (!member) return false;
+    const { algorithm, key } = member;
+    try { return algorithm.verify(bytes(signature, algorithm.lengths.signature), message, key, { context: voteContext }); }
     catch { return false; }
   };
 }
@@ -148,15 +155,15 @@ export async function enqueueTransfer({ call, wasm, certificate, context, certJs
 export async function replayTransfer({ call, wasm, context, ownerPublicKeyHex, txId, storage = globalThis.localStorage }) {
   const key = prefix(ownerPublicKeyHex) + txId;
   const certJson = storage.getItem(key);
-  if (!digestPattern.test(txId) || !certJson || certJson.length > 1024 * 1024) throw Error('Missing saved FastPay certificate');
+  if (!digestPattern.test(txId) || !certJson || utf8(certJson).length > MAX_CERT_JSON_BYTES) throw Error('Missing saved FastPay certificate');
   assertNoCustodyMaterial(certJson);
   const { order, owner_pubkey_hex: owner, owner_signature_hex: signature, votes } = JSON.parse(certJson);
   if (owner !== ownerPublicKeyHex || !sameDomain(order.domain, context.domain)
       || order.recovery.committee_epoch !== context.recovery.committee_epoch
       || wasm.wallet_fastpay_transfer_certificate_digest(certJson) !== txId
       || wasm.wallet_fastpay_transfer_lock_id(JSON.stringify(order)) !== order.recovery.lock_id
-      || !Array.isArray(votes) || votes.length !== context.quorum
-      || new Set(votes.map(v => v.validator_id)).size !== context.quorum) throw Error('Saved FastPay certificate does not match this wallet or committee');
+      || !Array.isArray(votes) || votes.length < context.quorum || votes.length > context.validators.length
+      || new Set(votes.map(v => v.validator_id)).size !== votes.length) throw Error('Saved FastPay certificate does not match this wallet or committee');
   const verify = voteVerifier(order, context);
   const ownerContext = concat(utf8('postfiat.account.everyday.v1/'), number(order.recovery.owner_key_epoch, 8, false), voteContext);
   if (!ml_dsa87.verify(bytes(signature, 4627), transferSigningBytes(order), bytes(owner, 2592), { context: ownerContext })

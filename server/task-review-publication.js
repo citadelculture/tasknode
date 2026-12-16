@@ -1,3 +1,4 @@
+import { CHAIN_ID as L1_CHAIN_ID } from "../shared/l1-domain.js";
 import { pinContextIpfsJson } from "./context-ipfs.js";
 import { runPftlCacheReducerOnce } from "./pftl-cache-reducer.js";
 import { syncPftlWalletTransactions } from "./pftl-cache-sync.js";
@@ -82,7 +83,7 @@ function resolvePublicationUseL1Pq({ networkMode = null, destination = "", paylo
   const payloadNetworkMode = safeText(payload?.network_mode || payload?.networkMode, 40).toLowerCase();
   if (payloadNetworkMode === NETWORK_MODES.L1_TESTNET_1) return true;
   const payloadChain = safeText(payload?.chain_id || payload?.chainId || payload?.chain, 80).toLowerCase();
-  if (payloadChain === "postfiat-testnet-1" || payloadChain.startsWith("postfiat-")) return true;
+  if (payloadChain === L1_CHAIN_ID || payloadChain.startsWith("postfiat-")) return true;
   if (safeText(payload?.protocol, 60).toLowerCase() === "pf.msg.v1") return true;
   return false;
 }

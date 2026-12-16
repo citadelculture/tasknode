@@ -267,3 +267,30 @@ test('with TTL zero a blocked vote lookup does not serialize independent votes',
   await until(() => f.replies.length === 25);
   assert.equal(f.requests[24].id, 1);
 });
+
+test('serial gateway holds one signed order for 25 distinct validators before any reply', async t => {
+  const f = await fixture(t, { parallel: false, onRequest() {} });
+  for (let id = 1; id <= 25; id++) f.send(id);
+  await until(() => f.requests.length === 25 || f.client.readyState !== WebSocket.OPEN);
+  assert.equal(f.requests.length, 25);
+});
+
+test('gateway passes full certificate JSON and enforces separate signed-order and certificate limits', async t => {
+  const f = await fixture(t, { onRequest(req, reply) { reply({ bytes: Buffer.byteLength(req.params.cert_json || '') }); } });
+  for (const [id, method, bytes] of [
+    [1, 'owned_apply_v3', 178635], [2, 'owned_unwrap_apply_v3', 173498], [3, 'owned_certify_v3', 512 * 1024],
+  ]) {
+    const votes = Array.from({ length: id === 3 ? 25 : 17 }, (_, i) => ({ validator_id: 'v' + i, signature_hex: 'ab'.repeat(4627) }));
+    // Pad synthetic order content to the runbook's exact transport sizes.
+    const cert = { order: { data: '' }, votes, owner_signature_hex: 'cd'.repeat(4627), owner_pubkey_hex: 'ef'.repeat(2592) };
+    cert.order.data = 'a'.repeat(bytes - Buffer.byteLength(JSON.stringify(cert)));
+    f.send(id, method, { cert_json: JSON.stringify(cert) });
+    await until(() => f.replies.length === id);
+    assert.equal(f.replies.at(-1).result?.bytes, bytes);
+  }
+  f.send(4, 'owned_sign_v3', { order_json: 'x'.repeat(131073) });
+  f.send(5, 'owned_apply_v3', { cert_json: 'x'.repeat(512 * 1024 + 1) });
+  await until(() => f.replies.length === 5);
+  assert.equal(f.requests.length, 3);
+  for (const reply of f.replies.slice(3)) assert.match(reply.error.code, /too_large/);
+});

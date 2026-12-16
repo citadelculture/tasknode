@@ -2,6 +2,7 @@
 // automatically: a submit timeout can mean an accepted transaction.
 import { assertNoCustodyMaterial } from './custody-boundary.js';
 import { defaultRpcEndpoint } from './vault.js';
+import { fastPayPayloadError } from '../../../../../shared/fastpay-protocol.js';
 
 const WS_CONNECTING = 0;
 const WS_OPEN = 1;
@@ -189,6 +190,8 @@ export class RpcClient {
   // before the request leaves; anything but true sends nothing and rejects with l1_not_dispatched.
   async call(method, params = {}, timeoutMs = 60000, guard) {
     assertNoCustodyMaterial(params, 'L1 RPC');
+    const error = fastPayPayloadError(method, params);
+    if (error) throw Object.assign(new Error(error), { code: error });
     await this.connect();
     if (this.closed) throw new Error('L1 client closed');
     if (guard && guard() !== true) throw Object.assign(new Error('L1 request not sent: its operation was cancelled'), { code: 'l1_not_dispatched' });

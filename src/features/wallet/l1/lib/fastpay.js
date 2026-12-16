@@ -3,21 +3,23 @@ import { CHAIN_ID, GENESIS_HASH, PROTOCOL_VERSION, isValidAddress } from './util
 import { rpcResult } from './rpc-client.js';
 import { explicitReceipt, requireAccepted } from './tx-builder.js';
 
-export const FASTPAY_MAX_COMMITTEE_SIZE = 25;
-export const FASTPAY_DEFAULT_QUORUM = fastpayQuorumThreshold(FASTPAY_MAX_COMMITTEE_SIZE);
-export const FASTPAY_MAX_INPUTS = 64;
-export const FASTPAY_MAX_PAYLOAD_BYTES = 131_072;
-export const FASTPAY_MIN_BASE_FEE_ATOMS = 25n;
-export const FASTPAY_FEE_BYTE_QUANTUM = 512n;
-export const FASTPAY_FEE_PER_BYTE_QUANTUM_ATOMS = 1n;
-export const FASTPAY_FEE_PER_NEW_OBJECT_ATOMS = 1_000n;
-export const FASTPAY_FEE_PER_INPUT_ATOMS = 1n;
+import {
+  FASTPAY_DEFAULT_QUORUM, FASTPAY_MAX_COMMITTEE_SIZE, FASTPAY_MAX_INPUTS,
+  FASTPAY_MAX_PAYLOAD_BYTES, MAX_CERT_JSON_BYTES, VOTE_OVERHEAD,
+  fastpayMinimumFeeAtoms, fastpayQuorumThreshold, toBigIntAtoms,
+} from '../../../../../shared/fastpay-protocol.js';
+export {
+  FASTPAY_DEFAULT_QUORUM, FASTPAY_MAX_COMMITTEE_SIZE, FASTPAY_MAX_INPUTS,
+  FASTPAY_MAX_PAYLOAD_BYTES, MAX_CERT_JSON_BYTES, FASTPAY_MIN_BASE_FEE_ATOMS,
+  FASTPAY_FEE_BYTE_QUANTUM, FASTPAY_FEE_PER_BYTE_QUANTUM_ATOMS,
+  FASTPAY_FEE_PER_NEW_OBJECT_ATOMS, FASTPAY_FEE_PER_INPUT_ATOMS,
+  fastpayMinimumFeeAtoms, fastpayQuorumThreshold,
+} from '../../../../../shared/fastpay-protocol.js';
 export const FASTPAY_ASSET = 'PFT';
 export const OWNED_DEPOSIT_DEFAULT_FEE_ATOMS = 1_000n;
 export const FASTPAY_PF_PTR_V5_MEMO_TYPE = '70662e707472';
 export const FASTPAY_PF_PTR_V5_MEMO_FORMAT = '7635';
 
-const MAX_U64 = (1n << 64n) - 1n;
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const encoder = new TextEncoder();
 
@@ -31,18 +33,6 @@ export class FastPayQuorumError extends Error {
     this.failures = details.failures || [];
     this.lockId = details.lockId || '';
   }
-}
-
-function toBigIntAtoms(value, label = 'amount', { allowZero = false } = {}) {
-  if (typeof value === 'bigint') {
-    if (value < 0n || (!allowZero && value === 0n) || value > MAX_U64) throw new RangeError(`${label} out of u64 range`);
-    return value;
-  }
-  const str = String(value ?? '').trim();
-  if (!/^(0|[1-9][0-9]*)$/.test(str)) throw new RangeError(`${label} must be an integer atom count`);
-  const parsed = BigInt(str);
-  if ((!allowZero && parsed === 0n) || parsed > MAX_U64) throw new RangeError(`${label} out of u64 range`);
-  return parsed;
 }
 
 function safeNumberAtom(atoms, label = 'amount') {
@@ -66,54 +56,6 @@ function randomNonce32(provided = null) {
   const bytes = new Uint8Array(32);
   globalThis.crypto.getRandomValues(bytes);
   return Array.from(bytes);
-}
-
-export function fastpayQuorumThreshold(committeeSize) {
-  if (!Number.isInteger(committeeSize) || committeeSize < 1 || committeeSize > FASTPAY_MAX_COMMITTEE_SIZE) {
-    throw new RangeError(`FastPay committee size must be between 1 and ${FASTPAY_MAX_COMMITTEE_SIZE}`);
-  }
-  return Math.floor((committeeSize * 2) / 3) + 1;
-}
-
-// fee-schedule-v1 §§3.2, 3.4, 4.2 (calibrated against 17/25 empirical measurements).
-const FASTPAY_VOTE_FEE = 16n;
-const FASTPAY_PRUNABLE_STATE_FEE = 20n;
-const FASTPAY_CERT_STATE_FEE = 193n;
-const FASTPAY_UNWRAP_STATE_FEE = 162n;
-
-// Before signing, budget for hex-encoded ML-DSA-87 material, JSON framing and
-// up to 255 escaped bytes per validator ID. The wallet emits at most two outputs.
-const OWNER_OVERHEAD = 16_384;
-const VOTE_OVERHEAD = 11_000;
-const MAX_CERT_JSON_BYTES = FASTPAY_MAX_PAYLOAD_BYTES + VOTE_OVERHEAD * FASTPAY_MAX_COMMITTEE_SIZE;
-
-export function fastpayMinimumFeeAtoms({
-  weightBytes = 0, fullCertBytes = null, inputs = 1, outputs = 1,
-  quorumVotes = FASTPAY_DEFAULT_QUORUM, operation = 'transfer', pruningActive = false,
-} = {}) {
-  const order = toBigIntAtoms(weightBytes, 'weightBytes', { allowZero: true });
-  const votes = toBigIntAtoms(quorumVotes, 'quorumVotes');
-  if (votes > BigInt(FASTPAY_MAX_COMMITTEE_SIZE)) throw new RangeError('Invalid FastPay quorum');
-  const i = toBigIntAtoms(inputs, 'inputs', { allowZero: true });
-  const o = toBigIntAtoms(outputs, 'outputs', { allowZero: true });
-  // Legacy callers know only the order size. Pad for fee/change digits,
-  // the owner signature and the entire quorum unless a full size is supplied.
-  const orderBudget = 16_384n + 128n * i;
-  const cert = fullCertBytes == null
-    ? (order + 64n > orderBudget ? order + 64n : orderBudget) + BigInt(OWNER_OVERHEAD) + BigInt(VOTE_OVERHEAD) * votes
-    : toBigIntAtoms(fullCertBytes, 'fullCertBytes', { allowZero: true });
-  const byteFee = bytes => ((bytes + FASTPAY_FEE_BYTE_QUANTUM - 1n) / FASTPAY_FEE_BYTE_QUANTUM)
-    * FASTPAY_FEE_PER_BYTE_QUANTUM_ATOMS;
-  const unwrap = operation === 'unwrap';
-  const newObjects = !unwrap && o > i ? o - i : 0n;
-  const stateFee = pruningActive === true ? FASTPAY_PRUNABLE_STATE_FEE
-    : unwrap ? FASTPAY_UNWRAP_STATE_FEE : FASTPAY_CERT_STATE_FEE;
-  const legacy = byteFee(order);
-  const schedule = byteFee(cert) + FASTPAY_VOTE_FEE * votes + stateFee;
-  const total = FASTPAY_MIN_BASE_FEE_ATOMS + (legacy > schedule ? legacy : schedule)
-    + newObjects * FASTPAY_FEE_PER_NEW_OBJECT_ATOMS + i * FASTPAY_FEE_PER_INPUT_ATOMS;
-  if (total > MAX_U64) throw new RangeError('FastPay minimum fee exceeds u64');
-  return total;
 }
 
 export function estimateFastPayFeeAtoms({
@@ -366,6 +308,8 @@ export function validateCommitteeAndCapabilities({ committee, capabilities, chai
       throw new Error(`FastPay capability validator count (${capabilities.validator_count}) does not match committee size (${validators.length})`);
     }
   }
+  const declaredSize = parseSafeNonNegativeInt(innerCommittee?.committee_size ?? committee?.committee_size);
+  if (declaredSize !== null && declaredSize !== validators.length) throw new Error('FastPay committee size does not match roster');
   const minQuorum = fastpayQuorumThreshold(validators.length);
   const committeeQuorumRaw = innerCommittee?.quorum ?? innerCommittee?.quorum_threshold ?? committee?.quorum ?? committee?.quorum_threshold;
   const committeeQuorum = parseSafeNonNegativeInt(committeeQuorumRaw);

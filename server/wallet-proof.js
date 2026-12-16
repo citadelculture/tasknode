@@ -1,3 +1,4 @@
+import { CHAIN_ID as L1_CHAIN_ID } from "../shared/l1-domain.js";
 import * as keypairs from "ripple-keypairs";
 import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import {
@@ -117,7 +118,7 @@ export async function verifyOptionDWalletChallenge({
 export async function verifyOptionDMessageKeyBinding(
   bindingOrBytes,
   {
-    expectedChainId = "postfiat-testnet-1",
+    expectedChainId = L1_CHAIN_ID,
     expectedAccount = "",
     minKnownEpoch = 0,
     expectedKeyEpoch = null,
@@ -154,7 +155,7 @@ export async function verifyOptionDWalletBootstrap({
   challengeSignature = null,
   challengeSignatureHex = "",
   bindingOrBytes,
-  expectedChainId = "postfiat-testnet-1",
+  expectedChainId = L1_CHAIN_ID,
   expectedAddress = "",
   expectedEverydayPubkeyHex = "",
   minKnownEpoch = 0,

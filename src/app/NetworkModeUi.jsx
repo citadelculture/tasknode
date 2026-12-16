@@ -1,3 +1,4 @@
+import { CHAIN_ID as L1_CHAIN_ID } from "../../shared/l1-domain.js";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Archive, Radio, Wallet } from "lucide-react";
 import "./network-mode.css";
@@ -29,7 +30,7 @@ export function NetworkModeSwitch({ network, onLegacy }) {
 export function NetworkModeBanner({
   accountId = "",
   isL1,
-  chainId = "postfiat-testnet-1",
+  chainId = L1_CHAIN_ID,
   l1WalletLinked = false,
   l1ExplorerUrl = "",
   saving = false,

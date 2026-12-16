@@ -8,12 +8,12 @@ import { registerL1Gateway } from '../../../../server/l1/gateway.js';
 import { findCustodyMaterial } from './lib/custody-boundary.js';
 import { CHAIN_ID, GENESIS_HASH } from './lib/utils.js';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/home/postfiat/repos/postfiatl1v2-fastswap/wallet-web/node_modules/playwright/index.mjs');
-const recipient='pf'+'2'.repeat(40), txId='synthetic-accepted-transfer';let sent=false, sender, lastQuote, submitCount=0;
+const recipient='pf'+'2'.repeat(64), txId='synthetic-accepted-transfer';let sent=false, sender, lastQuote, submitCount=0;
 const stub=new WebSocketServer({port:0,host:'127.0.0.1'});await once(stub,'listening');
 stub.on('connection',ws=>ws.on('message',b=>{
  const request=JSON.parse(b);assert.deepEqual(findCustodyMaterial(request.params),[]);
  const {method,params}=request;let result={};
- if(method==='account') result={account:{balance:params.address===recipient?(sent?'3000000':'2000000'):(sent?'8999999':'10000000'),sequence:sent?1:0}};
+ if(method==='account') result={account:{root_authority:{epoch:1},balance:params.address===recipient?(sent?'3000000':'2000000'):(sent?'8999999':'10000000'),sequence:sent?1:0}};
  if(method==='account_lines') result={lines:[{asset_id:'synthetic-pfusdc',asset_code:'PFUSDC',balance:'5000000'}]};
  if(method==='wallet_subscribe') result={subscription_id:'fixture-subscription'};
  if(method==='transfer_fee_quote'){
@@ -38,6 +38,7 @@ const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 try{
  const context=await browser.newContext();await context.addCookies([{name:'sid',value:'fixture',url:origin}]);const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(origin+'/#l1-wallet');
  await page.getByLabel('Wallet passphrase',{exact:true}).fill('synthetic-send-password');await page.getByRole('button',{name:'Create L1 wallet',exact:true}).click();await page.getByTestId('l1-address').waitFor();
+ await page.locator('.l1-holdings summary').click();
  await page.getByText('PFUSDC',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Send',exact:true}).click();await page.getByLabel('Recipient pf address',{exact:true}).fill(recipient);await page.getByLabel('PFT amount',{exact:true}).fill('1');
  await page.getByRole('button',{name:'Review transfer',exact:true}).click();await page.getByRole('button',{name:'Confirm and send PFT',exact:true}).click();

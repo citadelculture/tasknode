@@ -1,3 +1,4 @@
+import { fastPayPayloadError } from "../../shared/fastpay-protocol.js";
 import { readFileSync } from "node:fs";
 import { localRpc } from "./read-rpc.js";
 import { relaySettings } from "./release-config.js";
@@ -203,6 +204,8 @@ function createFastPayWebSocketRpcClient({
   };
 
   const client = async (method, params = {}) => {
+    const error = fastPayPayloadError(method, params);
+    if (error) throw new Error(error);
     const ws = await ensureOpen();
     reqId += 1;
     const id = `fastpay-${reqId}`;
@@ -275,6 +278,8 @@ export function createFastPayL1RpcClient(
       const token = explicitToken || (matchesRelay ? safeText(env?.L1_RELAY_TOKEN, 16384) : "");
       let reqId = 0;
       return async (method, params = {}) => {
+        const error = fastPayPayloadError(method, params);
+        if (error) throw new Error(error);
         reqId += 1;
         const headers = { "Content-Type": "application/json" };
         if (token) headers.Authorization = `Bearer ${token}`;

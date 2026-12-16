@@ -1,4 +1,5 @@
-export const L1_OPTION_D_CHAIN_ID = "postfiat-testnet-1";
+import { CHAIN_ID as L1_OPTION_D_CHAIN_ID } from "../shared/l1-domain.js";
+export { L1_OPTION_D_CHAIN_ID };
 export const DEFAULT_L1_EXPLORER_URL = "https://explorer.postfiat.org";
 
 function trimTrailingSlashes(value = "") {

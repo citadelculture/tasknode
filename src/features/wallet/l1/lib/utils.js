@@ -83,22 +83,9 @@ export function shortenAssetId(assetId) {
   return assetId.slice(0, 8) + '...' + assetId.slice(-8);
 }
 
-// Current governed asset IDs on postfiat-testnet-1 (Option D PQ testnet).
-export const PFUSDC_ASSET_ID = 'c72ae06a60d65e7e4c637baf8733737576b483347ef8f09c4fb580b49e8d4125a2e101d963e5efb9566c14dffc525a8c';
-export const PFUSDC_SOLANA_SERIES_ID = '53fa3781d1589dbb7ce0fea3bf9c477d48bb927d82dc469b686a453dc76bb0db8e41a599deee86ea6549ee671de02e4e';
-const buildEnv = import.meta.env || {};
-const processEnv = globalThis.process?.env || {};
-
-function chainEnv(name) {
-  return processEnv[name] || buildEnv[`VITE_${name}`] || buildEnv[name] || '';
-}
-
-// Public wallet defaults must match the chain domain served by postfiat-testnet-1.
-// A wallet backup is domain-bound: signing fails closed when its chain_id does
-// not exactly match the fee quote. Deployments for any other network must set
-// VITE_POSTFIAT_CHAIN_ID and VITE_POSTFIAT_GENESIS_HASH explicitly.
-export const CHAIN_ID = chainEnv('POSTFIAT_CHAIN_ID') || 'postfiat-testnet-1';
-export const GENESIS_HASH = chainEnv('POSTFIAT_GENESIS_HASH') || '80f4659518a4c8addc1e265a2c26bfab4cf055e75d5b66cf17342df897e5c614d8023a818c839002286ff7dd05171a98';
+export {
+  CHAIN_ID, GENESIS_HASH, PFUSDC_ASSET_ID, PFUSDC_SOLANA_SERIES_ID,
+} from '../../../../../shared/l1-domain.js';
 export const LEGACY_CHAIN_IDS = Object.freeze(['postfiat-wan-devnet', 'postfiat-wan-devnet-2']);
 export const PROTOCOL_VERSION = 1;
 export const ACCOUNT_INDEX = 0;

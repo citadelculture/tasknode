@@ -1,3 +1,4 @@
+import { CHAIN_ID as L1_CHAIN_ID } from "../../shared/l1-domain.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Archive, Check, Copy, ExternalLink, RefreshCw, ShieldCheck, Trash2, X } from "lucide-react";
 import { transactionExplorerHref } from "../pftl-explorer.js";
@@ -22,7 +23,7 @@ async function apiJson(path, { method = "GET", body = null } = {}) {
 
 export default function HistoryPortModal({
   accountId = "",
-  chainId = "postfiat-testnet-1",
+  chainId = L1_CHAIN_ID,
   l1ExplorerUrl = "",
   onClose,
 }) {
@@ -191,7 +192,7 @@ export default function HistoryPortModal({
 
   const checkpoint = status?.checkpoint || null;
   const legacy = status?.legacy || { contextCount: 0, taskCount: 0, legacyCidCount: 0, totalCount: 0 };
-  const resolvedChain = status?.chainId || chainId || "postfiat-testnet-1";
+  const resolvedChain = status?.chainId || chainId || L1_CHAIN_ID;
   const isAnchored = checkpoint?.status === "anchored";
   const isUnpinned = checkpoint?.status === "unpinned";
   const anchorExplorerHref = checkpoint?.anchorTxHash

@@ -1,8 +1,8 @@
+import { CHAIN_ID as DEFAULT_CHAIN_ID } from "../../../shared/l1-domain.js";
 import { validateWalletChallengeMessage } from "../../../shared/wallet-challenge-guard.js";
 import { bytesToHex, isOptionDAddress, toUint8Array } from "../../../shared/l1-message-protocol.js";
 
 const TASK_TRANSITION_SCHEMA_V2 = "pf.task.transition_signature.v2";
-const DEFAULT_CHAIN_ID = "postfiat-testnet-1";
 
 function safeText(value = "", max = 4000) {
   return String(value ?? "").trim().slice(0, max);

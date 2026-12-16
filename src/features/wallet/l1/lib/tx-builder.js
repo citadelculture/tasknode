@@ -1,5 +1,6 @@
 // Focused port of wallet-web quote/sign/submit. Finality never implies acceptance.
 import { CHAIN_ID, GENESIS_HASH, PROTOCOL_VERSION, isValidAddress } from './utils.js';
+import { FASTPAY_MAX_PAYLOAD_BYTES } from '../../../../../shared/fastpay-protocol.js';
 import { rpcResult } from './rpc-client.js';
 const integerKeys = new Set(['amount', 'sequence', 'fee', 'epoch', 'limit', 'mint_amount', 'mint_amount_atoms', 'nav_epoch', 'redeem_amount', 'redeem_amount_atoms', 'settlement_amount', 'settlement_amount_atoms']);
 function canonical(value, key = '') {
@@ -49,7 +50,7 @@ export function explicitReceipt(txId, result) {
   return candidates.find(receipt => receipt?.tx_id === txId && typeof receipt.accepted === 'boolean') || null;
 }
 const FASTPAY_FAMILIES = new Set(['owned-deposit', 'fastpay-transfer', 'fastpay-unwrap']);
-const FASTPAY_PAYLOAD_CAP_BYTES = 131_072;
+
 export function signOptionDEverydayTx(family, unsignedPayload, backup, wasm) {
   if (!FASTPAY_FAMILIES.has(family)) throw new Error(`Unsupported everyday FastPay family: ${family}`);
   if (!backup || typeof backup.everydayBackup !== 'string') throw new Error('Option D everyday wallet backup is required');
@@ -57,8 +58,8 @@ export function signOptionDEverydayTx(family, unsignedPayload, backup, wasm) {
   const keyEpoch = BigInt(backup.keyEpoch || 1);
   const signed = wasm.root_wallet_sign_everyday_tx(backup.everydayBackup, keyEpoch, family, JSON.stringify(unsignedPayload));
   const json = JSON.stringify(signed);
-  if (new TextEncoder().encode(json).length > FASTPAY_PAYLOAD_CAP_BYTES) {
-    throw new Error(`Signed ${family} payload exceeds ${FASTPAY_PAYLOAD_CAP_BYTES} byte limit`);
+  if (new TextEncoder().encode(json).length > FASTPAY_MAX_PAYLOAD_BYTES) {
+    throw new Error(`Signed ${family} payload exceeds ${FASTPAY_MAX_PAYLOAD_BYTES} byte limit`);
   }
   return { signed, json };
 }

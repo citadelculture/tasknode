@@ -1,3 +1,4 @@
+import { CHAIN_ID as DEFAULT_L1_CHAIN_ID } from "../../shared/l1-domain.js";
 import { fetchWalletNftInventory } from "../pftl-nfts.js";
 import {
   BODY_ENCODING,
@@ -15,7 +16,7 @@ import {
 import { computeL1NftId, computeMigratedSerial } from "./nft-protocol.js";
 
 export const LEGACY_SOURCE_CHAIN = "postfiat-legacy-xrpl";
-export const DEFAULT_L1_CHAIN_ID = "postfiat-testnet-1";
+export { DEFAULT_L1_CHAIN_ID };
 export const DEFAULT_OFFICIAL_COLLECTION_ID = "TASKNODE-PROFILE-V1";
 
 function safeText(value = "", max = 2000) {

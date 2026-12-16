@@ -1,3 +1,4 @@
+import { CHAIN_ID as L1_CHAIN_ID } from "../../shared/l1-domain.js";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { buildL1WalletLinkChallengeMessage } from "../../shared/l1-message-protocol.js";
 import { databaseEnabled, query, transaction } from "../db/pool.js";
@@ -350,14 +351,14 @@ export async function consumeWalletLoginChallenge({ challengeId = "", address = 
 export async function createL1WalletLinkChallenge({
   accountId = "",
   l1Address = "",
-  chainId = "postfiat-testnet-1",
+  chainId = L1_CHAIN_ID,
   keyEpoch = 0,
   xwingKeyId = "",
   expiresInSeconds = 300,
 } = {}) {
   const cleanAccount = String(accountId || "").trim();
   const cleanAddress = String(l1Address || "").trim().toLowerCase();
-  const cleanChain = String(chainId || "postfiat-testnet-1").trim() || "postfiat-testnet-1";
+  const cleanChain = String(chainId || L1_CHAIN_ID).trim() || L1_CHAIN_ID;
   const cleanEpoch = Number(keyEpoch || 0);
   const cleanXwingKeyId = String(xwingKeyId || "").trim().toLowerCase();
   if (!cleanAccount) return { ok: false, status: 401, error: "l1_wallet_login_required" };
@@ -411,14 +412,14 @@ export async function consumeL1WalletLinkChallenge({
   accountId = "",
   challengeId = "",
   l1Address = "",
-  chainId = "postfiat-testnet-1",
+  chainId = L1_CHAIN_ID,
   keyEpoch = 0,
   xwingKeyId = "",
 } = {}) {
   const cleanAccount = String(accountId || "").trim();
   const cleanId = String(challengeId || "").trim();
   const cleanAddress = String(l1Address || "").trim().toLowerCase();
-  const cleanChain = String(chainId || "postfiat-testnet-1").trim() || "postfiat-testnet-1";
+  const cleanChain = String(chainId || L1_CHAIN_ID).trim() || L1_CHAIN_ID;
   const cleanEpoch = Number(keyEpoch || 0);
   const cleanXwingKeyId = String(xwingKeyId || "").trim().toLowerCase();
   if (!cleanId) return { ok: false, status: 400, error: "l1_wallet_challenge_invalid" };

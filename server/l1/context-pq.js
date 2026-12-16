@@ -2,6 +2,7 @@
 // using Option D (pf<64-hex> + ML-DSA-87), X-Wing + XChaCha20-Poly1305 + cek_commitment,
 // raw CIDv1 IPFS blocks, automatic >1 MiB multi-chunk Manifests (up to 16 MiB),
 // and pf.ptr v5 memos for payment_v2 / FastPay anchoring.
+import { CHAIN_ID as CONTEXT_PQ_DEFAULT_CHAIN_ID, configuredL1ChainId } from "../../shared/l1-domain.js";
 import { createHash, randomBytes } from "node:crypto";
 import { canonicalJson } from "../../shared/canonical-json.js";
 import { fetchRawCidv1Block, pinRawCidv1Block } from "../context-ipfs.js";
@@ -43,7 +44,7 @@ import {
 
 export const CONTEXT_PQ_SCHEMA_NAME = "pf.context.v1";
 export const CONTEXT_PQ_SCHEMA_ID = SCHEMA_ID.CUSTOM;
-export const CONTEXT_PQ_DEFAULT_CHAIN_ID = "postfiat-testnet-1";
+export { CONTEXT_PQ_DEFAULT_CHAIN_ID };
 export const CONTEXT_PQ_DEFAULT_CHUNK_SIZE = MAX_SINGLE_ENVELOPE_BYTES - AEAD_TAG_BYTES;
 const ENVELOPE_BASE_OVERHEAD_BYTES = 10_240;
 const ENVELOPE_PER_RECIPIENT_OVERHEAD_BYTES = 1_400;
@@ -70,7 +71,7 @@ export function isTasknodeL1Only(env = process.env) {
 }
 
 export function configuredPqChainId(env = process.env) {
-  return normalizeText(env.TASKNODE_L1_CHAIN_ID || env.L1_CHAIN_ID || CONTEXT_PQ_DEFAULT_CHAIN_ID, 80) || CONTEXT_PQ_DEFAULT_CHAIN_ID;
+  return normalizeText(configuredL1ChainId(env), 80) || CONTEXT_PQ_DEFAULT_CHAIN_ID;
 }
 
 function configuredServicePqSeed(env = process.env) {

@@ -9,6 +9,11 @@ FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# Public Vite settings are baked into the wallet, independent of Fly runtime env.
+ARG VITE_POSTFIAT_CHAIN_ID
+ARG VITE_POSTFIAT_GENESIS_HASH
+ARG VITE_POSTFIAT_PFUSDC_ASSET_ID
+ARG VITE_POSTFIAT_PFUSDC_SOLANA_SERIES_ID
 RUN npm run build \
     && node scripts/build-runtime-tree.mjs \
       --entry server/index.js \

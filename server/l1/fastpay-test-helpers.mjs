@@ -3,8 +3,7 @@ import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { generateMlDsa87Keypair } from "./message-protocol.js";
 import {
   DEFAULT_FASTPAY_CHAIN_ID,
-  FASTPAY_OPTION_D_MAX_COMMITTEE_SIZE,
-  FASTPAY_OPTION_D_QUORUM,
+  validateFastPayCommitteeBounds,
   OWNED_CERTIFICATE_DOMAIN_SCHEMA_V3,
   OWNED_TRANSFER_CONTEXT_V3,
   fastpayTransferCertificateDigestV3,
@@ -23,7 +22,7 @@ export function optionDAddr(label) {
   return `pf${sha256Buf(`option-d-root:${label}`).toString("hex")}`;
 }
 
-export function optionDChainConfig() {
+export function optionDChainConfig(committeeSize = 7) {
   return {
     fastpayDomain: {
       schema: OWNED_CERTIFICATE_DOMAIN_SCHEMA_V3,
@@ -34,8 +33,8 @@ export function optionDChainConfig() {
     },
     fastpayRecoveryWindow: async () => ({
       committee_epoch: 5,
-      committee_size: FASTPAY_OPTION_D_MAX_COMMITTEE_SIZE,
-      quorum: FASTPAY_OPTION_D_QUORUM,
+      committee_size: committeeSize,
+      quorum: validateFastPayCommitteeBounds({ committeeSize }).quorum,
       valid_from_height: 5000,
       expires_at_height: 5100,
       recovery_closes_at_height: 5200,
@@ -56,7 +55,7 @@ export function makeTestCommittee(size = 7, prefix = "val") {
       secretKey: kp.secretKey,
     };
   });
-  const quorum = size === 7 ? 5 : Math.floor((2 * size) / 3) + 1;
+  const quorum = validateFastPayCommitteeBounds({ committeeSize: size }).quorum;
   return {
     members,
     quorum,

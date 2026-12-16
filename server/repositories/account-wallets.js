@@ -1,3 +1,4 @@
+import { CHAIN_ID as DEFAULT_OPTION_D_CHAIN_ID } from "../../shared/l1-domain.js";
 import { createHash } from "node:crypto";
 import { databaseEnabled, query, transaction } from "../db/pool.js";
 import {
@@ -194,7 +195,7 @@ export async function migrateLegacyAccountWallets() {
 // Option D L1 (pf<64-hex> + ML-DSA-87) + X-Wing key bootstrap persistence
 // ---------------------------------------------------------------------------
 
-export const DEFAULT_OPTION_D_CHAIN_ID = "postfiat-testnet-1";
+export { DEFAULT_OPTION_D_CHAIN_ID };
 
 const unlinkedL1Wallet = Object.freeze({
   status: "not_linked",

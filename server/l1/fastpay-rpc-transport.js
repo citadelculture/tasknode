@@ -1,3 +1,4 @@
+import { fastpayQuorumThreshold, MAX_CERT_JSON_BYTES } from "../../shared/fastpay-protocol.js";
 import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import {
   ML_DSA_65_PUBLIC_KEY_BYTES,
@@ -13,7 +14,6 @@ import {
 import {
   FASTPAY_FENCE_STATUS_CONTEXT_V2,
   FASTPAY_OPTION_D_MAX_COMMITTEE_SIZE,
-  FASTPAY_OPTION_D_QUORUM,
   OWNED_TRANSFER_CONTEXT_V3,
   fastpayFenceStatusV2SigningBytes,
   fastpayTransferCertificateDigestV3,
@@ -158,7 +158,7 @@ function assertServerDomainFieldsMatch(candidate, expectedDomain) {
 }
 
 function unwrapCommitteeInfo(committee, capabilities = null) {
-  if (committee?.active === false) {
+  if (committee?.active === false || committee?.committee?.active === false) {
     throw new Error("fastpay_recovery_committee_inactive");
   }
   const innerCommittee = committee?.committee && typeof committee.committee === "object"
@@ -178,7 +178,7 @@ function unwrapCommitteeInfo(committee, capabilities = null) {
   const seenPublicKeys = new Set();
   for (const entry of rawValidators) {
     const validatorId = safeText(entry?.validator_id || entry?.node_id || entry?.id, 160);
-    if (!validatorId) continue;
+    if (!validatorId) throw new Error("fastpay_committee_validator_id_invalid");
     if (seenValidatorIds.has(validatorId)) {
       throw new Error(`fastpay_committee_duplicate_validator:${validatorId}`);
     }
@@ -247,11 +247,12 @@ export function resolveValidatedCommitteeMetadata(committee, capabilities = null
   if (declaredSize !== null && capValidatorCount !== null && declaredSize !== capValidatorCount) {
     throw new Error(`fastpay_committee_size_mismatch:${declaredSize}:${capValidatorCount}`);
   }
-  const committeeSize = validators.length > 0
-    ? validators.length
-    : (capValidatorCount ?? declaredSize ?? FASTPAY_OPTION_D_MAX_COMMITTEE_SIZE);
+  const committeeSize = validators.length || (capValidatorCount ?? declaredSize);
+  if (committeeSize === null) throw new Error("fastpay_committee_size_required");
 
-  const quorumFromCommittee = parseSafeNonNegativeInt(innerCommittee?.quorum ?? committee?.quorum);
+  const quorumFromCommittee = parseSafeNonNegativeInt(
+    innerCommittee?.quorum ?? innerCommittee?.quorum_threshold ?? committee?.quorum ?? committee?.quorum_threshold
+  );
   const quorumFromCaps = parseSafeNonNegativeInt(capabilities?.quorum);
   if (Number.isNaN(quorumFromCommittee) || Number.isNaN(quorumFromCaps)) {
     throw new Error("fastpay_committee_quorum_invalid");
@@ -259,8 +260,7 @@ export function resolveValidatedCommitteeMetadata(committee, capabilities = null
   if (quorumFromCommittee !== null && quorumFromCaps !== null && quorumFromCommittee !== quorumFromCaps) {
     throw new Error(`fastpay_committee_quorum_mismatch:${quorumFromCommittee}:${quorumFromCaps}`);
   }
-  const quorum = quorumFromCommittee ?? quorumFromCaps ?? FASTPAY_OPTION_D_QUORUM;
-  validateFastPayCommitteeBounds({ committeeSize, quorum });
+  const { quorum } = validateFastPayCommitteeBounds({ committeeSize, quorum: quorumFromCommittee ?? quorumFromCaps });
 
   return {
     innerCommittee,
@@ -383,7 +383,7 @@ function extractCommitteeForVerification(committee = null, fallbackSize = null, 
       seenIds.add(v.validatorId);
       seenPks.add(v.publicKeyHex);
     }
-    return validators.length > 0;
+    return validators.length > 0 && validators.length <= FASTPAY_OPTION_D_MAX_COMMITTEE_SIZE;
   };
   if (Array.isArray(committee)) {
     const validators = committee.map((entry) => ({
@@ -392,9 +392,8 @@ function extractCommitteeForVerification(committee = null, fallbackSize = null, 
     }));
     if (!validateDistinctKeys(validators)) return null;
     const committeeSize = fallbackSize ?? validators.length;
-    const quorum = fallbackQuorum ?? (committeeSize === FASTPAY_OPTION_D_MAX_COMMITTEE_SIZE
-      ? FASTPAY_OPTION_D_QUORUM
-      : Math.floor((2 * committeeSize) / 3) + 1);
+    if (Number(committeeSize) !== validators.length) return null;
+    const quorum = fallbackQuorum ?? fastpayQuorumThreshold(validators.length);
     return { validators, committeeSize, quorum, committeeEpoch: null, registryRoot: "" };
   }
   if (typeof committee === "object") {
@@ -411,7 +410,8 @@ function extractCommitteeForVerification(committee = null, fallbackSize = null, 
       if (Number.isNaN(committeeEpoch)) return null;
       if (committeeEpoch !== null && expectedEpoch && committeeEpoch !== Number(expectedEpoch)) return null;
       const committeeSize = Number(committee.committeeSize ?? fallbackSize ?? validators.length);
-      const quorum = Number(committee.quorum ?? fallbackQuorum ?? (Math.floor((2 * committeeSize) / 3) + 1));
+      if (committeeSize !== validators.length) return null;
+      const quorum = Number(committee.quorum ?? fallbackQuorum ?? fastpayQuorumThreshold(committeeSize));
       return { validators, committeeSize, quorum, committeeEpoch, registryRoot };
     }
     try {
@@ -716,6 +716,13 @@ export function verifyOptionDFastPayCertificate({
   // Fail closed: NEVER accept a null or missing certificate as proof of finality.
   if (!certificate || typeof certificate !== "object") {
     return { ok: false, reason: "certificate_required" };
+  }
+  try {
+    if (Buffer.byteLength(JSON.stringify(certificate)) > MAX_CERT_JSON_BYTES) {
+      return { ok: false, reason: "fastpay_certificate_too_large" };
+    }
+  } catch {
+    return { ok: false, reason: "fastpay_certificate_invalid_json" };
   }
   if (!certificate.order || typeof certificate.order !== "object") {
     return { ok: false, reason: "certificate_order_missing" };

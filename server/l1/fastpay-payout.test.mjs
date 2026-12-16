@@ -986,9 +986,9 @@ test("Option D ML-DSA-87 + key_epoch + pf<64-hex> + postfiat-testnet-1 payout an
   assert.equal(sent.signedOrder.key_epoch, 3);
   assert.equal(sent.signedOrder.owner_account, payout.account);
   assert.equal(fp.verifyOwnedTransferV3Signature(sent.signedOrder), true);
-  assert.throws(() => fp.validateFastPayCommitteeBounds({ committeeSize: 8, quorum: 6 }), /committee_exceeds_option_d_cap/);
+  assert.throws(() => fp.validateFastPayCommitteeBounds({ committeeSize: 26, quorum: 18 }), /committee_exceeds_option_d_cap/);
   assert.throws(() => fp.validateFastPayCommitteeBounds({ committeeSize: 7, quorum: 4 }), /committee_quorum_invalid/);
-  assert.throws(() => fp.validateFastPayOrderBounds({ ...sent.order, inputs: Array.from({ length: 17 }, (_, i) => ({ id: `${i}`, version: 0 })) }), /inputs_exceed_cap/);
+  assert.throws(() => fp.validateFastPayOrderBounds({ ...sent.order, inputs: Array.from({ length: 65 }, (_, i) => ({ id: `${i}`, version: 0 })) }), /inputs_exceed_cap/);
   assert.throws(() => fp.validateFastPayOrderBounds(sent.order, { signedOrderBytes: Buffer.alloc(131_073) }), /exceeds_131072_byte_cap/);
   assert.throws(() => fp.validateFastPayOrderBounds({ ...sent.order, fee: 1 }), /below_minimum_fee/);
 });

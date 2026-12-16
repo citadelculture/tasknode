@@ -1,3 +1,4 @@
+import { CHAIN_ID as L1_CHAIN_ID } from "../../shared/l1-domain.js";
 import { clearAgentAccountIdentityCache } from "../agent-connect.js";
 import { getLinkedL1Wallet, getLinkedWallet } from "../repositories/account-wallets.js";
 import {
@@ -50,8 +51,8 @@ export async function activeWalletForTerminalSession(
     return {
       networkMode: NETWORK_MODES.L1_TESTNET_1,
       isL1: true,
-      chainId: snapshot.chainId || snapshot.l1ChainId || "postfiat-testnet-1",
-      l1ChainId: snapshot.l1ChainId || "postfiat-testnet-1",
+      chainId: snapshot.chainId || snapshot.l1ChainId || L1_CHAIN_ID,
+      l1ChainId: snapshot.l1ChainId || L1_CHAIN_ID,
       available: Boolean(snapshot.available),
       forcedL1Only: Boolean(snapshot.forcedL1Only),
       status: l1Wallet.linked ? "linked" : "not_linked",
@@ -67,7 +68,7 @@ export async function activeWalletForTerminalSession(
     networkMode: NETWORK_MODES.LEGACY,
     isL1: false,
     chainId: LEGACY_CHAIN_ID,
-    l1ChainId: snapshot.l1ChainId || "postfiat-testnet-1",
+    l1ChainId: snapshot.l1ChainId || L1_CHAIN_ID,
     available: Boolean(snapshot.available),
     forcedL1Only: Boolean(snapshot.forcedL1Only),
     status: legacyLinked ? "linked" : (legacy?.status || "not_linked"),
@@ -80,7 +81,7 @@ export async function activeWalletForTerminalSession(
 }
 
 export function l1WalletNotLinkedBody({
-  chainId = "postfiat-testnet-1",
+  chainId = L1_CHAIN_ID,
   handoffUrl = "/#wallet",
   actionDescription = "complete this action",
 } = {}) {
@@ -100,7 +101,7 @@ export function mapTerminalWalletError(result = {}, { handoffUrl = "/tasks", act
     return {
       status: 409,
       body: l1WalletNotLinkedBody({
-        chainId: active?.chainId || "postfiat-testnet-1",
+        chainId: active?.chainId || L1_CHAIN_ID,
         handoffUrl,
         actionDescription,
       }),
@@ -164,7 +165,7 @@ export function decorateTerminalReward(reward = {}, { active = {}, env = process
     };
   }
 
-  const chainId = safeText(meta.chainId || active.chainId || active.l1ChainId || "postfiat-testnet-1", 80);
+  const chainId = safeText(meta.chainId || active.chainId || active.l1ChainId || L1_CHAIN_ID, 80);
   const l1ExplorerBase = safeText(env?.VITE_L1_EXPLORER_URL || env?.L1_EXPLORER_URL || DEFAULT_L1_EXPLORER_URL, 500);
   const inferredFastPay = rawLane === "fastpay" || Boolean(rawOrderHash) || isLowerHexLength(txHash, 96);
   const lane = rawLane || (inferredFastPay ? "fastpay" : "consensus_pft");

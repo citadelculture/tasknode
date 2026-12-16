@@ -1,8 +1,9 @@
+import { CHAIN_ID as LEGACY_WRITE_CUTOVER_CHAIN_ID } from "../../shared/l1-domain.js";
 // Opt-in cutover gate freezing legacy postfiatd/XRPL write paths once
 // TASKNODE_LEGACY_PFTL_WRITES_DISABLED="true" or TASKNODE_L1_ONLY="true" is set.
 // Read-only archive access remains unaffected.
 
-export const LEGACY_WRITE_CUTOVER_CHAIN_ID = "postfiat-testnet-1";
+export { LEGACY_WRITE_CUTOVER_CHAIN_ID };
 export const LEGACY_WRITE_DISABLED_ERROR = "legacy_pftl_writes_disabled";
 
 function truthyEnvFlag(value) {

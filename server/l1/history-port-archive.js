@@ -108,7 +108,7 @@ export async function buildAndPinHistoryArchive({
     throw httpError(409, "history_port_nothing_to_port", "No legacy history items were found to port.");
   }
 
-  const resolvedChainId = cleanText(chainId || configuredPqChainId(env), 80) || "postfiat-testnet-1";
+  const resolvedChainId = cleanText(chainId, 80) || configuredPqChainId(env);
   const activeSigner = serviceSigner || resolveTasknodeL1AuthoritySigner(env);
   if (
     !activeSigner?.publicKey ||

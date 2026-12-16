@@ -1,3 +1,5 @@
+import { configuredL1ChainId } from "../../shared/l1-domain.js";
+import { MAX_CERT_JSON_BYTES } from "../../shared/fastpay-protocol.js";
 import { readFileSync } from "node:fs";
 import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { databaseEnabled } from "../db/pool.js";
@@ -18,6 +20,7 @@ import {
   DEFAULT_FASTPAY_CHAIN_ID,
   OWNED_CERTIFICATE_DOMAIN_SCHEMA_V2,
   OWNED_CERTIFICATE_DOMAIN_SCHEMA_V3,
+  fastpayMinimumFeeAtoms,
   fastpayTransferCertificateDigestV3,
   isCertificateIdHex,
   isFastPayPayoutsEnabled,
@@ -450,7 +453,7 @@ export async function resolveFastPayRecipient({
 }
 
 function fastpayDomainFromEnv(env = process.env, chainId = DEFAULT_FASTPAY_CHAIN_ID, { isOptionD = true } = {}) {
-  const genesisHash = safeText(env?.TASKNODE_FASTPAY_GENESIS_HASH || env?.TASKNODE_L1_GENESIS_HASH, 128).toLowerCase();
+  const genesisHash = safeText(env?.TASKNODE_FASTPAY_GENESIS_HASH || env?.TASKNODE_L1_GENESIS_HASH || env?.POSTFIAT_GENESIS_HASH, 128).toLowerCase();
   const registryId = safeText(env?.TASKNODE_FASTPAY_REGISTRY_ID, 128).toLowerCase();
   const protocolVersion = Number(env?.TASKNODE_FASTPAY_PROTOCOL_VERSION || 1);
   if (!genesisHash || !registryId) return null;
@@ -527,7 +530,7 @@ export function createConfiguredFastPayDriver(env = process.env, db = null, over
     if (overrides.requireConfigured) throw new Error("fastpay_payout_signer_not_configured");
     return null;
   }
-  const chainId = safeText(overrides.chainId || env?.TASKNODE_FASTPAY_CHAIN_ID || DEFAULT_FASTPAY_CHAIN_ID, 120);
+  const chainId = safeText(overrides.chainId || env?.TASKNODE_FASTPAY_CHAIN_ID || configuredL1ChainId(env), 120);
   const store = overrides.store || (db || databaseEnabled() ? new PostgresFastPayPayoutStore({ pool: db || null }) : null);
   if (!store) {
     if (overrides.requireConfigured) throw new Error("fastpay_payout_store_not_configured");
@@ -655,7 +658,16 @@ export function createConfiguredFastPayDriver(env = process.env, db = null, over
           votes,
         };
         const computedCertDigest = fastpayTransferCertificateDigestV3(certificate);
-        const applyRes = await rpc("owned_apply_v3", { cert_json: JSON.stringify(certificate) });
+        const certJson = JSON.stringify(certificate);
+        const fullCertBytes = Buffer.byteLength(certJson);
+        if (fullCertBytes > MAX_CERT_JSON_BYTES) throw new Error("fastpay_certificate_too_large");
+        const minimum = fastpayMinimumFeeAtoms({
+          weightBytes: signingBytes.length, fullCertBytes,
+          inputsConsumed: wireOrder.order.inputs.length, outputsCreated: wireOrder.order.outputs.length,
+          committeeSize: meta.committeeSize, quorum: votes.length,
+        });
+        if (BigInt(wireOrder.order.fee) < minimum) throw new Error("fastpay_certificate_exceeds_signed_fee");
+        const applyRes = await rpc("owned_apply_v3", { cert_json: certJson });
         if (
           !applyRes
           || typeof applyRes !== "object"

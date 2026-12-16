@@ -24,9 +24,7 @@ import {
 export const OWNER_MAP_SCHEMA = "pf.nft.owner_map.v1";
 export const CARRYOVER_MANIFEST_SCHEMA = "pf.nft.carryover_manifest.v1";
 export const OWNER_MAP_ATTESTATION_DOMAIN = "postfiat.nft.owner_map.v1";
-export const POSTFIAT_TESTNET_1_CHAIN_ID = "postfiat-testnet-1";
-export const POSTFIAT_TESTNET_1_GENESIS_HASH =
-  "80f4659518a4c8addc1e265a2c26bfab4cf055e75d5b66cf17342df897e5c614d8023a818c839002286ff7dd05171a98";
+export { CHAIN_ID as POSTFIAT_TESTNET_1_CHAIN_ID, GENESIS_HASH as POSTFIAT_TESTNET_1_GENESIS_HASH } from "../../shared/l1-domain.js";
 
 const OFFICIAL_POLICY = Object.freeze({
   flags: 1,

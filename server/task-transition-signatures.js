@@ -1,3 +1,4 @@
+import { CHAIN_ID as TASK_TRANSITION_DEFAULT_CHAIN_ID } from "../shared/l1-domain.js";
 import { createHash } from "node:crypto";
 import * as keypairs from "ripple-keypairs";
 import { ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
@@ -12,7 +13,7 @@ import {
 
 export const TASK_TRANSITION_SIGNATURE_SCHEMA_V1 = "pf.task.transition_signature.v1";
 export const TASK_TRANSITION_SIGNATURE_SCHEMA_V2 = "pf.task.transition_signature.v2";
-export const TASK_TRANSITION_DEFAULT_CHAIN_ID = "postfiat-testnet-1";
+export { TASK_TRANSITION_DEFAULT_CHAIN_ID };
 
 function safeText(value = "", max = 4000) {
   return String(value ?? "").trim().slice(0, max);

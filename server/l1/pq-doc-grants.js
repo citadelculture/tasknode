@@ -4,6 +4,7 @@
 //   - agent device grants (pf.docs.device_grant.v1)
 // All grants use CONTENT_KIND.DOCUMENT (10), X-Wing + XChaCha20-Poly1305 + cek_commitment
 // + Option D ML-DSA-87 pf.msg.v1 Envelope, while local doc/prompt bodies remain AES-256-GCM.
+import { CHAIN_ID as PQ_DOC_GRANT_CHAIN_ID } from "../../shared/l1-domain.js";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { canonicalJson } from "../../shared/canonical-json.js";
 import {
@@ -27,7 +28,7 @@ import {
 
 export const PQ_DOC_GRANT_VERSION = 2;
 export const PQ_DOC_GRANT_ENC = "ENC_XWING_XCHACHA20P1305_MLDSA87";
-export const PQ_DOC_GRANT_CHAIN_ID = "postfiat-testnet-1";
+export { PQ_DOC_GRANT_CHAIN_ID };
 const ROOT_DOC_SCHEMA = ["pf", "docs", "root_key", "v1"].join(".");
 export const PQ_DOC_GRANT_SCHEMA = Object.freeze({
   ROOT_KEY: ROOT_DOC_SCHEMA,

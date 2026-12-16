@@ -8,6 +8,7 @@ import {
   FASTPAY_MAX_COMMITTEE_SIZE,
   FASTPAY_MAX_INPUTS,
   FASTPAY_MAX_PAYLOAD_BYTES,
+  MAX_CERT_JSON_BYTES,
   FASTPAY_PF_PTR_V5_MEMO_FORMAT,
   FASTPAY_PF_PTR_V5_MEMO_TYPE,
   FastPayQuorumError,
@@ -100,6 +101,7 @@ test('FastPay v3 bounds: committee quorum, fee floor schedule, and 131,072 B pay
   assert.equal(FASTPAY_MAX_COMMITTEE_SIZE, 25);
   assert.equal(FASTPAY_DEFAULT_QUORUM, 17);
   assert.equal(FASTPAY_MAX_INPUTS, 64);
+  assert.equal(MAX_CERT_JSON_BYTES, 512 * 1024);
   assert.equal(FASTPAY_MAX_PAYLOAD_BYTES, 131_072);
 
   assert.equal(fastpayQuorumThreshold(7), 5);
@@ -177,6 +179,7 @@ for (const [size, quorum] of [[6, 5], [7, 5], [25, 17]]) {
     const committee = makeCommittee(size);
     for (const v of committee.validators) v.public_key_hex = v.public_key_hex.padEnd(2592 * 2, 'a');
     assert.equal(validateCommitteeAndCapabilities({ committee, capabilities }).quorum, quorum);
+    assert.throws(() => validateCommitteeAndCapabilities({ committee: { ...committee, committee_size: size - 1 }, capabilities }), /committee size/);
     assert.throws(() => validateCommitteeAndCapabilities({ committee: { ...committee, quorum: size + 1 }, capabilities }), /quorum/);
     if (size === 25) {
       assert.throws(() => validateCommitteeAndCapabilities({ committee: { ...committee, quorum: 5 }, capabilities }), /quorum/);
@@ -204,7 +207,7 @@ for (const [size, quorum] of [[6, 5], [7, 5], [25, 17]]) {
         const cert = JSON.parse(params.cert_json);
         assert.equal(cert.votes.length, quorum);
         assert.equal(cert.order.inputs.length, inputs);
-        const minimum = 25 + Math.ceil(Buffer.byteLength(params.cert_json) / 512) + 10 * quorum + inputs + (inputs === 1 ? 1000 : 0) + 193;
+        const minimum = 25 + Math.ceil(Buffer.byteLength(params.cert_json) / 512) + 16 * quorum + inputs + (inputs === 1 ? 1000 : 0) + 193;
         assert.ok(cert.order.fee >= minimum);
         return { ok: true, result: { applied: true } };
       },
@@ -785,4 +788,30 @@ test('waitForAccountSync waits for post-wrap sequence and post-unwrap balance, t
     }),
     /session changed or locked/,
   );
+});
+
+test('17/25 unwrap signs only the order and transports the full certificate', async () => {
+  const committee = makeCommittee(25);
+  const { domain, recovery } = makeDomainAndRecovery();
+  let appliedBytes = 0;
+  const result = await executeUnwrapFromFastPay({
+    wasm: wasmModule, everydayBackup: alice.everyday_backup_json,
+    ownerPublicKeyHex: alice.everyday_public_key_hex, toAddress: alice.address,
+    amountAtoms: 1_000_000n, ownedObjects: [makeOwnedObject('unwrap-25', 2_000_000n)],
+    call: async (method, params) => {
+      if (method === 'fastpay_recovery_committee') return { ok: true, result: committee };
+      if (method === 'owned_recovery_capabilities') return { ok: true, result: { domain, ...recovery, validator_count: 25 } };
+      if (method === 'fastpay_fee_quote') return { ok: true, result: { minimum_fee: 0 } };
+      if (method === 'owned_unwrap_sign_v3') {
+        assert.ok(Buffer.byteLength(params.order_json) <= FASTPAY_MAX_PAYLOAD_BYTES);
+        return { ok: true, result: { validator_id: params.validator_id, signature_hex: 'ab'.repeat(4627) } };
+      }
+      assert.equal(method, 'owned_unwrap_apply_v3');
+      appliedBytes = Buffer.byteLength(params.cert_json);
+      return { ok: true, result: { applied: true } };
+    },
+  });
+  assert.equal(result.votes.length, 17);
+  assert.ok(appliedBytes > FASTPAY_MAX_PAYLOAD_BYTES && appliedBytes <= MAX_CERT_JSON_BYTES);
+  assert.ok(result.feeAtoms >= fastpayMinimumFeeAtoms({ fullCertBytes: appliedBytes, quorumVotes: 17, operation: 'unwrap' }));
 });

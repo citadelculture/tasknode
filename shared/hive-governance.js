@@ -10,6 +10,7 @@
 // - Follow-through: direct carry-over accountability ONLY — strictly NO automatic PFT bounties.
 // - Deterministic rulings: ONLY when explicitly flagged by the founder (read-only compute).
 
+import { CHAIN_ID as GOVERNANCE_OPTION_D_CHAIN_ID } from "./l1-domain.js";
 import { canonicalJson, sha256HexAsync } from "./canonical-json.js";
 import { isL1Address, isLegacyL1Address, isOptionDAddress } from "./l1-message-protocol.js";
 import { verifyInboundNostrEvent } from "./nostr-signing-guard.js";
@@ -27,10 +28,10 @@ export const GOVERNANCE_SCHEMAS = Object.freeze({
 export const GOVERNANCE_CONTENT_KIND = 12;
 export const GOVERNANCE_POINTER_PUBLIC_FLAG = 0x02;
 export const GOVERNANCE_POINTER_MAX_BYTES = 256;
-export const GOVERNANCE_OPTION_D_CHAIN_ID = "postfiat-testnet-1";
+export { GOVERNANCE_OPTION_D_CHAIN_ID };
 export const GOVERNANCE_DEFAULT_CHAIN_ID = GOVERNANCE_OPTION_D_CHAIN_ID;
 export const GOVERNANCE_SUPPORTED_CHAIN_IDS = Object.freeze([
-  "postfiat-testnet-1",
+  GOVERNANCE_OPTION_D_CHAIN_ID,
   "postfiat-l1-v2",
   "postfiat-wan-devnet-2",
 ]);

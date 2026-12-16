@@ -1,3 +1,4 @@
+import { CHAIN_ID as L1_CHAIN_ID } from "../../shared/l1-domain.js";
 // Checkpoint persistence, atomic state transitions, and cross-account legacy
 // CID safety lookups for 1-Click Historical IPFS Port (v4 -> postfiat.message.v1).
 import { randomUUID } from "node:crypto";
@@ -57,7 +58,7 @@ function normalizeCheckpointRow(row) {
     portId: cleanText(row.port_id ?? row.portId, 180),
     accountId: cleanText(row.account_id ?? row.accountId, 180),
     status: normalizeStatus(row.status),
-    chainId: cleanText(row.chain_id ?? row.chainId, 80) || "postfiat-testnet-1",
+    chainId: cleanText(row.chain_id ?? row.chainId, 80) || L1_CHAIN_ID,
     sourceWallet: cleanText(row.source_wallet ?? row.sourceWallet, 180),
     targetL1Address: cleanText(row.target_l1_address ?? row.targetL1Address, 128),
     itemCount: Math.max(0, Math.trunc(Number(row.item_count ?? row.itemCount ?? 0) || 0)),

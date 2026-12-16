@@ -1,3 +1,4 @@
+import { CHAIN_ID as L1_CHAIN_ID } from "../shared/l1-domain.js";
 import { publicValidatorBindingsByAccount } from "./repositories/validator-bindings.js";
 import { decisionsAvailable } from "./corbanu-decisions.js";
 import {
@@ -534,7 +535,7 @@ export async function appState(session = null, { refreshTaskProjection = false }
       forcedL1Only: false,
       mode: NETWORK_MODES.LEGACY,
       chainId: "postfiatd",
-      l1ChainId: "postfiat-testnet-1",
+      l1ChainId: L1_CHAIN_ID,
       l1WalletLinked: false,
       l1Address: null,
     })),

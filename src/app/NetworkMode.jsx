@@ -1,13 +1,13 @@
+import { CHAIN_ID as L1_CHAIN_ID } from "../../shared/l1-domain.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const L1 = "l1_testnet_1";
 const LEGACY = "legacy";
-const DEF_CHAIN = "postfiat-testnet-1";
 
 function toState(raw, available, l1ChainId) {
   const forcedL1Only = raw?.forcedL1Only === true;
   const avail = Boolean(available || raw?.available === true || forcedL1Only);
-  const chain = raw?.l1ChainId || l1ChainId || DEF_CHAIN;
+  const chain = raw?.l1ChainId || l1ChainId || L1_CHAIN_ID;
   const isL1 = forcedL1Only || (avail && raw?.mode === L1);
   return {
     available: avail,
@@ -21,7 +21,7 @@ function toState(raw, available, l1ChainId) {
   };
 }
 
-export function useAccountNetworkMode({ accountId = "", available = false, l1ChainId = DEF_CHAIN, bootstrap = null, onChanged = null } = {}) {
+export function useAccountNetworkMode({ accountId = "", available = false, l1ChainId = L1_CHAIN_ID, bootstrap = null, onChanged = null } = {}) {
   const [state, setState] = useState(() => toState(bootstrap, available, l1ChainId));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");

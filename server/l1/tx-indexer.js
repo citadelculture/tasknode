@@ -2,6 +2,7 @@
 // Consumes account_tx pages via server/l1/read-rpc.js, decodes pf.ptr v5 (and read-only v4)
 // memos via decodeAnyPointerMemo, and projects unified L1 task/context/doc history records
 // with cursor pagination and idempotent upsert.
+import { CHAIN_ID as DEFAULT_L1_INDEXER_CHAIN_ID } from "../../shared/l1-domain.js";
 import { localRpc } from "./read-rpc.js";
 import {
   CONTENT_KIND,
@@ -14,7 +15,7 @@ import {
   isL1Address,
 } from "./message-protocol.js";
 
-export const DEFAULT_L1_INDEXER_CHAIN_ID = "postfiat-testnet-1";
+export { DEFAULT_L1_INDEXER_CHAIN_ID };
 const DEFAULT_PAGE_LIMIT = 100;
 const MAX_PAGE_LIMIT = 200;
 const DEFAULT_MAX_PAGES = 20;

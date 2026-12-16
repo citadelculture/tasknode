@@ -1,12 +1,13 @@
 // Derives a postfiatl1v2 ML-DSA-65 account from a 24-word Task Node seed, the same way the
 // Mac app and the wallet SDK do (unified BIP-39 KDF v1). Pure JavaScript: runs in the browser
 // and in Node. The same 24 words therefore give one old-chain wallet and one new-chain account.
+import { CHAIN_ID as L1_OPTION_D_CHAIN_ID } from "./l1-domain.js";
 import { mnemonicToSeedSync } from "@scure/bip39";
 import { sha3_384 } from "@noble/hashes/sha3.js";
 import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 
 export const L1_DEFAULT_CHAIN_ID = "postfiat-wan-devnet-2";
-export const L1_OPTION_D_CHAIN_ID = "postfiat-testnet-1";
+export { L1_OPTION_D_CHAIN_ID };
 const MASTER_SEED_DOMAIN = "postfiat.wallet.bip39.master_seed.v1";
 const MASTER_SEED_PROFILE = "postfiat-controlled-testnet-v1";
 const MASTER_SEED_PATH = "m/44'/1'/0'/0/0";

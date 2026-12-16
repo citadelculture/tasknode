@@ -1,3 +1,4 @@
+import { FASTPAY_MAX_COMMITTEE_SIZE, fastPayPayloadError } from '../../shared/fastpay-protocol.js';
 import { readFile } from 'node:fs/promises';
 import { WebSocket, WebSocketServer } from 'ws';
 import { requestOriginFromBoundary } from '../trusted-proxy.js';
@@ -55,15 +56,15 @@ function validateRequest(request) {
     || typeof request.method !== 'string' || !request.params || Array.isArray(request.params) || typeof request.params !== 'object') return 'l1_invalid_request';
   if (!L1_READ_METHODS.has(request.method) && !L1_SUBMIT_METHODS.has(request.method)) return 'l1_method_not_allowed';
   if (findCustodyMaterial(request).length) return 'l1_custody_material_rejected';
-  return null;
+  return fastPayPayloadError(request.method, request.params);
 }
 export function registerL1Gateway(server, { getSession, getTerminalSession = null, sessionCookieName, cookieValue, json, readJson, env = process.env, recoverSubmit = createSubmitRecovery(env),
   now = () => performance.now(), relayCredential = '', timing = values => console.info(JSON.stringify(values)) }) {
   const parallel = env.L1_GATEWAY_PARALLEL === 'true';
   const debug = env.L1_LATENCY_DEBUG === 'true';
   const ttl = parallel ? Math.max(0, Math.min(5000, Number(env.L1_GATEWAY_SESSION_TTL_MS ?? 5000) || 0)) : 0;
-  const size = Number(env.L1_GATEWAY_COMMITTEE_SIZE ?? 25);
-  const committeeSize = Number.isInteger(size) && size >= 1 && size <= 25 ? size : 25;
+  const size = Number(env.L1_GATEWAY_COMMITTEE_SIZE ?? FASTPAY_MAX_COMMITTEE_SIZE);
+  const committeeSize = Number.isInteger(size) && size >= 1 && size <= FASTPAY_MAX_COMMITTEE_SIZE ? size : FASTPAY_MAX_COMMITTEE_SIZE;
   const maxFrames = parallel ? Math.max(32, 2 * committeeSize + 16) : 32;
   const enabled = l1Enabled(env);
   const relay = enabled ? relaySettings(env) : null;
@@ -209,7 +210,7 @@ export function registerL1Gateway(server, { getSession, getTerminalSession = nul
         function reserve(request, entry) {
           if (!L1_SUBMIT_METHODS.has(request.method)) return true;
           const { method, params } = request;
-          const vote = parallel && (method === 'owned_sign_v3' || method === 'owned_unwrap_sign_v3')
+          const vote = (method === 'owned_sign_v3' || method === 'owned_unwrap_sign_v3')
             && typeof params.order_json === 'string' && params.order_json
             && typeof params.validator_id === 'string' && params.validator_id
             && Object.keys(params).length === 2;

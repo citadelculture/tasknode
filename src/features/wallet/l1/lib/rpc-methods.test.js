@@ -16,7 +16,7 @@ test('tab RPC contract permits reads and quotes while locked, signed submits onl
     'mempool_submit_signed_payment_v2_finality', 'mempool_submit_signed_asset_transaction',
     'mempool_submit_signed_asset_transaction_finality', 'mempool_submit_signed_offer_transaction_finality',
     'mempool_submit_fastlane_primary_finality',
-    'owned_sign_v3', 'owned_apply_v3', 'owned_unwrap_sign_v3', 'owned_unwrap_apply_v3',
+    'owned_sign_v3', 'owned_apply_v3', 'owned_certify_v3', 'owned_unwrap_sign_v3', 'owned_unwrap_apply_v3',
   ]) {
     assert.ok(L1_SUBMIT_METHODS.has(method));
     assert.throws(() => assertL1CallAllowed(method, false), /Unlock/);

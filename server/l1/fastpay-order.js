@@ -1,3 +1,8 @@
+import { CHAIN_ID as DEFAULT_FASTPAY_CHAIN_ID } from "../../shared/l1-domain.js";
+import {
+  FASTPAY_MAX_COMMITTEE_SIZE, FASTPAY_MAX_INPUTS, FASTPAY_MAX_PAYLOAD_BYTES,
+  fastpayMinimumFeeAtoms as scheduleMinimum, fastpayQuorumThreshold,
+} from "../../shared/fastpay-protocol.js";
 import { createHash } from "node:crypto";
 import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import {
@@ -14,7 +19,7 @@ import {
   isOptionDAddress,
 } from "./message-protocol.js";
 
-export const DEFAULT_FASTPAY_CHAIN_ID = "postfiat-testnet-1";
+export { DEFAULT_FASTPAY_CHAIN_ID };
 export const FASTPAY_TRANSFER_ORDER_DOMAIN = "postfiat.fastpay.transfer-order.v3";
 export const FASTPAY_LOCK_ID_DOMAIN_V1 = "postfiat.fastpay.lock-id.v1";
 export const FASTPAY_CERTIFICATE_DIGEST_DOMAIN_V1 = "postfiat.fastpay.certificate.v1";
@@ -29,14 +34,14 @@ export const OWNED_CERTIFICATE_DOMAIN_SCHEMA_V3 = "postfiat-owned-certificate-do
 export const OWNED_TRANSFER_CONTEXT_V3 = "postfiat-l1-v2/owned-transfer/v3";
 export const OWNED_NATIVE_ASSET = "PFT";
 
-// fast-lanes-v1.md v1.2 Option D bounds (PR 568 root profile launch caps).
-export const FASTPAY_OPTION_D_MAX_COMMITTEE_SIZE = 7;
-export const FASTPAY_OPTION_D_QUORUM = 5;
-export const FASTPAY_OPTION_D_MAX_INPUTS = 16;
+// The maximum committee's quorum is informational. Derive each live threshold from its roster.
+export const FASTPAY_OPTION_D_MAX_COMMITTEE_SIZE = FASTPAY_MAX_COMMITTEE_SIZE;
+export const FASTPAY_OPTION_D_QUORUM = fastpayQuorumThreshold(FASTPAY_OPTION_D_MAX_COMMITTEE_SIZE);
+export const FASTPAY_OPTION_D_MAX_INPUTS = FASTPAY_MAX_INPUTS;
 export const FASTPAY_OPTION_D_MAX_OUTPUTS = 8;
 export const FASTPAY_OPTION_D_MAX_MEMOS = 4;
 export const FASTPAY_OPTION_D_MAX_MEMO_DATA_BYTES = 256;
-export const FASTPAY_OPTION_D_MAX_FILING_BYTES = 131_072;
+export const FASTPAY_OPTION_D_MAX_FILING_BYTES = FASTPAY_MAX_PAYLOAD_BYTES;
 
 export const FASTPAY_MIN_BASE_FEE_ATOMS = 25n;
 export const FASTPAY_FEE_BYTE_QUANTUM = 512n;
@@ -93,9 +98,12 @@ export function isFastPayConsensusFallbackEnabled(env = process.env) {
 
 export { isL1Address, isOptionDAddress };
 
-// Sui-inspired minimum FastPay fee formula (fast-lanes-v1.md v1.2 / Train A Section 2.2):
-//   25 + ceil(weight_bytes / 512) * 1 + max(0, outputs - inputs) * 1000 + inputs * 1
-export function fastpayMinimumFeeAtoms({ weightBytes = 512, inputsConsumed = 1, outputsCreated = 2 } = {}) {
+// Preserve the r11 fee floor on its original committees. Larger committees use
+// fee-schedule-v1, including the entire quorum's serialized certificate.
+export function fastpayMinimumFeeAtoms({
+  weightBytes = 512, inputsConsumed = 1, outputsCreated = 2,
+  committeeSize = null, quorum = null, fullCertBytes = null,
+} = {}) {
   const maxU64 = (1n << 64n) - 1n;
   const counts = [weightBytes, inputsConsumed, outputsCreated];
   for (const count of counts) {
@@ -104,6 +112,12 @@ export function fastpayMinimumFeeAtoms({ weightBytes = 512, inputsConsumed = 1, 
     }
   }
   const [w, inputs, outputs] = counts.map((count) => BigInt(count));
+  const bounds = validateFastPayCommitteeBounds({ committeeSize, quorum });
+  if (bounds.committeeSize > 7) {
+    return scheduleMinimum({
+      weightBytes: w, inputs, outputs, quorumVotes: bounds.quorum, fullCertBytes,
+    });
+  }
   const byteQuanta = (w + FASTPAY_FEE_BYTE_QUANTUM - 1n) / FASTPAY_FEE_BYTE_QUANTUM;
   const byteFee = byteQuanta * FASTPAY_FEE_PER_BYTE_QUANTUM_ATOMS;
   const netNewObjects = outputs > inputs ? outputs - inputs : 0n;
@@ -586,9 +600,7 @@ export function validateFastPayCommitteeBounds({ committeeSize = null, quorum = 
   if (!Number.isInteger(n) || n < 1 || n > FASTPAY_OPTION_D_MAX_COMMITTEE_SIZE) {
     throw new Error(`fastpay_committee_exceeds_option_d_cap:${n}`);
   }
-  const minQuorum = n === FASTPAY_OPTION_D_MAX_COMMITTEE_SIZE
-    ? FASTPAY_OPTION_D_QUORUM
-    : Math.floor((2 * n) / 3) + 1;
+  const minQuorum = fastpayQuorumThreshold(n);
   if (quorum !== null && quorum !== undefined) {
     const q = Number(quorum);
     if (!Number.isInteger(q) || q < minQuorum || q > n) {
@@ -597,6 +609,15 @@ export function validateFastPayCommitteeBounds({ committeeSize = null, quorum = 
     return { ok: true, committeeSize: n, quorum: q };
   }
   return { ok: true, committeeSize: n, quorum: minQuorum };
+}
+
+// Compact reveals and signed orders use this limit. Never pass certificate JSON here.
+export function validateFastPayFilingBytes(bytes) {
+  const size = Buffer.byteLength(bytes);
+  if (size > FASTPAY_OPTION_D_MAX_FILING_BYTES) {
+    throw new Error(`fastpay_order_exceeds_131072_byte_cap:${size}`);
+  }
+  return size;
 }
 
 export function validateFastPayOrderBounds(
@@ -625,15 +646,10 @@ export function validateFastPayOrderBounds(
       throw new Error(`fastpay_order_memo_data_exceeds_256_bytes:${byteLen}`);
     }
   }
-  validateFastPayCommitteeBounds({ committeeSize, quorum });
-  const serializedBytes = signedOrderBytes
-    ? Buffer.from(signedOrderBytes).length
-    : Buffer.byteLength(JSON.stringify(order), "utf8");
-  if (serializedBytes > FASTPAY_OPTION_D_MAX_FILING_BYTES) {
-    throw new Error(`fastpay_order_exceeds_131072_byte_cap:${serializedBytes}`);
-  }
+  const serializedBytes = validateFastPayFilingBytes(signedOrderBytes ?? JSON.stringify(order));
   const signingBytes = ownedTransferV3SigningBytes(order);
   const minimumFeeAtoms = fastpayMinimumFeeAtoms({
+    committeeSize, quorum,
     weightBytes: signingBytes.length,
     inputsConsumed: inputs.length,
     outputsCreated: outputs.length,

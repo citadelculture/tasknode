@@ -110,7 +110,7 @@ export async function resolveTaskRewardPayoutLane({
       code,
       status: 409,
       submissionAttempted: false,
-      actionRequired: "Link an Option D postfiat-testnet-1 wallet in the Wallet tab before receiving L1 task rewards.",
+      actionRequired: `Link an Option D ${targetChainId} wallet in the Wallet tab before receiving L1 task rewards.`,
     });
   }
   return { l1Only, taskIsL1, effectiveL1, useFastPay, fastpayRecipient };
