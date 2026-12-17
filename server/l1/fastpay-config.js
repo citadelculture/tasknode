@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { databaseEnabled } from "../db/pool.js";
 import { fetchOwnedObjectsPaged } from "./terminal-balance.js";
+import { noRecipientKeyError, readRecipientAccount, recipientKeyNotOnChain } from "./fastpay-pool-sync.js";
 import { pinRawCidv1Block } from "../context-ipfs.js";
 import {
   findLinkedL1WalletOwner,
@@ -222,6 +223,14 @@ function extractOnchainAccountEverydayKey(accountResp, expectedAddress = "") {
   };
 }
 
+// A link that could not be read is a retry. Treating it as "no link" would let the chain's key stand unchecked
+// against the key Task Node holds.
+function linkLookupFailed() {
+  throw Object.assign(new Error("fastpay_recipient_link_lookup_failed"), {
+    code: "fastpay_recipient_link_lookup_failed", status: 503, retryable: true, submissionAttempted: false,
+  });
+}
+
 export async function resolveFastPayRecipient({
   row = {},
   accountId = "",
@@ -267,7 +276,7 @@ export async function resolveFastPayRecipient({
 
   const targetAccountId = safeText(accountId || row.account_id, 180);
   if (targetAccountId && typeof getLinkedL1WalletFn === "function") {
-    const linked = await getLinkedL1WalletFn({ accountId: targetAccountId, chainId }).catch(() => null);
+    const linked = await getLinkedL1WalletFn({ accountId: targetAccountId, chainId }).catch(linkLookupFailed);
     if (linked?.status === "linked" && isOptionDAddress(linked.l1Address)) {
       if (!recipientAccount && !subjectWallet && allowUnboundAccountLookup) {
         recipientAccount = linked.l1Address;
@@ -326,7 +335,7 @@ export async function resolveFastPayRecipient({
     && isOptionDAddress(recipientAccount)
     && typeof findLinkedL1WalletOwnerFn === "function"
   ) {
-    const owner = await findLinkedL1WalletOwnerFn({ l1Address: recipientAccount, chainId }).catch(() => null);
+    const owner = await findLinkedL1WalletOwnerFn({ l1Address: recipientAccount, chainId }).catch(linkLookupFailed);
     if (
       owner?.wallet?.status === "linked"
       && safeText(owner.wallet.l1Address, 120).toLowerCase() === recipientAccount.toLowerCase()
@@ -334,7 +343,9 @@ export async function resolveFastPayRecipient({
       linkedWallet = linkedWallet || owner.wallet;
       const ownerPk = safeText(owner.wallet.everydayPubkeyHex, 8192).toLowerCase();
       if (ownerPk) {
-        if (rowSuppliedPubkey && rowPubkeyHex !== ownerPk) {
+        // Two links for one address that name different keys are a conflict, not a choice.
+        if ((rowSuppliedPubkey && rowPubkeyHex !== ownerPk)
+            || (pubkeyVerifiedForAccount && recipientPubkeyHex && recipientPubkeyHex !== ownerPk)) {
           throw Object.assign(new Error("fastpay_recipient_pubkey_mismatch"), {
             code: "fastpay_recipient_pubkey_mismatch",
             status: 409,
@@ -377,6 +388,7 @@ export async function resolveFastPayRecipient({
 
   // Codex P0-7: Require positive same-address verification for EVERY Option D recipient key;
   // if mismatched or unlinked, query on-chain `account` RPC and fail closed if unavailable or conflicting.
+  const storedPubkeyHex = recipientPubkeyHex; // what the row or Task Node's own link said, before the chain is asked
   const needsOnchainLookup = isOptionDAddress(recipientAccount) && (
     !recipientPubkeyHex
     || !pubkeyVerifiedForAccount
@@ -386,13 +398,16 @@ export async function resolveFastPayRecipient({
     const rpcClient = typeof rpc === "function" ? rpc : createFastPayL1RpcClient(env, { fetchImpl });
     let onchainVerified = false;
     if (rpcClient) {
-      const acctResp = await rpcClient("account", { address: recipientAccount }).catch(() => null);
+      const acctResp = await readRecipientAccount(rpcClient, recipientAccount, walletRelinkMismatch
+        ? "fastpay_recipient_wallet_relinked_onchain_key_unavailable" : undefined);
       const onchain = extractOnchainAccountEverydayKey(acctResp, recipientAccount);
+      if (!onchain?.everydayPubkeyHex) throw noRecipientKeyError(acctResp, recipientAccount);
       if (onchain?.everydayPubkeyHex) {
         if (rowSuppliedPubkey && rowPubkeyHex !== onchain.everydayPubkeyHex) {
           throw Object.assign(new Error("fastpay_recipient_pubkey_onchain_mismatch"), {
             code: "fastpay_recipient_pubkey_onchain_mismatch",
             status: 409,
+            retryable: false,
             submissionAttempted: false,
             recipientAccount,
           });
@@ -433,6 +448,20 @@ export async function resolveFastPayRecipient({
         submissionAttempted: false,
         recipientAccount,
       });
+    }
+  }
+
+  // The link Task Node holds may predate a chain reset. Before any reward object is taken, the chain itself must
+  // show this account with this everyday key; validators refuse an output to a key no account has appointed.
+  // A key Task Node held that the chain no longer shows is refused too, whichever lookup found the difference.
+  if (isOptionDAddress(recipientAccount)) {
+    if (storedPubkeyHex && storedPubkeyHex !== recipientPubkeyHex) throw recipientKeyNotOnChain(recipientAccount);
+    const rpcClient = typeof rpc === "function" ? rpc : createFastPayL1RpcClient(env, { fetchImpl });
+    if (rpcClient && resolutionSource !== "onchain_account_rpc") {
+      const answer = await readRecipientAccount(rpcClient, recipientAccount);
+      const onChainKey = extractOnchainAccountEverydayKey(answer, recipientAccount)?.everydayPubkeyHex || "";
+      if (!onChainKey) throw noRecipientKeyError(answer, recipientAccount);
+      if (onChainKey !== recipientPubkeyHex) throw recipientKeyNotOnChain(recipientAccount);
     }
   }
 

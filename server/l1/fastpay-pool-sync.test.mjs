@@ -121,3 +121,47 @@ test("an empty payout pool takes in the payout account's FastPay objects from th
   await assert.rejects(pay(make(new InMemoryFastPayPayoutStore([]), async () => [], none), "task-sync-3"), /fastpay_payout_pool_exhausted/);
   assert.equal(none.length, 0);
 });
+
+test("a reward is refused before any object is taken when the chain does not show the recipient's key", async () => {
+  const { resolveFastPayRecipient } = await import("./fastpay-config.js");
+  const { generateMlDsa87Keypair } = await import("./message-protocol.js");
+  const account = `pf${seed32("onchain-recip-root").toString("hex")}`;
+  const key = generateMlDsa87Keypair(seed32("onchain-recip"), { account }).publicKeyHex;
+  const other = generateMlDsa87Keypair(seed32("onchain-other"), { account }).publicKeyHex;
+  const kem = Buffer.from(generateXWingKeypair(seed32("onchain-recip-kem")).publicKey).toString("hex");
+  const linked = { status: "linked", l1Address: account, everydayPubkeyHex: key, keyEpoch: 1, xwingPubkeyHex: kem };
+  const resolve = (rpc) => resolveFastPayRecipient({
+    accountId: "acct-1", walletAddress: account, chainId: "postfiat-testnet-1", env: {}, rpc,
+    getLinkedL1WalletFn: async () => linked, findLinkedL1WalletOwnerFn: async () => null,
+  });
+
+  await assert.rejects(resolveFastPayRecipient({
+    accountId: "acct-1", walletAddress: account, chainId: "postfiat-testnet-1", env: {},
+    rpc: async () => ({ address: account, balance: 5, public_key_hex: other, sequence: 0 }),
+    getLinkedL1WalletFn: async () => { throw new Error("database timeout"); }, findLinkedL1WalletOwnerFn: async () => null,
+  }), (error) => error.code === "fastpay_recipient_link_lookup_failed" && error.retryable === true);
+
+  const ok = await resolve(async () => ({ address: account, balance: 5, public_key_hex: key, sequence: 0 }));
+  assert.equal(ok.recipientPubkeyHex, key);
+
+  for (const answer of [
+    async () => ({ address: account, balance: 5, public_key_hex: null, sequence: 0 }),
+    async () => ({ address: account, balance: 5, public_key_hex: other, sequence: 0 }),
+  ]) {
+    await assert.rejects(resolve(answer), (error) => error.code === "fastpay_recipient_key_not_on_chain"
+      && error.submissionAttempted === false && error.retryable === false);
+  }
+  // A chain that cannot be read, or an answer that is not this account, is a retry and never a refusal.
+  for (const answer of [
+    async () => { throw new Error("socket closed"); },
+    async () => { throw new Error("404 Not Found"); },
+    async () => null,
+    async () => ({}),
+    async () => ({ address: account, balance: 5, sequence: 0 }),
+    async () => ({ address: account, balance: 5, public_key_hex: "abc", sequence: 0 }),
+    async () => ({ address: `pf${seed32("someone-else").toString("hex")}`, balance: 5, public_key_hex: key, sequence: 0 }),
+  ]) {
+    await assert.rejects(resolve(answer), (error) => error.code === "fastpay_recipient_onchain_key_unavailable"
+      && error.submissionAttempted === false && error.retryable === true);
+  }
+});
