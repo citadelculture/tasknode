@@ -238,6 +238,9 @@ test("stress-zero runs as a first-class chat modality with persistent memory and
   assert.ok(withoutFocus.includes("Building Post Fiat L1."));
   assert.ok(withoutFocus.includes("NEVER assume an optional saved focus"));
   assert.ok(withoutFocus.includes("NEVER invent timers"));
+  assert.ok(withoutFocus.includes("NEVER feel obligated to recite"));
+  assert.ok(withoutFocus.includes("<tactical_pivots>"));
+  assert.ok(withoutFocus.includes("Vary your message length"));
 
   const withFocus = formatSelectedChatPersona({
     persona: "stress-zero",
