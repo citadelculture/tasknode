@@ -422,6 +422,7 @@ export class InMemoryFastPayPayoutStore {
     this.durable = false;
     this.payouts = new Map();
     this.pool = new Map();
+    this.spent = new Set(); // `${objectId}:${version}` of every object this pool has paid from
     for (const obj of initialObjects) {
       this.pool.set(obj.objectId, {
         objectId: obj.objectId,
@@ -431,6 +432,22 @@ export class InMemoryFastPayPayoutStore {
         leasedBy: null,
       });
     }
+  }
+
+  seedObjects(objects = []) {
+    let inserted = 0;
+    for (const obj of objects) {
+      if (this.pool.has(obj.objectId) || this.spent.has(`${obj.objectId}:${Number(obj.version || 0)}`)) continue;
+      this.pool.set(obj.objectId, {
+        objectId: obj.objectId,
+        valueAtoms: BigInt(obj.valueAtoms),
+        version: Number(obj.version || 0),
+        nonce: Number(obj.nonce || 0),
+        leasedBy: null,
+      });
+      inserted += 1;
+    }
+    return { inserted };
   }
 
   getPayout(payoutId) {
@@ -469,6 +486,7 @@ export class InMemoryFastPayPayoutStore {
   completeObjectLease({ objectId, payoutId, changeObject = null, changeObjects = null }) {
     const existing = this.pool.get(objectId);
     if (existing && existing.leasedBy === payoutId) {
+      this.spent.add(`${objectId}:${existing.version}`);
       this.pool.delete(objectId);
     }
     const toInsert = Array.isArray(changeObjects) && changeObjects.length
@@ -493,6 +511,7 @@ export class InMemoryFastPayPayoutStore {
     const existing = this.pool.get(objectId);
     if (existing && existing.leasedBy === payoutId) {
       if (replaceObject) {
+        this.spent.add(`${objectId}:${existing.version}`);
         this.pool.delete(objectId);
         this.pool.set(replaceObject.objectId, {
           objectId: replaceObject.objectId,

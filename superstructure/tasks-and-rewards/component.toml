@@ -242,6 +242,8 @@ paths = [
   "server/l1/fastpay-payout-postgres.test.mjs",
   "server/l1/fastpay-payout.js",
   "server/l1/fastpay-payout.test.mjs",
+  "server/l1/fastpay-pool-sync.js",
+  "server/l1/fastpay-pool-sync.test.mjs",
   "server/l1/fastpay-r12.test.mjs",
   "server/l1/fastpay-reward-lane.js",
   "server/l1/fastpay-rpc-client.js",

@@ -48,6 +48,7 @@ import {
   validateFastPayOrderBounds,
   verifyOwnedTransferV3Signature,
 } from "./fastpay-order.js";
+import { addChainObjectsToPool, recoveryWindowHeights, sameCommitteeHeights } from "./fastpay-pool-sync.js";
 
 export * from "./fastpay-order.js";
 
@@ -220,6 +221,7 @@ export function createFastPayPayoutDriver({
   useRawCidv1Pin = false,
   fastpayDomain = null,
   fastpayRecoveryWindow = null,
+  listPayoutObjects = null,
   signOwnedTransferOrder = null,
   env = process.env,
 } = {}) {
@@ -459,23 +461,14 @@ export function createFastPayPayoutDriver({
         if (committeeSize !== null || committeeQuorum !== null) {
           validateFastPayCommitteeBounds({ committeeSize, quorum: committeeQuorum });
         }
+        const { committee_epoch: committeeEpoch, ...firstHeights } = recoveryWindowHeights(window);
         const recoveryBase = {
           schema: FASTPAY_ORDER_RECOVERY_SCHEMA_V1,
           ...(signer.isOptionD ? { owner_key_epoch: signer.keyEpoch } : {}),
-          committee_epoch: Number(window?.committee_epoch || 0),
+          committee_epoch: committeeEpoch,
           lock_id: "00".repeat(48),
-          valid_from_height: Number(window?.valid_from_height || 0),
-          expires_at_height: Number(window?.expires_at_height || 0),
-          recovery_closes_at_height: Number(window?.recovery_closes_at_height || 0),
+          ...firstHeights,
         };
-        if (
-          !recoveryBase.committee_epoch ||
-          !recoveryBase.valid_from_height ||
-          !(recoveryBase.expires_at_height >= recoveryBase.valid_from_height) ||
-          !(recoveryBase.recovery_closes_at_height > recoveryBase.expires_at_height)
-        ) {
-          throw new Error("fastpay_recovery_window_invalid");
-        }
         const memos = [{ memo_type: artifact.memo.memo_type, memo_format: artifact.memo.memo_format, memo_data: artifact.memo.memo_data }];
         const buildOrder = (leasedObj, withChange) => {
           const outputs = [{ owner_pubkey_hex: cleanRecipientPubkey, value: Number(payAtoms), asset: OWNED_NATIVE_ASSET }];
@@ -508,7 +501,19 @@ export function createFastPayPayoutDriver({
         };
 
         const probe = buildOrder({ objectId: "00".repeat(32), version: 0, nonce: 0 }, true);
-        const leased = await store.leaseObject({ payoutId: id, minAtoms: payAtoms + probe.minimum });
+        const leaseArgs = { payoutId: id, minAtoms: payAtoms + probe.minimum };
+        let leased = await store.leaseObject(leaseArgs);
+        // A caller that names extra inputs manages those objects itself, so the pool is not filled around them.
+        const namesOwnInputs = Array.isArray(extraInputs) && extraInputs.length > 0;
+        if (!leased && !namesOwnInputs && typeof listPayoutObjects === "function"
+            && typeof store.seedObjects === "function") {
+          await addChainObjectsToPool({ store, listPayoutObjects, payoutAccount: senderAccount });
+          // Reading the chain took time, so the order's heights are read again before anything is leased or signed.
+          Object.assign(recoveryBase, sameCommitteeHeights(
+            await fastpayRecoveryWindow({ chainId: domain.chain_id }), { committeeEpoch, committeeSize, committeeQuorum }));
+          // Another worker may have added the same objects first, so the pool is asked again whatever this one added.
+          leased = await store.leaseObject(leaseArgs);
+        }
         if (leased?.alreadyPersisted && leased.existingPayout) {
           persisted = leased.existingPayout;
         } else {

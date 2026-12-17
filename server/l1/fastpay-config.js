@@ -3,6 +3,7 @@ import { MAX_CERT_JSON_BYTES } from "../../shared/fastpay-protocol.js";
 import { readFileSync } from "node:fs";
 import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { databaseEnabled } from "../db/pool.js";
+import { fetchOwnedObjectsPaged } from "./terminal-balance.js";
 import { pinRawCidv1Block } from "../context-ipfs.js";
 import {
   findLinkedL1WalletOwner,
@@ -756,6 +757,23 @@ export function createConfiguredFastPayDriver(env = process.env, db = null, over
   );
   const pinEnvelope = overrides.pinEnvelope || ((args) => pinFastPayEnvelopeRawCidv1({ ...args, env, fetchImpl: overrides.fetchImpl || fetch }));
 
+  const listPayoutObjects = overrides.listPayoutObjects || (rpc && isOptionDSigner
+    ? async () => {
+        const rows = await fetchOwnedObjectsPaged(rpc, { owner_public_key_hex: payoutSigner.publicKeyHex },
+          { maxPages: 256, requireAll: true });
+        const objects = [];
+        for (const row of rows) {
+          const objectId = typeof row?.id === "string" ? row.id : "";
+          const version = typeof row?.version === "number" ? row.version : NaN;
+          const value = typeof row?.value === "number" ? row.value : NaN;
+          if (row?.asset !== "PFT" || !/^[0-9a-f]{64}$/.test(objectId) || !Number.isSafeInteger(version) || version < 0
+              || !Number.isSafeInteger(value) || value <= 0) continue;
+          objects.push({ objectId, version, valueAtoms: BigInt(value), nonce: 0 });
+        }
+        return objects;
+      }
+    : null);
+
   const driver = createFastPayPayoutDriver({
     chainId,
     store,
@@ -766,6 +784,7 @@ export function createConfiguredFastPayDriver(env = process.env, db = null, over
     serviceXWingPublicKey,
     fastpayDomain,
     fastpayRecoveryWindow,
+    listPayoutObjects,
     submitFastPayOrder,
     queryFastPayOrder,
     verifyFastPayCertificate,
