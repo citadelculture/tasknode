@@ -69,6 +69,7 @@ export function chatEstimate(
     historyMessages = null,
     activeProposal = null,
     iChingProfile = null,
+    stressZeroProfile = null,
   } = {}
 ) {
   const { message, mode, attachments, contextMode, persona } = estimatePayload(payload);
@@ -113,6 +114,7 @@ export function chatEstimate(
           iChingProfile: persona === "i-ching"
             ? iChingProfile || { estimate_only: true, note: "Stored Bā Zì and Zǐ Wēi Dòu Shù chart payload." }
             : null,
+          stressZeroProfile: persona === "stress-zero" ? stressZeroProfile : null,
         }).length;
   const contextEditLineNumberCharacters = contextMode === "context_edit"
     ? contextDocumentPacket(contextDocument || {}).lineNumberedText.length

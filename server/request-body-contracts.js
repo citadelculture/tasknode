@@ -285,7 +285,7 @@ const stressZeroState = { type: "object", allowUnknown: false, properties: {
   dists: { type: "array", maxItems: 10, items: { type: "object", allowUnknown: false, properties: { name: text(80), why: text(600) } } },
   chat: { type: "array", maxItems: 80, items: { type: "object", allowUnknown: false, properties: { role: text(20), text: text(20_000), pain: score } } },
 } };
-export const stressZeroProfileBody = strictBody(16 * KiB, { faith: text(4000, 1) }, { required: ["faith"] });
+export const stressZeroProfileBody = strictBody(16 * KiB, { faith: text(4000, 0) }, { required: ["faith"] });
 export const stressZeroBriefingBody = strictBody(KiB, { action: text(10, 1, { enum: ["get", "make"] }) }, { required: ["action"] });
 export const stressZeroGuideBody = strictBody(512 * KiB, {
   kind: text(20, 1, { enum: ["intent", "grat", "thought", "talk", "close"] }), state: stressZeroState, mode: text(80),

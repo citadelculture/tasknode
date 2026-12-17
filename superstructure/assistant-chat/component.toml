@@ -61,6 +61,7 @@ paths = [
   "prompts/chat_modules/post_fiat_clarity.md",
   "prompts/chat_modules/post_fiat_knowledge.json",
   "prompts/chat_modules/sprint_planner.md",
+  "prompts/chat_modules/stress_zero.md",
   "prompts/chat_modules/validator.md",
   "prompts/docs/odv_lindy_v1.md",
   "prompts/docs/trading_coach_v1.md",

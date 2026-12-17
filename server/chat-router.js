@@ -571,6 +571,7 @@ export async function executeChat({
   providerTimeoutMs = 0,
   persona = "jobs",
   iChingProfile = null,
+  stressZeroProfile = null,
   userMessageId = "",
   assistantMessageId = "",
 }) {
@@ -644,7 +645,7 @@ export async function executeChat({
     error.status = 409;
     throw error;
   }
-  const personaInstructions = normalizedPersona === "i-ching"
+  const personaInstructions = normalizedPersona === "i-ching" || normalizedPersona === "stress-zero"
     ? taskNodeInstructions({
         message,
         contextDocument: resolvedContextDocument,
@@ -653,7 +654,8 @@ export async function executeChat({
         jobsEssence: resolvedJobsEssence,
         deliveryContext,
         persona: normalizedPersona,
-        iChingProfile: iChingProfilePromptPayload(iChingProfile),
+        iChingProfile: normalizedPersona === "i-ching" ? iChingProfilePromptPayload(iChingProfile) : null,
+        stressZeroProfile: normalizedPersona === "stress-zero" ? stressZeroProfile : null,
       })
     : "";
   const unanswered = { accountId, conversationId, mode: normalizedMode, message, attachments, userMessageId, provider: status.provider, userMetadata: { ...userMetadata, chatPersona: normalizedPersona } };
@@ -755,6 +757,7 @@ export async function executeChatStream({
   providerTimeoutMs = 0,
   persona = "jobs",
   iChingProfile = null,
+  stressZeroProfile = null,
   userMessageId = "",
   assistantMessageId = "",
 }) {
@@ -828,7 +831,7 @@ export async function executeChatStream({
     error.status = 409;
     throw error;
   }
-  const personaInstructions = normalizedPersona === "i-ching"
+  const personaInstructions = normalizedPersona === "i-ching" || normalizedPersona === "stress-zero"
     ? taskNodeInstructions({
         message,
         contextDocument: resolvedContextDocument,
@@ -837,7 +840,8 @@ export async function executeChatStream({
         jobsEssence: resolvedJobsEssence,
         deliveryContext,
         persona: normalizedPersona,
-        iChingProfile: iChingProfilePromptPayload(iChingProfile),
+        iChingProfile: normalizedPersona === "i-ching" ? iChingProfilePromptPayload(iChingProfile) : null,
+        stressZeroProfile: normalizedPersona === "stress-zero" ? stressZeroProfile : null,
       })
     : "";
   const unanswered = { accountId, conversationId, mode: normalizedMode, message, attachments, userMessageId, provider: status.provider, userMetadata: { ...userMetadata, chatPersona: normalizedPersona } };

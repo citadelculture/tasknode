@@ -218,3 +218,36 @@ test("model picker: free default, at-cost models charged, no credit refused", as
     { code: "stress_zero_credit_required" }
   );
 });
+
+test("stress-zero runs as a first-class chat modality with persistent memory and clearable focus", async () => {
+  const { normalizeChatPersona, chatPersonaIsModality } = await import("../shared/chat-personas.js");
+  const { formatSelectedChatPersona } = await import("./chat-persona-prompts.js");
+  const { getStressZeroProfile, saveStressZeroProfile } = await import("./repositories/stress-zero.js");
+
+  assert.equal(normalizeChatPersona("stress-zero"), "stress-zero");
+  assert.equal(chatPersonaIsModality("stress-zero"), true);
+
+  const withoutFocus = formatSelectedChatPersona({
+    persona: "stress-zero",
+    message: "This release stressed me out (8/10 -> target 2/10).",
+    memoryBlock: "Prefers blunt concise coaching.",
+    contextDocumentBlock: "Building Post Fiat L1.",
+  });
+  assert.ok(withoutFocus.includes("No saved focus set."));
+  assert.ok(withoutFocus.includes("Prefers blunt concise coaching."));
+  assert.ok(withoutFocus.includes("Building Post Fiat L1."));
+  assert.ok(withoutFocus.includes("NEVER assume an optional saved focus"));
+  assert.ok(withoutFocus.includes("NEVER invent timers"));
+
+  const withFocus = formatSelectedChatPersona({
+    persona: "stress-zero",
+    message: "Work this thought.",
+    stressZeroProfile: { faith: "Stay calm and ship clean systems." },
+  });
+  assert.ok(withFocus.includes("Stay calm and ship clean systems."));
+
+  await saveStressZeroProfile({ accountId: "acct_sz_clear_1", faith: "Old stale focus." });
+  assert.equal((await getStressZeroProfile({ accountId: "acct_sz_clear_1" }))?.faith, "Old stale focus.");
+  await saveStressZeroProfile({ accountId: "acct_sz_clear_1", faith: "   " });
+  assert.equal(await getStressZeroProfile({ accountId: "acct_sz_clear_1" }), null);
+});

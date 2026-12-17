@@ -127,6 +127,7 @@ export function taskNodeInstructions({
   deliveryContext = null,
   persona = "jobs",
   iChingProfile = null,
+  stressZeroProfile = null,
 } = {}) {
   const formattedContextDocument = formatChatContextDocument(contextDocument);
   const formattedMemory = formatChatMemoryContext(memoryContext);
@@ -141,6 +142,7 @@ export function taskNodeInstructions({
     memoryBlock: formattedMemory,
     taskBlock: formattedTasks,
     iChingProfile,
+    stressZeroProfile,
   });
   if (selectedPersona) {
     return ["The personality selected below defines who you are, your voice and your framing for every turn. The product rules that follow only limit what you may claim the app has done.",

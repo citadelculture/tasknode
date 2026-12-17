@@ -18,6 +18,7 @@ import { recordChatFailureObservability } from "./repositories/user-observabilit
 import { loadChatExecutionContext } from "./chat-context-load.js";
 import { normalizeClientChatHistory } from "./chat-client-history.js";
 import { getIChingProfile, iChingProfilePromptPayload } from "./repositories/i-ching-profile.js";
+import { getStressZeroProfile } from "./repositories/stress-zero.js";
 import { validateChatAttachments } from "./chat-attachment-utils.js";
 import { isHelpChatMode } from "./chat-help-mode.js";
 import { normalizeChatPersona } from "../shared/chat-personas.js";
@@ -256,6 +257,11 @@ async function chatExecutionPreflight(payload, method, action = "chat_send", opt
     chat = { ...chat, iChingProfile };
   }
 
+  if (chat.persona === "stress-zero") {
+    const stressZeroProfile = await getStressZeroProfile({ accountId: chat.accountId }).catch(() => null);
+    chat = { ...chat, stressZeroProfile };
+  }
+
   const attachmentValidation = validateChatAttachments(chat.attachments);
   if (!attachmentValidation.ok) {
     estimate = chatEstimate({ ...payload, mode: chat.mode, persona: chat.persona, attachments: [] });
@@ -314,6 +320,7 @@ async function chatExecutionPreflight(payload, method, action = "chat_send", opt
       historyMessages,
       activeProposal,
       iChingProfile: iChingProfilePromptPayload(chat.iChingProfile),
+      stressZeroProfile: chat.stressZeroProfile || null,
     });
     return {
       ok: false,
@@ -393,6 +400,7 @@ async function chatExecutionPreflight(payload, method, action = "chat_send", opt
     historyMessages,
     activeProposal,
     iChingProfile: iChingProfilePromptPayload(chat.iChingProfile),
+    stressZeroProfile: chat.stressZeroProfile || null,
   });
 
   const usage = await usageSummary({ accountId: chat.accountId, conversationId: chat.conversationId });
@@ -452,6 +460,7 @@ export async function chatSend(payload, method, options = {}) {
     userMetadata,
     persona,
     iChingProfile,
+    stressZeroProfile,
     userMessageId,
     assistantMessageId,
   } = preflight.chat;
@@ -488,6 +497,7 @@ export async function chatSend(payload, method, options = {}) {
           providerTimeoutMs: preflight.chat.providerTimeoutMs,
           persona,
           iChingProfile,
+          stressZeroProfile,
           userMessageId,
           assistantMessageId,
         });

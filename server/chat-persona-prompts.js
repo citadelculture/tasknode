@@ -87,6 +87,10 @@ const promptDefinitions = Object.freeze({
     path: "chat_modules/post_fiat_clarity.md",
     prompt: promptSections("chat_modules/post_fiat_clarity.md"),
   }),
+  "stress-zero": Object.freeze({
+    path: "chat_modules/stress_zero.md",
+    prompt: promptSections("chat_modules/stress_zero.md"),
+  }),
 });
 
 function personaContext({ contextDocumentBlock = "", memoryBlock = "", taskBlock = "" } = {}) {
@@ -129,6 +133,7 @@ function legacyModuleUserPrompt({
   memoryBlock = "",
   taskBlock = "",
   iChingProfile = null,
+  stressZeroProfile = null,
 } = {}) {
   const historyPointer = "Prior conversation turns are supplied separately to the model as message history.";
   const cast = id === "i-ching" ? generateIChingCast({ question: message }) : null;
@@ -158,6 +163,10 @@ function legacyModuleUserPrompt({
     ],
     ["___HEXAGRAM_JSON_REPLACED_HERE___", cast ? JSON.stringify(cast, null, 2) : "No hexagram cast is required for this modality."],
     ["___I_CHING_JSON_REPLACED_HERE___", iChingProfile ? JSON.stringify(iChingProfile, null, 2) : "{}"],
+    [
+      "___STRESS_ZERO_FOCUS_REPLACED_HERE___",
+      String(stressZeroProfile?.faith || "").trim() || "No saved focus set. Follow whatever focus or framing the user brings in this conversation.",
+    ],
   ]);
   let rendered = source;
   for (const [marker, value] of replacements) rendered = rendered.replaceAll(marker, value);
@@ -181,6 +190,7 @@ export function formatSelectedChatPersona({
   memoryBlock = "",
   taskBlock = "",
   iChingProfile = null,
+  stressZeroProfile = null,
 } = {}) {
   const id = normalizeChatPersona(persona);
   if (!id || id === "jobs") return "";
@@ -201,6 +211,7 @@ export function formatSelectedChatPersona({
           memoryBlock,
           taskBlock,
           iChingProfile,
+          stressZeroProfile,
         });
   return [definition.prompt.system, personaUser, runtimeBoundary(id)].filter(Boolean).join("\n\n");
 }

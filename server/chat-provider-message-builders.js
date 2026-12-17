@@ -93,6 +93,7 @@ export function openRouterMessages({
   instructionsOverride = "",
   persona = "jobs",
   iChingProfile = null,
+  stressZeroProfile = null,
 }) {
   const normalizedAttachments = normalizeChatAttachments(attachments);
   const sourceHistory = Array.isArray(historyMessages)
@@ -117,7 +118,7 @@ export function openRouterMessages({
       role: "system",
       content:
         instructionsOverride ||
-        taskNodeInstructions({ message, contextDocument, memoryContext, taskContext, jobsEssence, deliveryContext, persona, iChingProfile }),
+        taskNodeInstructions({ message, contextDocument, memoryContext, taskContext, jobsEssence, deliveryContext, persona, iChingProfile, stressZeroProfile }),
     },
     ...history,
     { role: "user", content: userContent },
@@ -146,6 +147,7 @@ export function deepSeekMessages({
   instructionsOverride = "",
   persona = "jobs",
   iChingProfile = null,
+  stressZeroProfile = null,
 }) {
   const sourceHistory = Array.isArray(historyMessages)
     ? historyMessages
@@ -165,7 +167,7 @@ export function deepSeekMessages({
       role: "system",
       content:
         instructionsOverride ||
-        taskNodeInstructions({ message, contextDocument, memoryContext, taskContext, jobsEssence, deliveryContext, persona, iChingProfile }),
+        taskNodeInstructions({ message, contextDocument, memoryContext, taskContext, jobsEssence, deliveryContext, persona, iChingProfile, stressZeroProfile }),
     },
     ...history,
     { role: "user", content: userContent },

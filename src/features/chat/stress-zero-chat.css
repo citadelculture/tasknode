@@ -1,0 +1,89 @@
+.composer-mode-chip .stress-zero-focus-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 2px;
+  padding: 2px 6px 2px 8px;
+  border: 0;
+  border-left: 1px solid var(--tn-dark-border, #d7d4cc);
+  border-radius: 0;
+  background: transparent;
+  color: var(--tn-dark-text-secondary, #5d5a54);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.composer-mode-chip .stress-zero-focus-chip:hover {
+  color: var(--tn-dark-text, #111111);
+}
+
+.stress-zero-empty-meta {
+  width: min(680px, 100%);
+  margin: -12px auto 16px;
+  text-align: center;
+}
+
+.stress-zero-empty-sub {
+  margin: 0 0 10px;
+  color: var(--tn-text-muted, #6f6c66);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.stress-zero-focus-banner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 100%;
+  padding: 7px 12px;
+  border: 1px solid var(--tn-border, #e5e2dc);
+  border-radius: 10px;
+  background: var(--tn-surface, #ffffff);
+  color: var(--tn-text-secondary, #55524c);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.stress-zero-focus-text {
+  max-width: 480px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stress-zero-focus-edit {
+  padding: 3px 9px;
+  border: 1px solid var(--tn-border, #d7d4cc);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tn-text, #111111);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.stress-zero-focus-edit:hover {
+  background: var(--tn-surface-hover, #f4f2ec);
+}
+
+.i-ching-setup-dialog .stress-zero-focus-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--tn-dark-border, #d7d4cc);
+  border-radius: 10px;
+  background: var(--tn-dark-bg, #fbfaf7);
+  color: var(--tn-dark-text, #111111);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.i-ching-setup-dialog .stress-zero-focus-textarea:focus {
+  outline: none;
+  border-color: var(--tn-dark-control-border, #0d0d0d);
+}

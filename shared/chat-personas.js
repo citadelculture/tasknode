@@ -78,17 +78,16 @@ export const CHAT_MODALITIES = Object.freeze([
     tagline: "Get clear answers about Post Fiat concepts.",
     inputPlaceholder: "What do you want to understand about Post Fiat?",
   }),
-]);
-
-// Modes with their own screen. They sit in the Modes menu but are not chat
-// personalities: no chat request is ever sent with one of these ids.
-export const CHAT_SURFACE_MODES = Object.freeze([
   Object.freeze({
     id: "stress-zero",
     name: "Stress Zero",
-    tagline: "Intention, gratitude, then each thought crushed to its right size.",
+    tagline: "Set a current stress level and target per thought, then work it down to zero.",
+    inputPlaceholder: "Name a stressful thought, its current stress (0-10), and your target (0-10)...",
   }),
 ]);
+
+// Modes with their own screen. Currently empty; all modes run natively in Chat.
+export const CHAT_SURFACE_MODES = Object.freeze([]);
 
 const chatPersonaDefinitions = Object.freeze([...CHAT_PERSONAS, ...CHAT_MODALITIES]);
 const chatPersonaIds = new Set(chatPersonaDefinitions.map((persona) => persona.id));

@@ -4,7 +4,7 @@ import { requestEventStream, requestJson } from "../../api";
 import { byteSize, createPastedTextAttachment, formatFileSize, mimeTypeFromFilename, promptForAttachments, readFileAsDataUrl, textFromAttachment } from "../../chat-attachments";
 import { AgentMessage, AssistantMessage, AttachmentTray, UserMessage } from "./ChatMessages.jsx";
 import { IChingSetupDialog } from "./IChingSetupDialog.jsx";
-import { StressZeroSurface } from "../stress-zero/StressZeroLazy.jsx";
+import { STRESS_ZERO_STARTERS, StressZeroEmptyMeta, StressZeroFocusChip, StressZeroFocusDialog, useStressZeroFocus } from "./StressZeroFocusDialog.jsx";
 import { ComposerSendButton } from "./ComposerSendButton.jsx";
 import { appendAssistantDelta, chatTitleFromPrompt, createErrorAssistantTurn, createPendingAssistantTurn, createRecentPlaceholderThread, createUserTurn, formatElapsedSeconds, newClientConversationId, newClientCorrelationId, normalizeChatMessage, normalizeChatMessages, replaceTurnById, titleFromTurns, updatePendingAssistantProgress } from "./chat-turns";
 import { chatSurfaceDisplayState } from "./chat-ui-state.js";
@@ -104,6 +104,10 @@ export function ChatSurface({
   const [shareOpen, setShareOpen] = useState(false);
   const [iChingSetupOpen, setIChingSetupOpen] = useState(false);
   const [iChingProfileSummary, setIChingProfileSummary] = useState(null);
+  const stressZero = useStressZeroFocus({
+    accountId, active: selectedPersona === "stress-zero", signedOut,
+    onSavedNotice: (text) => { setSendMessage(text); setStatusTone("muted"); window.setTimeout(() => inputRef.current?.focus(), 0); },
+  });
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   useEffect(() => {
     if (signedOut || selectedPersona !== "i-ching") return undefined;
@@ -1058,6 +1062,9 @@ export function ChatSurface({
                 Profile ready
               </span>
             )}
+            {activeModality.id === "stress-zero" && !signedOut && (
+              <StressZeroFocusChip focus={stressZero.focus} onOpen={() => stressZero.setOpen(true)} />
+            )}
             <button
               aria-label={`Exit ${activeModality.name}`}
               onClick={() => {
@@ -1358,7 +1365,7 @@ export function ChatSurface({
       )}
     </div>
   );
-  if (selectedPersona === "stress-zero") return <StressZeroSurface key={accountId} mode={selectedMode} modes={modes} onExit={() => persistChatPersona(DEFAULT_CHAT_PERSONA)} onMode={(label) => { setSelectedMode(label); try { if (chatModeStorageKey) window.localStorage?.setItem(chatModeStorageKey, label); } catch { /* storage unavailable */ } }} />;
+  const isStressZero = !isHiveChat && selectedPersona === "stress-zero";
   return (
     <>
     <div className={displayState === "empty" ? "chat-surface empty" : `chat-surface ${displayState}`}>
@@ -1369,11 +1376,12 @@ export function ChatSurface({
         </div>
       ) : displayState === "empty" ? (
         <div className="chat-empty">
-          <h1>{isHiveChat ? HIVE_CHAT_TITLE : "What are you working on?"}</h1>
+          <h1>{isHiveChat ? HIVE_CHAT_TITLE : isStressZero ? "Stress Zero" : "What are you working on?"}</h1>
+          {isStressZero && <StressZeroEmptyMeta focus={stressZero.focus} loaded={stressZero.loaded} onOpen={() => stressZero.setOpen(true)} signedOut={signedOut} />}
           {composer}
           {!signedOut && !isHiveChat && (
             <div className="chat-starter-prompts">
-              {CHAT_STARTER_PROMPTS.map(({ icon: PromptIcon, text }) => (
+              {(isStressZero ? STRESS_ZERO_STARTERS : CHAT_STARTER_PROMPTS).map(({ icon: PromptIcon, text }) => (
                 <button
                   className="chat-starter-prompt"
                   key={text}
@@ -1481,19 +1489,11 @@ export function ChatSurface({
       )}
     </div>
     <IChingSetupDialog
-      onCancel={() => {
-        setIChingSetupOpen(false);
-        persistChatPersona(DEFAULT_CHAT_PERSONA);
-      }}
-      onSaved={(profile) => {
-        setIChingProfileSummary(profile || {});
-        setIChingSetupOpen(false);
-        setSendMessage("Your private birth chart is ready. Ask a specific question for the reading.");
-        setStatusTone("muted");
-        window.setTimeout(() => inputRef.current?.focus(), 0);
-      }}
+      onCancel={() => { setIChingSetupOpen(false); persistChatPersona(DEFAULT_CHAT_PERSONA); }}
+      onSaved={(profile) => { setIChingProfileSummary(profile || {}); setIChingSetupOpen(false); setSendMessage("Your private birth chart is ready. Ask a specific question for the reading."); setStatusTone("muted"); window.setTimeout(() => inputRef.current?.focus(), 0); }}
       open={iChingSetupOpen}
     />
+    <StressZeroFocusDialog initialFocus={stressZero.focus} onCancel={() => stressZero.setOpen(false)} onSaved={stressZero.handleSaved} open={stressZero.open} />
     </>
   );
 }

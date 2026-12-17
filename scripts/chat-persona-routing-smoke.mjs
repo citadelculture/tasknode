@@ -161,6 +161,7 @@ assert.deepEqual(
     "sprint-planner",
     "validator",
     "post-fiat-qa",
+    "stress-zero",
   ]
 );
 for (const modality of CHAT_MODALITIES) {

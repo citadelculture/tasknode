@@ -14,11 +14,22 @@ export async function getStressZeroProfile({ accountId = "" } = {}) {
   return row ? { faith: row.faith, updatedAt: iso(row.updated_at) } : null;
 }
 
+export async function clearStressZeroProfile({ accountId = "" } = {}) {
+  const id = accountKey(accountId);
+  if (!id) throw new Error("stress_zero_account_required");
+  if (!databaseEnabled()) {
+    runtimeProfiles.delete(id);
+    return null;
+  }
+  await query("DELETE FROM stress_zero_profiles WHERE account_id = $1", [id]);
+  return null;
+}
+
 export async function saveStressZeroProfile({ accountId = "", faith = "" } = {}) {
   const id = accountKey(accountId);
   const text = String(faith || "").trim();
   if (!id) throw new Error("stress_zero_account_required");
-  if (!text) throw new Error("stress_zero_faith_required");
+  if (!text) return clearStressZeroProfile({ accountId: id });
   if (!databaseEnabled()) {
     const profile = { faith: text, updatedAt: new Date().toISOString() };
     runtimeProfiles.set(id, profile);
