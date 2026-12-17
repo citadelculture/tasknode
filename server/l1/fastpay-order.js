@@ -98,8 +98,8 @@ export function isFastPayConsensusFallbackEnabled(env = process.env) {
 
 export { isL1Address, isOptionDAddress };
 
-// Preserve the r11 fee floor on its original committees. Larger committees use
-// fee-schedule-v1, including the entire quorum's serialized certificate.
+// A known committee of any size pays fee-schedule-v1, which counts the whole quorum's serialized certificate: the
+// six-validator r12 network refuses the older r11 floor. The floor remains only for callers that name no committee.
 export function fastpayMinimumFeeAtoms({
   weightBytes = 512, inputsConsumed = 1, outputsCreated = 2,
   committeeSize = null, quorum = null, fullCertBytes = null,
@@ -113,7 +113,7 @@ export function fastpayMinimumFeeAtoms({
   }
   const [w, inputs, outputs] = counts.map((count) => BigInt(count));
   const bounds = validateFastPayCommitteeBounds({ committeeSize, quorum });
-  if (bounds.committeeSize > 7) {
+  if (bounds.quorum) {
     return scheduleMinimum({
       weightBytes: w, inputs, outputs, quorumVotes: bounds.quorum, fullCertBytes,
     });

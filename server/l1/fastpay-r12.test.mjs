@@ -82,10 +82,12 @@ for (const [size, quorum] of [[6, 5], [7, 5], [25, 17]]) {
       certificate: { ...certificate, votes }, orderHash, committee: roster,
     });
     assert.equal(verify(certificate.votes.slice(1)).reason, 'certificate_quorum_not_met');
+    // Every committee size pays fee-schedule-v1 for the whole certificate; the live six-validator network refuses less.
+    const bytes = Buffer.byteLength(JSON.stringify(certificate));
+    assert.ok(BigInt(order.fee) >= wallet.fastpayMinimumFeeAtoms({ fullCertBytes: bytes, quorumVotes: quorum, outputs: 2 }));
+    assert.ok(BigInt(order.fee) > fp.fastpayMinimumFeeAtoms({ weightBytes: fp.ownedTransferV3SigningBytes(order).length }));
     if (size === 25) {
-      const bytes = Buffer.byteLength(JSON.stringify(certificate));
       assert.ok(bytes > 131_072);
-      assert.ok(BigInt(order.fee) >= wallet.fastpayMinimumFeeAtoms({ fullCertBytes: bytes, quorumVotes: quorum, outputs: 2 }));
       assert.equal(verify(committee.signVotes(order, 25)).validVotes, 25);
       assert.equal(verify(certificate.votes.slice(0, 5), { ...committee.asCommitteeArg(), committeeSize: 6, quorum: 5 }).ok, false);
       const inputs = Array.from({ length: 64 }, (_, i) => ({ id: sha256Buf(i).toString('hex'), version: 0 }));
@@ -93,8 +95,6 @@ for (const [size, quorum] of [[6, 5], [7, 5], [25, 17]]) {
       assert.equal(fp.validateFastPayOrderBounds(full, { committeeSize: size, signedOrderBytes: Buffer.alloc(131072) }).inputs, 64);
       assert.throws(() => fp.validateFastPayOrderBounds(full, { signedOrderBytes: Buffer.alloc(131073) }), /131072/);
       assert.throws(() => fp.validateFastPayOrderBounds({ ...full, inputs: inputs.concat(order.inputs) }), /inputs_exceed_cap/);
-    } else {
-      assert.equal(BigInt(order.fee), fp.fastpayMinimumFeeAtoms({ weightBytes: fp.ownedTransferV3SigningBytes(order).length }));
     }
   });
 }
