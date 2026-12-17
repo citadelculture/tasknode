@@ -6,15 +6,15 @@ import { getAccountNetworkModeSnapshot, isAccountOnL1Network } from "./account-n
 import { startBackgroundWorkers } from "../background-workers.js";
 import { startIpfsReplicationWorker } from "../ipfs-replication-worker.js";
 
-test("Fly enforces L1 only and disables all five legacy cache workers", async () => {
+test("Fly keeps the old chain usable: no L1-only switch, legacy writes on, five legacy cache workers on", async () => {
   const fly = await readFile(new URL("../../fly.toml", import.meta.url), "utf8");
   const env = fly.split(/^\[env\]\s*$/m)[1].split(/^\[/m)[0];
   const settings = Object.fromEntries(Array.from(env.matchAll(/^\s*(\w+)\s*=\s*"(true|false)"/gm), ([, key, value]) => [key, value]));
-  assert.equal(settings.TASKNODE_L1_ONLY, "true");
-  assert.equal(settings.TASKNODE_LEGACY_PFTL_WRITES_DISABLED, "true");
+  assert.notEqual(settings.TASKNODE_L1_ONLY, "true");
+  assert.notEqual(settings.TASKNODE_LEGACY_PFTL_WRITES_DISABLED, "true");
   for (const name of ["WSS_WATCHER", "WORKER", "REDUCER_WORKER", "ARCHIVE_WORKER", "RETENTION_WORKER"]) {
     const key = `PFTL_CACHE_${name}_ENABLED`;
-    assert.equal(settings[key], "false", key);
+    assert.equal(settings[key], "true", key);
   }
 });
 
