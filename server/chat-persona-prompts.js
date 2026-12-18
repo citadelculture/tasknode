@@ -125,6 +125,39 @@ function numberedContext(value = "") {
     .join("\n");
 }
 
+function formatStressZeroSessionState(state = null) {
+  if (!state || typeof state !== "object") return "No stress scores selected in the UI bar yet.";
+  const lines = [];
+  if (state.thought) lines.push(`Active thought: ${state.thought}`);
+  if (state.currentStress !== null && state.currentStress !== undefined) {
+    lines.push(`Current stress on this thought (from UI tracker): ${state.currentStress}/10`);
+  }
+  if (state.targetStress !== null && state.targetStress !== undefined) {
+    lines.push(`Target stress user set for this thought (from UI tracker): ${state.targetStress}/10`);
+  }
+  if (state.overallStress !== null && state.overallStress !== undefined) {
+    lines.push(`Overall stress right now (from UI tracker): ${state.overallStress}/10`);
+  }
+  const hist = Array.isArray(state.scoreHistory) ? state.scoreHistory.filter((n) => n !== null && n !== undefined) : [];
+  if (hist.length > 1) {
+    let stalled = 0;
+    for (let i = hist.length - 1; i > 0 && hist[i] >= hist[i - 1]; i -= 1) stalled += 1;
+    lines.push(`Stress trajectory on this thought across turns: ${hist.join(" -> ")}`);
+    if (stalled > 0) {
+      lines.push(`STALLED: stress did not drop across the last ${stalled} turn(s). Abandon your previous tactical lane and switch to a genuinely different tactic.`);
+    } else if (hist[0] > hist[hist.length - 1]) {
+      lines.push(`Progress: stress dropped by ${hist[0] - hist[hist.length - 1]} points so far.`);
+    }
+  }
+  if (Array.isArray(state.workedThoughts) && state.workedThoughts.length > 0) {
+    lines.push("Thoughts already worked in this chat:");
+    for (const item of state.workedThoughts) {
+      lines.push(`- ${item.text || "Thought"} (${item.from ?? "?"}/10 -> ${item.now ?? "?"}/10, target ${item.to ?? "?"}/10)`);
+    }
+  }
+  return lines.length > 0 ? lines.join("\n") : "No stress scores selected in the UI bar yet.";
+}
+
 function legacyModuleUserPrompt({
   id,
   source = "",
@@ -134,6 +167,7 @@ function legacyModuleUserPrompt({
   taskBlock = "",
   iChingProfile = null,
   stressZeroProfile = null,
+  stressZeroState = null,
 } = {}) {
   const historyPointer = "Prior conversation turns are supplied separately to the model as message history.";
   const cast = id === "i-ching" ? generateIChingCast({ question: message }) : null;
@@ -167,6 +201,10 @@ function legacyModuleUserPrompt({
       "___STRESS_ZERO_FOCUS_REPLACED_HERE___",
       String(stressZeroProfile?.faith || "").trim() || "No saved focus set. Follow whatever focus or framing the user brings in this conversation.",
     ],
+    [
+      "___STRESS_ZERO_SESSION_STATE_REPLACED_HERE___",
+      formatStressZeroSessionState(stressZeroState),
+    ],
   ]);
   let rendered = source;
   for (const [marker, value] of replacements) rendered = rendered.replaceAll(marker, value);
@@ -191,6 +229,7 @@ export function formatSelectedChatPersona({
   taskBlock = "",
   iChingProfile = null,
   stressZeroProfile = null,
+  stressZeroState = null,
 } = {}) {
   const id = normalizeChatPersona(persona);
   if (!id || id === "jobs") return "";
@@ -212,6 +251,7 @@ export function formatSelectedChatPersona({
           taskBlock,
           iChingProfile,
           stressZeroProfile,
+          stressZeroState,
         });
   return [definition.prompt.system, personaUser, runtimeBoundary(id)].filter(Boolean).join("\n\n");
 }

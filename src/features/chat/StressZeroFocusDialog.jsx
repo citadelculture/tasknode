@@ -1,13 +1,7 @@
 import { useEffect, useState } from "react";
-import { Lightbulb, Lock, Pencil, Sparkles, Wind, X } from "lucide-react";
+import { Lock, Pencil, Wind, X } from "lucide-react";
 import { requestJson } from "../../api";
 import "./stress-zero-chat.css";
-
-export const STRESS_ZERO_STARTERS = [
-  { icon: Wind, text: "My current stress is 7/10. Here is the thought I want to work down to 2/10: " },
-  { icon: Sparkles, text: "Start a Stress Zero session — help me list my stressful thoughts and set a target stress level (0-10) for each." },
-  { icon: Lightbulb, text: "I want to set an intention, name one gratitude, and then work my main stressful thought down to its target level." },
-];
 
 export function StressZeroFocusChip({ focus = "", onOpen }) {
   return (
@@ -22,53 +16,6 @@ export function StressZeroFocusChip({ focus = "", onOpen }) {
       <span>{focus ? "Edit focus" : "Optional focus"}</span>
     </button>
   );
-}
-
-export function StressZeroEmptyMeta({ focus = "", loaded = false, onOpen, signedOut = false }) {
-  return (
-    <div className="stress-zero-empty-meta">
-      <p className="stress-zero-empty-sub">
-        Set a current stress level (0–10) and target stress level (0–10) for each thought, then work it down to zero. Saved to chat history and Task Node memory.
-      </p>
-      {!signedOut && loaded && (
-        <div className="stress-zero-focus-banner">
-          <span className="stress-zero-focus-text">
-            {focus ? <><strong>Focus:</strong> {focus}</> : "No saved focus set — bring whatever focus you want in chat."}
-          </span>
-          <button className="stress-zero-focus-edit" onClick={onOpen} type="button">
-            {focus ? "Edit / Clear" : "Set focus"}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function useStressZeroFocus({ accountId, active, signedOut, onSavedNotice }) {
-  const [focus, setFocus] = useState("");
-  const [loaded, setLoaded] = useState(false);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (signedOut || !active) return undefined;
-    let cancelled = false;
-    requestJson("/api/stress-zero/profile")
-      .then((result) => {
-        if (cancelled) return;
-        if (result.ok) {
-          setFocus(result.body?.faith || "");
-          setLoaded(true);
-        }
-      })
-      .catch(() => { if (!cancelled) setLoaded(true); });
-    return () => { cancelled = true; };
-  }, [accountId, active, signedOut]);
-  const handleSaved = (nextFocus) => {
-    setFocus(nextFocus);
-    setLoaded(true);
-    setOpen(false);
-    onSavedNotice?.(nextFocus ? "Updated your optional Stress Zero focus." : "Cleared your saved Stress Zero focus.");
-  };
-  return { focus, loaded, open, setOpen, handleSaved };
 }
 
 export function StressZeroFocusDialog({ initialFocus = "", onCancel, onSaved, open }) {

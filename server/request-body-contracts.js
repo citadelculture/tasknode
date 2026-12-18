@@ -86,6 +86,29 @@ const docsRecentMessages = {
   },
 };
 
+const stressZeroChatScore = { type: ["integer", "null"], minimum: 0, maximum: 10 };
+const stressZeroChatState = {
+  type: "object",
+  allowUnknown: false,
+  properties: {
+    thought: text(500),
+    startStress: stressZeroChatScore,
+    currentStress: stressZeroChatScore,
+    targetStress: stressZeroChatScore,
+    overallStress: stressZeroChatScore,
+    scoreHistory: { type: "array", maxItems: 25, items: stressZeroChatScore },
+    workedThoughts: {
+      type: "array",
+      maxItems: 25,
+      items: {
+        type: "object",
+        allowUnknown: false,
+        properties: { text: text(500), from: stressZeroChatScore, to: stressZeroChatScore, now: stressZeroChatScore },
+      },
+    },
+  },
+};
+
 const chatProperties = {
   accountId: text(180),
   message: text(200_000),
@@ -109,6 +132,7 @@ const chatProperties = {
   client: text(120),
   projectComment: opaqueObject,
   boardComment: opaqueObject,
+  stressZeroState: stressZeroChatState,
 };
 
 const taskProperties = {

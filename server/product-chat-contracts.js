@@ -26,8 +26,37 @@ import { metadataWithMachineAgentOrigin } from "./agent-origin.js";
 import { recordAgentActionJournal } from "./agent-quality-gates.js";
 import { getActiveContextEditProposal } from "./repositories/context-edit.js";
 
-function chatUserMetadata(payload = {}, agentOrigin = null) {
-  return metadataWithMachineAgentOrigin(payload, agentOrigin);
+function clampStressScore(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.min(10, Math.round(n))) : null;
+}
+
+function normalizeStressZeroState(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  return {
+    thought: typeof raw.thought === "string" ? raw.thought.trim().slice(0, 500) : "",
+    startStress: clampStressScore(raw.startStress),
+    currentStress: clampStressScore(raw.currentStress),
+    targetStress: clampStressScore(raw.targetStress),
+    overallStress: clampStressScore(raw.overallStress),
+    scoreHistory: Array.isArray(raw.scoreHistory)
+      ? raw.scoreHistory.map(clampStressScore).filter((v) => v !== null).slice(-25)
+      : [],
+    workedThoughts: Array.isArray(raw.workedThoughts)
+      ? raw.workedThoughts.slice(-25).map((item) => ({
+          text: typeof item?.text === "string" ? item.text.trim().slice(0, 500) : "",
+          from: clampStressScore(item?.from),
+          to: clampStressScore(item?.to),
+          now: clampStressScore(item?.now),
+        }))
+      : [],
+  };
+}
+
+function chatUserMetadata(payload = {}, agentOrigin = null, stressZeroState = null) {
+  const base = metadataWithMachineAgentOrigin(payload, agentOrigin);
+  return stressZeroState ? { ...base, stressZero: stressZeroState } : base;
 }
 
 function chatPayload(payload, { source = "", providerTimeoutMs = 0, agentOrigin = null } = {}) {
@@ -47,6 +76,7 @@ function chatPayload(payload, { source = "", providerTimeoutMs = 0, agentOrigin 
   const clientRequestId = typeof payload?.clientRequestId === "string" ? payload.clientRequestId.trim().slice(0, 180) : "";
   const userMessageId = typeof payload?.userMessageId === "string" ? payload.userMessageId.trim().slice(0, 180) : "";
   const assistantMessageId = typeof payload?.assistantMessageId === "string" ? payload.assistantMessageId.trim().slice(0, 180) : "";
+  const stressZeroState = persona === "stress-zero" ? normalizeStressZeroState(payload?.stressZeroState) : null;
   return {
     accountId,
     message,
@@ -61,7 +91,8 @@ function chatPayload(payload, { source = "", providerTimeoutMs = 0, agentOrigin 
     userMessageId,
     assistantMessageId,
     persona,
-    userMetadata: chatUserMetadata(payload, agentOrigin),
+    stressZeroState,
+    userMetadata: chatUserMetadata(payload, agentOrigin, stressZeroState),
     source: typeof source === "string" ? source.trim().slice(0, 80) : "",
     providerTimeoutMs: Number(providerTimeoutMs) > 0 ? Number(providerTimeoutMs) : 0,
   };
@@ -321,6 +352,7 @@ async function chatExecutionPreflight(payload, method, action = "chat_send", opt
       activeProposal,
       iChingProfile: iChingProfilePromptPayload(chat.iChingProfile),
       stressZeroProfile: chat.stressZeroProfile || null,
+      stressZeroState: chat.stressZeroState || null,
     });
     return {
       ok: false,
@@ -401,6 +433,7 @@ async function chatExecutionPreflight(payload, method, action = "chat_send", opt
     activeProposal,
     iChingProfile: iChingProfilePromptPayload(chat.iChingProfile),
     stressZeroProfile: chat.stressZeroProfile || null,
+    stressZeroState: chat.stressZeroState || null,
   });
 
   const usage = await usageSummary({ accountId: chat.accountId, conversationId: chat.conversationId });
@@ -461,6 +494,7 @@ export async function chatSend(payload, method, options = {}) {
     persona,
     iChingProfile,
     stressZeroProfile,
+    stressZeroState,
     userMessageId,
     assistantMessageId,
   } = preflight.chat;
@@ -498,6 +532,7 @@ export async function chatSend(payload, method, options = {}) {
           persona,
           iChingProfile,
           stressZeroProfile,
+          stressZeroState,
           userMessageId,
           assistantMessageId,
         });

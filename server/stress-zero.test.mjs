@@ -246,8 +246,20 @@ test("stress-zero runs as a first-class chat modality with persistent memory and
     persona: "stress-zero",
     message: "Work this thought.",
     stressZeroProfile: { faith: "Stay calm and ship clean systems." },
+    stressZeroState: {
+      thought: "Shipping deadline pressure",
+      currentStress: 8,
+      targetStress: 2,
+      overallStress: 7,
+      scoreHistory: [8, 8],
+      workedThoughts: [{ text: "Earlier worry", from: 6, to: 1, now: 1 }],
+    },
   });
   assert.ok(withFocus.includes("Stay calm and ship clean systems."));
+  assert.ok(withFocus.includes("Current stress on this thought (from UI tracker): 8/10"));
+  assert.ok(withFocus.includes("Target stress user set for this thought (from UI tracker): 2/10"));
+  assert.ok(withFocus.includes("STALLED: stress did not drop across the last 1 turn(s)"));
+  assert.ok(withFocus.includes("Earlier worry (6/10 -> 1/10, target 1/10)"));
 
   await saveStressZeroProfile({ accountId: "acct_sz_clear_1", faith: "Old stale focus." });
   assert.equal((await getStressZeroProfile({ accountId: "acct_sz_clear_1" }))?.faith, "Old stale focus.");

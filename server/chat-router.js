@@ -572,6 +572,7 @@ export async function executeChat({
   persona = "jobs",
   iChingProfile = null,
   stressZeroProfile = null,
+  stressZeroState = null,
   userMessageId = "",
   assistantMessageId = "",
 }) {
@@ -656,6 +657,7 @@ export async function executeChat({
         persona: normalizedPersona,
         iChingProfile: normalizedPersona === "i-ching" ? iChingProfilePromptPayload(iChingProfile) : null,
         stressZeroProfile: normalizedPersona === "stress-zero" ? stressZeroProfile : null,
+        stressZeroState: normalizedPersona === "stress-zero" ? stressZeroState : null,
       })
     : "";
   const unanswered = { accountId, conversationId, mode: normalizedMode, message, attachments, userMessageId, provider: status.provider, userMetadata: { ...userMetadata, chatPersona: normalizedPersona } };
@@ -758,6 +760,7 @@ export async function executeChatStream({
   persona = "jobs",
   iChingProfile = null,
   stressZeroProfile = null,
+  stressZeroState = null,
   userMessageId = "",
   assistantMessageId = "",
 }) {
@@ -842,6 +845,7 @@ export async function executeChatStream({
         persona: normalizedPersona,
         iChingProfile: normalizedPersona === "i-ching" ? iChingProfilePromptPayload(iChingProfile) : null,
         stressZeroProfile: normalizedPersona === "stress-zero" ? stressZeroProfile : null,
+        stressZeroState: normalizedPersona === "stress-zero" ? stressZeroState : null,
       })
     : "";
   const unanswered = { accountId, conversationId, mode: normalizedMode, message, attachments, userMessageId, provider: status.provider, userMetadata: { ...userMetadata, chatPersona: normalizedPersona } };

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Check, ChevronDown, ChevronRight, Drama, FileText, Lightbulb, ListPlus, MoreHorizontal, Network, Paperclip, Plus, Search, Sparkles, Wand2, X } from "lucide-react";
 import { requestEventStream, requestJson } from "../../api";
 import { byteSize, createPastedTextAttachment, formatFileSize, mimeTypeFromFilename, promptForAttachments, readFileAsDataUrl, textFromAttachment } from "../../chat-attachments";
 import { AgentMessage, AssistantMessage, AttachmentTray, UserMessage } from "./ChatMessages.jsx";
 import { IChingSetupDialog } from "./IChingSetupDialog.jsx";
-import { STRESS_ZERO_STARTERS, StressZeroEmptyMeta, StressZeroFocusChip, StressZeroFocusDialog, useStressZeroFocus } from "./StressZeroFocusDialog.jsx";
+import { STRESS_ZERO_STARTERS, StressZeroFocusChip, StressZeroFocusDialog, StressZeroSessionBar, StressZeroStartPanel, useStressZeroFocus, useStressZeroSession } from "./stress-zero-hooks.js";
 import { ComposerSendButton } from "./ComposerSendButton.jsx";
 import { appendAssistantDelta, chatTitleFromPrompt, createErrorAssistantTurn, createPendingAssistantTurn, createRecentPlaceholderThread, createUserTurn, formatElapsedSeconds, newClientConversationId, newClientCorrelationId, normalizeChatMessage, normalizeChatMessages, replaceTurnById, titleFromTurns, updatePendingAssistantProgress } from "./chat-turns";
 import { chatSurfaceDisplayState } from "./chat-ui-state.js";
@@ -108,6 +108,7 @@ export function ChatSurface({
     accountId, active: selectedPersona === "stress-zero", signedOut,
     onSavedNotice: (text) => { setSendMessage(text); setStatusTone("muted"); window.setTimeout(() => inputRef.current?.focus(), 0); },
   });
+  const stressZeroSession = useStressZeroSession({ conversationId: activeChat?.conversationId || activeChat?.id || draftConversationId, turns, active: selectedPersona === "stress-zero" });
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   useEffect(() => {
     if (signedOut || selectedPersona !== "i-ching") return undefined;
@@ -701,6 +702,7 @@ export function ChatSurface({
         await onChatSettled?.();
         return;
       }
+      const stressZeroState = !isContextEdit && selectedPersona === "stress-zero" ? stressZeroSession.buildTurnPayload(submittedText) : undefined;
       const chatPayload = {
         message: submittedText,
         mode: isContextEdit ? "Thinking" : signedOut ? "Help" : selectedMode,
@@ -712,6 +714,7 @@ export function ChatSurface({
         assistantMessageId: chatAssistantMessageId,
         attachments: serializeChatAttachments(submittedAttachments),
         clientHistory: signedOut && !isContextEdit ? clientHistoryPayloadFromTurns(turns) : undefined,
+        stressZeroState,
       };
       const requestController = new AbortController();
       activeRequestAbortRef.current?.abort();
@@ -1063,7 +1066,7 @@ export function ChatSurface({
               </span>
             )}
             {activeModality.id === "stress-zero" && !signedOut && (
-              <StressZeroFocusChip focus={stressZero.focus} onOpen={() => stressZero.setOpen(true)} />
+              <Suspense fallback={null}><StressZeroFocusChip focus={stressZero.focus} onOpen={() => stressZero.setOpen(true)} /></Suspense>
             )}
             <button
               aria-label={`Exit ${activeModality.name}`}
@@ -1376,8 +1379,8 @@ export function ChatSurface({
         </div>
       ) : displayState === "empty" ? (
         <div className="chat-empty">
-          <h1>{isHiveChat ? HIVE_CHAT_TITLE : isStressZero ? "Stress Zero" : "What are you working on?"}</h1>
-          {isStressZero && <StressZeroEmptyMeta focus={stressZero.focus} loaded={stressZero.loaded} onOpen={() => stressZero.setOpen(true)} signedOut={signedOut} />}
+          {!isStressZero && <h1>{isHiveChat ? HIVE_CHAT_TITLE : "What are you working on?"}</h1>}
+          {isStressZero && <Suspense fallback={null}><StressZeroStartPanel focus={stressZero.focus} focusLoaded={stressZero.loaded} onOpenFocus={() => stressZero.setOpen(true)} session={stressZeroSession} signedOut={signedOut} /></Suspense>}
           {composer}
           {!signedOut && !isHiveChat && (
             <div className="chat-starter-prompts">
@@ -1400,12 +1403,8 @@ export function ChatSurface({
         </div>
       ) : (
         <div className="chat-thread-shell">
-          <div
-            className="message-list"
-            ref={messageListRef}
-            aria-live="polite"
-            onScroll={updateScrollBottomVisibility}
-          >
+          {(isStressZero || stressZeroSession.threadIsStressZero) && <Suspense fallback={null}><StressZeroSessionBar focus={stressZero.focus} onOpenFocus={() => stressZero.setOpen(true)} session={stressZeroSession} signedOut={signedOut} /></Suspense>}
+          <div className="message-list" ref={messageListRef} aria-live="polite" onScroll={updateScrollBottomVisibility}>
             {turns.map((message, index) => {
               if (message.role === "user") {
                 return (
@@ -1493,7 +1492,7 @@ export function ChatSurface({
       onSaved={(profile) => { setIChingProfileSummary(profile || {}); setIChingSetupOpen(false); setSendMessage("Your private birth chart is ready. Ask a specific question for the reading."); setStatusTone("muted"); window.setTimeout(() => inputRef.current?.focus(), 0); }}
       open={iChingSetupOpen}
     />
-    <StressZeroFocusDialog initialFocus={stressZero.focus} onCancel={() => stressZero.setOpen(false)} onSaved={stressZero.handleSaved} open={stressZero.open} />
+    {stressZero.open && <Suspense fallback={null}><StressZeroFocusDialog initialFocus={stressZero.focus} onCancel={() => stressZero.setOpen(false)} onSaved={stressZero.handleSaved} open={stressZero.open} /></Suspense>}
     </>
   );
 }
