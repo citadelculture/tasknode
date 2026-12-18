@@ -165,3 +165,186 @@ test("a reward is refused before any object is taken when the chain does not sho
       && error.submissionAttempted === false && error.retryable === true);
   }
 });
+
+test("a payment the chain anchored is confirmed from the block its `tx` answer carries once the lock reads are empty", async () => {
+  const { generateMlDsa87Keypair } = await import("./message-protocol.js");
+  const { queryL1FastPayOrderStatus, verifyOptionDFastPayCertificate } = await import("./fastpay-config.js");
+  const { makeTestCommittee, optionDAddr, optionDChainConfig } = await import("./fastpay-test-helpers.mjs");
+  const committee = makeTestCommittee(6);
+  const { fastpayDomain } = optionDChainConfig(6);
+  const payout = generateMlDsa87Keypair(seed32("anchored-payout"), { account: optionDAddr("anchored-payout") });
+  const recip = generateMlDsa87Keypair(seed32("anchored-recip"), { account: optionDAddr("anchored-recip") });
+  const kem = generateXWingKeypair(seed32("anchored-recip-kem"));
+  const liveCommittee = committee.asLiveCommitteeResponse({ genesisHash: fastpayDomain.genesis_hash, registryId: fastpayDomain.registry_id, epoch: 1 });
+
+  // What a validator answers some blocks after the payment is in a block: no certificate, an empty fence status,
+  // and a `tx` answer whose block lists the effect with its certificate.
+  const chainAfter = (txAnswer, calls = []) => async (method, params) => {
+    calls.push({ method, params });
+    if (method === "fastpay_recovery_committee") return liveCommittee;
+    if (method === "owned_certificate") throw new Error("FastPay certificate not found");
+    if (method === "owned_fence_status") {
+      return { schema: "postfiat-fastpay-fence-status-v2", lock_id: params.lock_id, decision: null, operation: null,
+        fence_digest: null, anchored_at_or_before_height: null, observed_height: 140, validator_id: "val-1" };
+    }
+    if (method === "tx") return typeof txAnswer === "function" ? txAnswer(params) : txAnswer;
+    return null;
+  };
+  const txAnswerFor = (signedOrder, orderHash, { votes = committee.quorum, edit = (x) => x } = {}) => {
+    const { certificate, certificateDigest } = committee.makeSignedCertificate(signedOrder, votes);
+    const lockId = signedOrder.order.recovery.lock_id;
+    const row = { accepted: true, tx_id: orderHash, order_hash: orderHash, block_height: 123, batch_kind: "fastpay",
+      certificate_digest: certificateDigest, fastpay_lock_id: lockId, transaction_kind: "owned_transfer_v3" };
+    return edit({
+      schema: "postfiat-tx-finality-v1", confirmed: true, tx_id: orderHash,
+      receipt: { accepted: true, code: "accepted", tx_id: orderHash },
+      transaction_rows: [row, { ...row, tx_role: "fastpay_self_transfer" }],
+      block: {
+        header: { height: 123 },
+        fastpay_pre_state_effects: [{
+          schema: "postfiat-fastpay-version-fence-v1", operation: "transfer", lock_id: lockId, committee_epoch: 1,
+          decided_at_height: 122, decision: { confirmed: { certificate_digest: certificateDigest, order_digest: orderHash } },
+          certificate: { certificate, operation: "transfer" },
+        }],
+      },
+    });
+  };
+
+  const setup = async (label) => {
+    const store = new InMemoryFastPayPayoutStore([{ objectId: seed32(`anchored-obj-${label}`).toString("hex"), version: 40, valueAtoms: 10_000_000_000n, nonce: 0 }]);
+    const state = { rpc: async () => null, sent: null };
+    const driver = createFastPayPayoutDriver({
+      store,
+      payoutSigner: { ...payout, keyEpoch: 1 },
+      env: { TASKNODE_L1_ENABLED: "true", TASKNODE_FASTPAY_PAYOUTS_ENABLED: "true" },
+      fastpayDomain,
+      fastpayRecoveryWindow: async () => ({ committee_epoch: 1, committee_size: 6, quorum: 5, valid_from_height: 122, expires_at_height: 132, recovery_closes_at_height: 142 }),
+      // The chain stops while the order is being sent, so the answer never arrives.
+      submitFastPayOrder: async (x) => { state.sent = x; throw new Error("fastpay_quorum_not_met:0:5"); },
+      queryFastPayOrder: (orderHash, opts = {}) => queryL1FastPayOrderStatus({ orderHash, lockId: opts.lockId, expectedDomain: opts.expectedDomain, committeeEpoch: opts.committeeEpoch, rpc: state.rpc }),
+      verifyFastPayCertificate: async (args) => verifyOptionDFastPayCertificate({ ...args, committee: liveCommittee, expectedDomain: fastpayDomain }),
+    });
+    const id = `task-anchored-${label}`;
+    await assert.rejects(driver.executePayout({ payoutId: id, taskId: id, recipientAccount: recip.account, recipientPubkeyHex: recip.publicKeyHex, recipientXWingPublicKey: kem.publicKey, amountAtoms: 3_800_000n }), /fastpay_quorum_not_met/);
+    const stored = await store.getPayout(id);
+    assert.equal(stored.status, "submit_unknown");
+    return { store, state, driver, id, stored };
+  };
+
+  const paid = await setup("paid");
+  const calls = [];
+  paid.state.rpc = chainAfter(txAnswerFor(paid.state.sent.signedOrder, paid.stored.orderHash), calls);
+  const confirmed = await paid.driver.reconcilePayout({ payoutId: paid.id, orderHash: paid.stored.orderHash });
+  assert.equal(confirmed.ok, true);
+  assert.equal(confirmed.state, "confirmed");
+  assert.equal(confirmed.receipt.orderHash, paid.stored.orderHash);
+  assert.equal(confirmed.receipt.blockHeight, 123);
+  assert.match(confirmed.receipt.certificateDigest, /^[0-9a-f]{96}$/);
+  assert.equal((await paid.store.getPayout(paid.id)).status, "confirmed");
+  // The certificate came from the block, so the lock is not asked for it a second time.
+  assert.equal(calls.filter((call) => call.method === "owned_certificate").length, 1);
+
+  // Nothing below is proof of payment; each leaves the payout as it was, still holding its object.
+  const firstEffect = (answer) => answer.block.fastpay_pre_state_effects[0];
+  const refusals = {
+    "another order's effect": ["no_certificate", (answer) => { firstEffect(answer).decision.confirmed.order_digest = "ab".repeat(48); }],
+    "no effects in the block": ["no_certificate", (answer) => { answer.block.fastpay_pre_state_effects = []; }],
+    "no block": ["no_certificate", (answer) => { delete answer.block; }],
+    "two effects that name the order": ["no_certificate", (answer) => {
+      answer.block.fastpay_pre_state_effects.push({ ...firstEffect(answer), decision: { confirmed: { ...firstEffect(answer).decision.confirmed, certificate_digest: "aa".repeat(48) } } });
+    }],
+    "a second effect for the order ahead of the true one": ["no_certificate", (answer) => {
+      answer.block.fastpay_pre_state_effects.unshift({ ...firstEffect(answer), certificate: { certificate: {}, operation: "transfer" } });
+    }],
+    "a digest the certificate does not hash to": ["no_certificate", (answer) => {
+      firstEffect(answer).decision.confirmed.certificate_digest = "cd".repeat(48);
+      for (const row of answer.transaction_rows) row.certificate_digest = "cd".repeat(48);
+    }],
+    "a row that names another certificate": ["no_certificate", (answer) => { answer.transaction_rows[1].certificate_digest = "ef".repeat(48); }],
+    "a row digest that is not a digest": ["no_certificate", (answer) => { answer.transaction_rows[0].certificate_digest = "not-a-digest"; }],
+    "an unwrap effect": ["no_certificate", (answer) => { firstEffect(answer).operation = "unwrap"; }],
+    "a certificate marked as an unwrap": ["no_certificate", (answer) => { firstEffect(answer).certificate.operation = "unwrap"; }],
+    "a lock id that is not the order's": ["no_certificate", (answer) => { firstEffect(answer).lock_id = "12".repeat(48); }],
+    "an effect without a lock id": ["no_certificate", (answer) => { delete firstEffect(answer).lock_id; }],
+    "a row with another lock id": ["no_certificate", (answer) => { answer.transaction_rows[1].fastpay_lock_id = "34".repeat(48); }],
+    "a certificate with no votes": ["no_certificate", (answer) => { firstEffect(answer).certificate.certificate.votes = []; }],
+    "a certificate with no order": ["no_certificate", (answer) => { firstEffect(answer).certificate.certificate = {}; }],
+    "a certificate with one validator twice": ["no_certificate", (answer) => {
+      const { votes } = firstEffect(answer).certificate.certificate;
+      votes[1] = { ...votes[0] };
+    }],
+    "a receipt that refused the order in a confirmed block": ["not_confirmed", (answer) => { answer.receipt.accepted = false; }],
+    "a row that refused the order": ["not_confirmed", (answer) => { answer.transaction_rows[1].accepted = false; }],
+    "an answer that says it is not confirmed beside an accepted receipt": ["not_confirmed", (answer) => { answer.confirmed = false; }],
+    "an answer that says it is not validated": ["not_confirmed", (answer) => { answer.validated = false; }],
+    "an answer with no word on acceptance": ["not_confirmed", (answer) => { delete answer.confirmed; delete answer.receipt; }],
+    "a refusing row found by its order hash": ["not_confirmed", (answer) => {
+      answer.transaction_rows.push({ order_hash: answer.tx_id, accepted: false });
+    }],
+    "a row found by its order hash that names another certificate": ["no_certificate", (answer) => {
+      answer.transaction_rows.push({ order_hash: answer.tx_id, certificate_digest: "ef".repeat(48) });
+    }],
+    "a cancelled effect on the same lock": ["no_certificate", (answer) => {
+      answer.block.fastpay_pre_state_effects.push({ operation: "transfer", lock_id: firstEffect(answer).lock_id, decision: "cancelled" });
+    }],
+  };
+  for (const [label, [reason, edit]] of Object.entries(refusals)) {
+    const held = await setup(label.replace(/[^a-z]/g, "-"));
+    held.state.rpc = chainAfter(txAnswerFor(held.state.sent.signedOrder, held.stored.orderHash, { edit: (answer) => { edit(answer); return answer; } }));
+    const result = await held.driver.reconcilePayout({ payoutId: held.id });
+    assert.equal(result.ok, false, label);
+    assert.equal(result.reason, reason, label);
+    assert.equal((await held.store.getPayout(held.id)).status, "submit_unknown", label);
+    assert.equal(held.store.pool.get(held.stored.objectId).leasedBy, held.id, label);
+  }
+  // A certificate short of the quorum is in the block's shape but is not a certificate.
+  const short = await setup("short");
+  short.state.rpc = chainAfter(txAnswerFor(short.state.sent.signedOrder, short.stored.orderHash, { votes: committee.quorum - 1 }));
+  const shortResult = await short.driver.reconcilePayout({ payoutId: short.id });
+  assert.equal(shortResult.ok, false);
+  assert.equal(shortResult.reason, "certificate_quorum_not_met");
+
+  // An order the chain never anchored is not found by its digest and stays unknown.
+  const never = await setup("never");
+  never.state.rpc = chainAfter(() => { throw new Error("tx not found"); });
+  const neverResult = await never.driver.reconcilePayout({ payoutId: never.id });
+  assert.equal(neverResult.ok, false);
+  assert.equal(neverResult.state, "submit_unknown");
+
+  // Asked directly: the committee read is the one of the certificate's epoch, a caller's lock id that is not the
+  // order's takes no certificate from the block, and a certificate at the top of the answer is still used as before.
+  const direct = await setup("direct");
+  const answer = () => txAnswerFor(direct.state.sent.signedOrder, direct.stored.orderHash);
+  const directCalls = [];
+  const viaBlock = await queryL1FastPayOrderStatus({ orderHash: direct.stored.orderHash, rpc: chainAfter(answer(), directCalls) });
+  assert.equal(viaBlock.confirmed, true);
+  assert.equal(viaBlock.source, "tx");
+  assert.equal(viaBlock.lockId, direct.stored.lockId);
+  assert.deepEqual(directCalls.filter((call) => call.method === "fastpay_recovery_committee").map((call) => call.params), [{ epoch: 1 }]);
+  assert.equal(verifyOptionDFastPayCertificate({ orderHash: direct.stored.orderHash, certificate: viaBlock.certificate, certificateDigest: viaBlock.certificateDigest, expectedDomain: fastpayDomain }).ok, true);
+  // A block holds the effects of every payment in it; the others do not stand in the way, and the height is read
+  // from the block's header when no row states it.
+  const busy = answer();
+  busy.transaction_rows = [];
+  busy.block.fastpay_pre_state_effects.unshift({
+    ...firstEffect(busy), lock_id: "78".repeat(48),
+    decision: { confirmed: { certificate_digest: "9a".repeat(48), order_digest: "bc".repeat(48) } },
+  });
+  const viaBusy = await queryL1FastPayOrderStatus({ orderHash: direct.stored.orderHash, lockId: direct.stored.lockId, rpc: chainAfter(busy) });
+  assert.equal(viaBusy.certificate, busy.block.fastpay_pre_state_effects[1].certificate.certificate);
+  assert.equal(viaBusy.blockHeight, 123);
+  const otherLock = await queryL1FastPayOrderStatus({ orderHash: direct.stored.orderHash, lockId: "56".repeat(48), rpc: chainAfter(answer()) });
+  assert.equal(otherLock.certificate, null);
+  assert.equal(otherLock.certificateDigest, "");
+  const topLevel = answer();
+  topLevel.certificate = firstEffect(topLevel).certificate.certificate;
+  topLevel.block.fastpay_pre_state_effects = [];
+  const viaTop = await queryL1FastPayOrderStatus({ orderHash: direct.stored.orderHash, rpc: chainAfter(topLevel) });
+  assert.equal(viaTop.certificate, topLevel.certificate);
+  assert.match(viaTop.certificateDigest, /^[0-9a-f]{96}$/);
+  // A certificate at the top of the answer that cannot be hashed gives no digest instead of an error.
+  const broken = answer();
+  broken.certificate = { order: firstEffect(broken).certificate.certificate.order, votes: [{ validator_id: "val-1" }, { validator_id: "val-1" }] };
+  const viaBroken = await queryL1FastPayOrderStatus({ orderHash: direct.stored.orderHash, rpc: chainAfter(broken) });
+  assert.equal(viaBroken.certificateDigest, "");
+});

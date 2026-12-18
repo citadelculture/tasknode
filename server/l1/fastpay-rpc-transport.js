@@ -434,6 +434,46 @@ function extractCommitteeForVerification(committee = null, fallbackSize = null, 
   return null;
 }
 
+// The certificate of a payment, read from the block a `tx` answer carries. A validator stops answering
+// `owned_certificate` and `owned_fence_status` for a lock a few blocks after the payment is in a block, but the block
+// keeps every FastPay effect it anchored together with the full certificate. The certificate is taken only when one
+// effect alone names this order, it is a transfer, and the certificate itself hashes to the order, to the digest the
+// effect states and to every digest and lock id the answer states elsewhere. Anything else reads as no certificate.
+function anchoredCertificateFromTx(txRes, orderHash, { lockId = "", statedDigests = [], statedLockIds = [] } = {}) {
+  const effects = Array.isArray(txRes?.block?.fastpay_pre_state_effects) ? txRes.block.fastpay_pre_state_effects : [];
+  const named = effects.filter((effect) => {
+    const confirmed = extractConfirmedDecision(effect);
+    return Boolean(confirmed) && normalizeChainHash(confirmed.order_digest || confirmed.order_hash) === orderHash;
+  });
+  if (named.length !== 1) return null;
+  const [effect] = named;
+  const wrapper = effect.certificate && typeof effect.certificate === "object" ? effect.certificate : null;
+  const cert = wrapper?.certificate && typeof wrapper.certificate === "object" ? wrapper.certificate : null;
+  if (!cert || !cert.order || typeof cert.order !== "object" || !Array.isArray(cert.votes) || cert.votes.length === 0) {
+    return null;
+  }
+  if (effect.operation !== "transfer" || (wrapper.operation !== undefined && wrapper.operation !== "transfer")) return null;
+  let certificateDigest = "";
+  let certLockId = "";
+  try {
+    if (fastpayTransferOrderDigestV3(cert.order) !== orderHash) return null;
+    certificateDigest = fastpayTransferCertificateDigestV3(cert);
+    certLockId = fastpayTransferLockIdV1(cert.order);
+  } catch {
+    return null;
+  }
+  const decidedDigest = normalizeCertificateDigest(extractConfirmedDecision(effect).certificate_digest);
+  if (!decidedDigest || decidedDigest !== certificateDigest) return null;
+  if (statedDigests.some((digest) => digest !== certificateDigest)) return null;
+  if (normalizeChainHash(cert.order.recovery?.lock_id) !== certLockId || normalizeChainHash(effect.lock_id) !== certLockId) {
+    return null;
+  }
+  if ((lockId && lockId !== certLockId) || statedLockIds.some((stated) => stated !== certLockId)) return null;
+  // A second effect on the same lock, whatever it decides, contradicts this one.
+  if (effects.filter((other) => normalizeChainHash(other?.lock_id) === certLockId).length !== 1) return null;
+  return { cert, lockId: certLockId };
+}
+
 // Queries L1 RPC (`owned_certificate`, `owned_fence_status`, and `tx`) to resolve a persisted
 // FastPay `order_hash` (and optional `lock_id`) without double-paying.
 export async function queryL1FastPayOrderStatus({
@@ -654,7 +694,9 @@ export async function queryL1FastPayOrderStatus({
   const txRes = await client("tx", { tx_id: cleanOrderHash }).catch(() => null);
   if (txRes && typeof txRes === "object") {
     const rows = Array.isArray(txRes.transaction_rows) ? txRes.transaction_rows : [];
-    const matchingRow = rows.find((r) => normalizeChainHash(r?.tx_id) === cleanOrderHash) || null;
+    const matchingRows = rows.filter((r) => normalizeChainHash(r?.tx_id) === cleanOrderHash
+      || normalizeChainHash(r?.order_hash || r?.order_digest) === cleanOrderHash);
+    const matchingRow = matchingRows[0] || null;
     const txHash = normalizeChainHash(
       matchingRow?.tx_id || txRes.tx_id || txRes.order_hash || txRes.order_digest || txRes.hash
     );
@@ -665,10 +707,27 @@ export async function queryL1FastPayOrderStatus({
       txRes.validated === true ||
       txRes.confirmed === true ||
       ["confirmed", "finalized", "anchored", "accepted"].includes(safeText(txRes.status, 40).toLowerCase());
-    if (accepted && txHash === cleanOrderHash) {
-      const committee = await loadCommittee();
-      const resolvedLockId = normalizeChainHash(txRes.lock_id || txRes.fastpay_lock_id || cleanLockId);
-      let certificate = txRes.certificate || null;
+    // A transaction can be in a block with a receipt that refused it. A refusal anywhere in the answer wins.
+    const refused = txRes.ok === false || txRes.confirmed === false || txRes.validated === false
+      || txRes.receipt?.accepted === false || txRes.accepted === false
+      || matchingRows.some((r) => r?.accepted === false);
+    if (accepted && !refused && txHash === cleanOrderHash) {
+      const stated = (values, normalize) => values
+        .filter((value) => value !== undefined && value !== null && value !== "")
+        .map((value) => normalize(value));
+      const anchored = txRes.certificate ? null : anchoredCertificateFromTx(txRes, cleanOrderHash, {
+        lockId: cleanLockId,
+        statedDigests: stated(
+          [txRes.certificate_digest, txRes.certificateDigest, ...matchingRows.map((r) => r?.certificate_digest)],
+          normalizeCertificateDigest
+        ),
+        statedLockIds: stated(
+          [txRes.lock_id, txRes.fastpay_lock_id, ...matchingRows.map((r) => r?.fastpay_lock_id)],
+          normalizeChainHash
+        ),
+      });
+      const resolvedLockId = normalizeChainHash(txRes.lock_id || txRes.fastpay_lock_id || cleanLockId || anchored?.lockId);
+      let certificate = txRes.certificate || anchored?.cert || null;
       if (!certificate && (resolvedLockId || certDigest)) {
         const certLookup = await client("owned_certificate", { lock_id: resolvedLockId || certDigest }).catch(() => null);
         const parsedLookup = unwrapCertificateResponse(certLookup);
@@ -676,7 +735,17 @@ export async function queryL1FastPayOrderStatus({
           certificate = parsedLookup.cert;
         }
       }
+      // The committee that signed is the one of the certificate's epoch, which need not be the latest one.
+      const committee = await loadCommittee(Number(certificate?.order?.recovery?.committee_epoch || 0) || null);
       attachCommittee(certificate, committee);
+      let computedCertDigest = "";
+      if (!certDigest && certificate) {
+        try {
+          computedCertDigest = fastpayTransferCertificateDigestV3(certificate);
+        } catch {
+          computedCertDigest = "";
+        }
+      }
       return {
         confirmed: true,
         source: "tx",
@@ -684,10 +753,11 @@ export async function queryL1FastPayOrderStatus({
         txHash,
         lockId: resolvedLockId,
         certificate,
-        certificateDigest: certDigest || (certificate ? fastpayTransferCertificateDigestV3(certificate) : ""),
+        certificateDigest: certDigest || computedCertDigest,
         committee,
         blockHeight: Number(
-          matchingRow?.block_height || txRes.block?.height || txRes.block_height || txRes.blockHeight || txRes.height || 0
+          matchingRow?.block_height || txRes.block?.height || txRes.block?.header?.height || txRes.block_height
+            || txRes.blockHeight || txRes.height || 0
         ),
         changeObject: txRes.change_object || txRes.changeObject || null,
         ...(Array.isArray(txRes.created_objects) ? { created_objects: txRes.created_objects } : {}),
