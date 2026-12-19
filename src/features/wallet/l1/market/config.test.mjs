@@ -24,6 +24,33 @@ function fixture() {
   };
   return {metadata,rpc};
 }
+for (const [label, status] of [
+  ['missing', {}],
+  ['null', { active_nav_profiles: null }],
+  ['non-array', { active_nav_profiles: {} }],
+  ['absent status', null],
+]) {
+  test(`registry rejects an unavailable profile list (${label}) before asset reads`, async () => {
+    const { metadata } = fixture();
+    const rpc = async method => {
+      if (method === 'status') return status;
+      if (method === 'navcoin_bridge_routes') return { routes: [] };
+      assert.fail(`Unexpected read: ${method}`);
+    };
+    await assert.rejects(discoverRegistry(rpc, metadata), { message: 'Active NAV profile list unavailable' });
+  });
+}
+test('registry accepts empty profiles and only discovers matching assets', async () => {
+  const { rpc, metadata } = fixture();
+  const discover = profiles => discoverRegistry(async (method, params) =>
+    method === 'status' ? { active_nav_profiles: profiles } : rpc(method, params), metadata);
+  assert.deepEqual(await discover([]), []);
+  const coins = await discover([{ asset_id: id('c') }]);
+  assert.deepEqual(coins.map(coin => coin.asset_id), [id('c')]);
+});
+test('registry checks routes first even when profiles are missing', async () => {
+  await assert.rejects(discoverRegistry(async () => ({}), fixture().metadata), { message: 'Route registry unavailable' });
+});
 test('registry discovers each identity and chain terms; metadata cannot override route or capabilities',async()=>{
  const f=fixture(), coins=await discoverRegistry(f.rpc,f.metadata);
  assert.equal(coins.length,4);

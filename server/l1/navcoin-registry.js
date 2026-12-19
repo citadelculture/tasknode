@@ -8,11 +8,13 @@ const capability = (available, reason = '') => ({ available, reason: available ?
 export async function discoverRegistry(rpc, metadata) {
   const status = await rpc('status', {}), routes = (await rpc('navcoin_bridge_routes', { limit: 100 })).routes;
   if (!Array.isArray(routes)) throw Error('Route registry unavailable');
+  const profiles = status?.active_nav_profiles;
+  if (!Array.isArray(profiles)) throw Error('Active NAV profile list unavailable');
   const coins = [];
   // Sequential coins, bounded read groups: avoid overwhelming the local RPC.
   for (const entry of metadata) {
     if (!/^[0-9a-f]{96}$/.test(entry.asset_id || '') || !/^[a-z0-9-]+$/.test(entry.slug || '')) throw Error('Invalid registry identity');
-    if (!status.active_nav_profiles.some(p => p.asset_id === entry.asset_id)) continue;
+    if (!profiles.some(p => p.asset_id === entry.asset_id)) continue;
     const asset = (await rpc('asset_info', { asset_id: entry.asset_id })).asset;
     const proof = await rpc('nav_reserve_proof_status', { asset_id: entry.asset_id });
     if (asset.asset_id !== entry.asset_id || proof.asset_id !== entry.asset_id) throw Error('Registry asset identity mismatch');
