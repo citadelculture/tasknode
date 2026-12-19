@@ -424,6 +424,7 @@ export const apiRoutePolicies = [
     rateLimit: { limit: 10, windowMs: tenMinutes },
     body: requestBodies.iChingBody,
   },
+  { id: "stress_zero_sessions", path: "/api/stress-zero/sessions", methods: ["GET", "POST"], auth: "session", unauthenticatedError: "stress_zero_login_required", rateLimit: { limit: 60, windowMs: tenMinutes }, body: requestBodies.stressZeroJournalBody },
   { id: "stress_zero_profile", path: "/api/stress-zero/profile", methods: ["GET", "POST"], auth: "session", unauthenticatedError: "stress_zero_login_required", rateLimit: { limit: 60, windowMs: tenMinutes }, body: requestBodies.stressZeroProfileBody },
   { id: "stress_zero_briefing", path: "/api/stress-zero/briefing", methods: ["POST"], auth: "session", unauthenticatedError: "stress_zero_login_required", rateLimit: { limit: 20, windowMs: tenMinutes }, body: requestBodies.stressZeroBriefingBody },
   { id: "stress_zero_guide", path: "/api/stress-zero/guide", methods: ["POST"], auth: "session", unauthenticatedError: "stress_zero_login_required", rateLimit: { limit: 200, windowMs: tenMinutes }, body: requestBodies.stressZeroGuideBody },

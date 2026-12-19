@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { StressZeroHistory } from "../chat/stress-zero-hooks.js";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -39,6 +40,7 @@ export function MemoryView({ session }) {
   const [status, setStatus] = useState("idle");
   const [message, setMessage] = useState("");
   const [actionMessage, setActionMessage] = useState("");
+  const [journalRefresh, setJournalRefresh] = useState(0);
   const [activeTab, setActiveTab] = useState("memory");
   const [reportOpen, setReportOpen] = useState(true);
   const [contextOpen, setContextOpen] = useState(false);
@@ -193,7 +195,7 @@ export function MemoryView({ session }) {
           <h1>Memory</h1>
           <p>What the system remembers about you.</p>
         </div>
-        <button className="memory-refresh" onClick={loadAll} type="button">
+        <button className="memory-refresh" onClick={activeTab === "stress" ? () => setJournalRefresh(n => n + 1) : loadAll} type="button">
           <RefreshCw size={14} strokeWidth={1.8} />
           Refresh
         </button>
@@ -206,8 +208,14 @@ export function MemoryView({ session }) {
         <TabButton active={activeTab === "deep"} count={deepTabCount} onClick={() => setActiveTab("deep")}>
           Deep Memory
         </TabButton>
+        <TabButton active={activeTab === "stress"} onClick={() => setActiveTab("stress")}>
+          Stress Zero
+        </TabButton>
       </div>
 
+      {activeTab === "stress" ? (
+        <Suspense fallback={null}><StressZeroHistory key={session.accountId} refresh={journalRefresh}/></Suspense>
+      ) : <>
       <div className="memory-search">
         <Search size={15} strokeWidth={1.75} />
         <input
@@ -311,6 +319,7 @@ export function MemoryView({ session }) {
         </div>
       )}
 
+      </>}
       {confirmDelete && (
         <DeleteConfirmation
           deleteStatus={deleteStatus}

@@ -36,6 +36,10 @@ function normalizeStressZeroState(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   return {
     thought: typeof raw.thought === "string" ? raw.thought.trim().slice(0, 500) : "",
+    coachContext: String(raw.coachContext || "").slice(0, 20000),
+    intention: String(raw.intention || "").slice(0, 1000),
+    gratitude: String(raw.gratitude || "").slice(0, 1000),
+    reflection: String(raw.reflection || "").slice(0, 2000),
     startStress: clampStressScore(raw.startStress),
     currentStress: clampStressScore(raw.currentStress),
     targetStress: clampStressScore(raw.targetStress),

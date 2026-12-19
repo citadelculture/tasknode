@@ -57,12 +57,41 @@ and the conversation instructions are different choices.
 | Validator | `validator` | Work through validator setup and operation. |
 | Post Fiat Q&A | `post-fiat-qa` | Ask about Post Fiat concepts. |
 
-The sole `CHAT_SURFACE_MODES` entry, **Stress Zero** (`stress-zero`), opens
-`src/features/stress-zero/StressZeroSurface.jsx`. Set an intention, name a
-source of gratitude, then work through a distressing thought, discuss it and
-rate it again. The exercise uses the real chat thread components and model
-picker with its own session and guide endpoint. Exiting returns to Jobs.
-The router never receives `stress-zero` as a personality.
+**Stress Zero** opens a guided practice inside Chat. Set an intention and
+name one thing you are grateful for, or go directly to a quick check-in.
+Enter a negative thought, rate the pain it causes now and choose how much
+pain feels appropriate. Both questions use a 1–10 scale. Explain in your
+own words why the chosen level fits this thought, then select Talk it through.
+This reason stays with the thought in History. The Instant guide uses the reason, both ratings,
+the higher-order intention, gratitude, optional saved focus and the current
+session to suggest a positive intention behind the pain, identify supported
+distortions and explain how the thought affects the goal. It opens the
+discussion with a reframe and a question. Expand the explanation to see the
+positive intention and possible thinking patterns. Reply directly, correct its
+interpretation and rate the thought again. The follow-up allows zero pain. Repeat, move
+on or finish, even when the rating stays high.
+During discussion, move the Pain now slider and send it alone or alongside
+a reply. The Still button explicitly confirms an unchanged score. The coach
+compares the latest two ratings, adapts after stalls or increases, and offers
+to wrap up when the user reaches their goal. Text alone never records a score.
+Review saves the displayed rating and leaves the conversation.
+
+The account's Memory → Stress Zero tab and the session History view share
+`/api/stress-zero/sessions`. Each saved step updates a versioned record.
+History shows dated drafts, completed sessions and the rolling seven-day
+count. A completed session counts once regardless of its number of thoughts.
+The journal stores the analysis and discussion separately for each thought.
+The app saves the user’s entry before inference. An interrupted exchange can
+be resumed without duplicating a turn. Open full chat returns to the native
+composer. Sending a message there during discussion includes the analysis,
+recent corrections and ratings under the usual Chat billing and memory rules.
+Deleting a log leaves separate chat messages and their summaries intact.
+Existing chat conversations stay available without fabricated finish dates.
+
+Migration 185 adds `stress_zero_sessions`. Roll back the application first
+and keep the table for a forward fix. To retire the table, back it up with
+restricted access and verify a restore before removal. Account deletion
+cascades to sessions. Database-free development uses process memory only.
 
 ### Six composer actions under +
 
@@ -130,14 +159,16 @@ router can raise `i_ching_profile_required` before requesting a reading.
 
 ### Stress Zero and payment
 
-`src/features/stress-zero/StressZeroSurface.jsx` reads and updates
+The optional focus dialog reads and updates
 `/api/stress-zero/profile`. Migration 184 keys `stress_zero_profiles` by
 account and `account_context_briefings` by account and purpose. The digest
 records its source hash and time.
 
-`/api/stress-zero/briefing` supplies context. At `/api/stress-zero/guide`, the
-handler requires a saved belief and a supported step. Talk uses prior turns.
-Thought requests structured output and filters distortions to the known list.
+The inline guide submits thought and talk requests to `/api/stress-zero/guide`.
+Both accept an optional focus. Thought returns structured analysis with the
+known distortion labels. Talk uses prior turns for that thought and explicit
+ratings. The legacy intention, gratitude and closing actions require a saved
+belief. The separate memory briefing API is `/api/stress-zero/briefing`.
 
 `server/stress-zero-routes.js` treats Instant and Thinking as free here. It
 refuses Help and unavailable selections. For an at-cost model it checks credit

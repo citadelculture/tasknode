@@ -81,8 +81,8 @@ export const CHAT_MODALITIES = Object.freeze([
   Object.freeze({
     id: "stress-zero",
     name: "Stress Zero",
-    tagline: "Set a current stress level and target per thought, then work it down to zero.",
-    inputPlaceholder: "Name a stressful thought, its current stress (0-10), and your target (0-10)...",
+    tagline: "Set an intention, work through one thought at a time and track changes.",
+    inputPlaceholder: "Talk through this thought…",
   }),
 ]);
 

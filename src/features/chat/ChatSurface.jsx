@@ -1,10 +1,11 @@
+import { ChatStarters } from "./ChatStarters.jsx";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Check, ChevronDown, ChevronRight, Drama, FileText, Lightbulb, ListPlus, MoreHorizontal, Network, Paperclip, Plus, Search, Sparkles, Wand2, X } from "lucide-react";
 import { requestEventStream, requestJson } from "../../api";
 import { byteSize, createPastedTextAttachment, formatFileSize, mimeTypeFromFilename, promptForAttachments, readFileAsDataUrl, textFromAttachment } from "../../chat-attachments";
 import { AgentMessage, AssistantMessage, AttachmentTray, UserMessage } from "./ChatMessages.jsx";
 import { IChingSetupDialog } from "./IChingSetupDialog.jsx";
-import { STRESS_ZERO_STARTERS, StressZeroFocusChip, StressZeroFocusDialog, StressZeroSessionBar, StressZeroStartPanel, useStressZeroFocus, useStressZeroSession } from "./stress-zero-hooks.js";
+import { StressZeroFocusChip, StressZeroFocusDialog, StressZeroPractice, useStressZeroFocus } from "./stress-zero-hooks.js";
 import { ComposerSendButton } from "./ComposerSendButton.jsx";
 import { appendAssistantDelta, chatTitleFromPrompt, createErrorAssistantTurn, createPendingAssistantTurn, createRecentPlaceholderThread, createUserTurn, formatElapsedSeconds, newClientConversationId, newClientCorrelationId, normalizeChatMessage, normalizeChatMessages, replaceTurnById, titleFromTurns, updatePendingAssistantProgress } from "./chat-turns";
 import { chatSurfaceDisplayState } from "./chat-ui-state.js";
@@ -23,7 +24,7 @@ import { ComposerModeChip } from "./ComposerModeChip.jsx";
 import { ToolMenuRow } from "../shell/ShellControls";
 import { evaluateTaskRequestUnlockPolicy } from "../tasks/task-request-unlock-policy.js";
 import { CHAT_MODALITIES, CHAT_PERSONAS, CHAT_SURFACE_MODES, DEFAULT_CHAT_PERSONA, chatPersonaDefinition, chatPersonaIsModality, normalizeChatPersona } from "../../../shared/chat-personas.js";
-import { CHAT_ATTACHMENT_ACCEPT, CHAT_ATTACHMENT_MAX_BYTES, CHAT_ATTACHMENT_MAX_COUNT, CHAT_COMPOSER_MAX_HEIGHT, CHAT_PASTE_ATTACHMENT_THRESHOLD, CHAT_PERSONA_ICONS, CHAT_SCROLL_BOTTOM_THRESHOLD, CHAT_STARTER_PROMPTS, HIVE_CHAT_PLACEHOLDER, HIVE_CHAT_TITLE, TASK_REQUEST_CANONICAL_TEXT, TASK_REQUEST_PLACEHOLDER, clientHistoryPayloadFromTurns, serializeChatAttachments } from "../../app/app-shell-shared.jsx";
+import { CHAT_ATTACHMENT_ACCEPT, CHAT_ATTACHMENT_MAX_BYTES, CHAT_ATTACHMENT_MAX_COUNT, CHAT_COMPOSER_MAX_HEIGHT, CHAT_PASTE_ATTACHMENT_THRESHOLD, CHAT_PERSONA_ICONS, CHAT_SCROLL_BOTTOM_THRESHOLD, HIVE_CHAT_PLACEHOLDER, HIVE_CHAT_TITLE, TASK_REQUEST_CANONICAL_TEXT, TASK_REQUEST_PLACEHOLDER, clientHistoryPayloadFromTurns, serializeChatAttachments } from "../../app/app-shell-shared.jsx";
 
 export function ChatSurface({
   accountId = "", activeChat, chat, chatResetKey, chatSelectionKey, chatShareRequestKey,
@@ -108,7 +109,9 @@ export function ChatSurface({
     accountId, active: selectedPersona === "stress-zero", signedOut,
     onSavedNotice: (text) => { setSendMessage(text); setStatusTone("muted"); window.setTimeout(() => inputRef.current?.focus(), 0); },
   });
-  const stressZeroSession = useStressZeroSession({ conversationId: activeChat?.conversationId || activeChat?.id || draftConversationId, turns, active: selectedPersona === "stress-zero" });
+  const [practiceView, setPracticeView] = useState(null);
+  useEffect(() => { setPracticeView(null); }, [accountId, chatSelectionKey, chatResetKey]);
+  useEffect(() => { if (selectedPersona !== "stress-zero") setPracticeView(null); }, [selectedPersona]);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   useEffect(() => {
     if (signedOut || selectedPersona !== "i-ching") return undefined;
@@ -152,6 +155,7 @@ export function ChatSurface({
   }
   function activateChatModality(modality) {
     persistChatPersona(modality.id);
+    if (modality.id === "stress-zero") setPracticeView({ open: true });
     selectComposerMode();
     setModalityMenuOpen(false);
     setPlusMenuOpen(false);
@@ -702,7 +706,7 @@ export function ChatSurface({
         await onChatSettled?.();
         return;
       }
-      const stressZeroState = !isContextEdit && selectedPersona === "stress-zero" ? stressZeroSession.buildTurnPayload(submittedText) : undefined;
+      const stressZeroState = !isContextEdit && selectedPersona === "stress-zero" ? practiceView?.snapshot : undefined;
       const chatPayload = {
         message: submittedText,
         mode: isContextEdit ? "Thinking" : signedOut ? "Help" : selectedMode,
@@ -1071,14 +1075,7 @@ export function ChatSurface({
             <button
               aria-label={`Exit ${activeModality.name}`}
               onClick={() => {
-                setSelectedPersona(DEFAULT_CHAT_PERSONA);
-                if (chatPersonaStorageKey) {
-                  try {
-                    window.localStorage?.setItem(chatPersonaStorageKey, DEFAULT_CHAT_PERSONA);
-                  } catch {
-                    /* storage unavailable: selection still applies for this session */
-                  }
-                }
+                persistChatPersona(DEFAULT_CHAT_PERSONA);
               }}
               type="button"
             >
@@ -1204,14 +1201,7 @@ export function ChatSurface({
                           className={`personality-menu-row${selected ? " selected" : ""}`}
                           key={persona.id}
                           onClick={() => {
-                            setSelectedPersona(persona.id);
-                            if (chatPersonaStorageKey) {
-                              try {
-                                window.localStorage?.setItem(chatPersonaStorageKey, persona.id);
-                              } catch {
-                                /* storage unavailable: selection still applies for this session */
-                              }
-                            }
+                            persistChatPersona(persona.id);
                             selectComposerMode();
                             setPersonaMenuOpen(false);
                             setPlusMenuOpen(false);
@@ -1368,10 +1358,28 @@ export function ChatSurface({
       )}
     </div>
   );
-  const isStressZero = !isHiveChat && selectedPersona === "stress-zero";
+  const isStressZero = !signedOut && !isHiveChat && !historicalReadOnly && selectedPersona === "stress-zero";
+  const showPractice = isStressZero && (practiceView?.open ?? displayState === "empty");
   return (
     <>
-    <div className={displayState === "empty" ? "chat-surface empty" : `chat-surface ${displayState}`}>
+    {isStressZero && (
+      <div className="sz-host" hidden={!showPractice}>
+        <Suspense fallback={null}>
+          <StressZeroPractice
+            key={JSON.stringify([accountId, chatResetKey, chatSelectionKey])}
+            focus={stressZero.focus}
+            onFocus={() => stressZero.setOpen(true)}
+            onExit={() => persistChatPersona(DEFAULT_CHAT_PERSONA)}
+            canChat={!sending}
+            onChat={snapshot => {
+              setPracticeView({ open: false, snapshot });
+              window.setTimeout(() => inputRef.current?.focus(), 0);
+            }}
+          />
+        </Suspense>
+      </div>
+    )}
+    {!showPractice && <div className={displayState === "empty" ? "chat-surface empty" : `chat-surface ${displayState}`}>
       {displayState === "loading" ? (
         <div className="chat-loading-panel" aria-live="polite">
           <span>Loading chat</span>
@@ -1380,30 +1388,22 @@ export function ChatSurface({
       ) : displayState === "empty" ? (
         <div className="chat-empty">
           {!isStressZero && <h1>{isHiveChat ? HIVE_CHAT_TITLE : "What are you working on?"}</h1>}
-          {isStressZero && <Suspense fallback={null}><StressZeroStartPanel focus={stressZero.focus} focusLoaded={stressZero.loaded} onOpenFocus={() => stressZero.setOpen(true)} session={stressZeroSession} signedOut={signedOut} /></Suspense>}
+          {isStressZero && <button className="sz-return" type="button" onClick={() => setPracticeView({ open: true })}>
+            ← Return to session{practiceView?.snapshot && <span>{practiceView.snapshot.thought}</span>}
+          </button>}
           {composer}
-          {!signedOut && !isHiveChat && (
-            <div className="chat-starter-prompts">
-              {(isStressZero ? STRESS_ZERO_STARTERS : CHAT_STARTER_PROMPTS).map(({ icon: PromptIcon, text }) => (
-                <button
-                  className="chat-starter-prompt"
-                  key={text}
-                  onClick={() => {
-                    setInput(text);
-                    window.setTimeout(() => inputRef.current?.focus(), 0);
-                  }}
-                  type="button"
-                >
-                  <PromptIcon aria-hidden="true" size={16} strokeWidth={1.75} />
-                  <span>{text}</span>
-                </button>
-              ))}
-            </div>
+          {!signedOut && !isHiveChat && !isStressZero && (
+            <ChatStarters onPick={text => {
+              setInput(text);
+              window.setTimeout(() => inputRef.current?.focus(), 0);
+            }}/>
           )}
         </div>
       ) : (
         <div className="chat-thread-shell">
-          {(isStressZero || stressZeroSession.threadIsStressZero) && <Suspense fallback={null}><StressZeroSessionBar focus={stressZero.focus} onOpenFocus={() => stressZero.setOpen(true)} session={stressZeroSession} signedOut={signedOut} /></Suspense>}
+          {isStressZero && <button className="sz-return" type="button" onClick={() => setPracticeView({ open: true })}>
+            {practiceView?.snapshot ? "← Return to session" : "Open Stress Zero session"}{practiceView?.snapshot && <span>{practiceView.snapshot.thought}</span>}
+          </button>}
           <div className="message-list" ref={messageListRef} aria-live="polite" onScroll={updateScrollBottomVisibility}>
             {turns.map((message, index) => {
               if (message.role === "user") {
@@ -1486,7 +1486,7 @@ export function ChatSurface({
           title={chatTitle}
         />
       )}
-    </div>
+    </div>}
     <IChingSetupDialog
       onCancel={() => { setIChingSetupOpen(false); persistChatPersona(DEFAULT_CHAT_PERSONA); }}
       onSaved={(profile) => { setIChingProfileSummary(profile || {}); setIChingSetupOpen(false); setSendMessage("Your private birth chart is ready. Ask a specific question for the reading."); setStatusTone("muted"); window.setTimeout(() => inputRef.current?.focus(), 0); }}

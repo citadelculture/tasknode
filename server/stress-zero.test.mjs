@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { distortionMeanings } from "../shared/stress-zero-distortions.js";
 import { CONTEXT_BRIEFING_MODEL, contextBriefingForAccount } from "./context-briefing.js";
 import { canonicalModel } from "./inference-policy.js";
 import {
@@ -22,6 +23,36 @@ test("system prompt carries the belief, and the briefing only when given", () =>
   assert.ok(briefed.includes("do not present them as things they just told you"));
 });
 
+test("the first response uses both pain ratings without counting the goal as progress", () => {
+  const prompt = stressZeroUserPrompt("thought", { thought: "I missed a date.", from: 8, to: 3 });
+  assert.match(prompt, /Pain the user feels now: 8\/10/);
+  assert.match(prompt, /Pain the user considers appropriate: 3\/10/);
+  assert.match(prompt, /not a change they have already felt/);
+  assert.doesNotMatch(stressZeroUserPrompt("thought", { from: 8, to: null }), /null\/10/);
+});
+
+test("the user’s own reason for the target informs the opening and subsequent replies", () => {
+  const state = { thought: "I missed a date.", from: 8, to: 3, why: "I want to repair trust.\nI still need to sleep." };
+  for (const kind of ["thought", "talk"]) {
+    const prompt = stressZeroUserPrompt(kind, state);
+    assert.ok(prompt.includes("own reason for choosing 3/10"));
+    assert.ok(prompt.includes("<target_reason>\n" + state.why + "\n</target_reason>"));
+    assert.ok(!stressZeroUserPrompt(kind, { ...state, why: undefined }).includes("<target_reason>"));
+  }
+});
+
+test("coaching adapts to complex questions and preserves long responses", async () => {
+  const long = "The deadline matters because others depend on your estimate. ".repeat(50).trim();
+  assert.equal(parseStressZeroThought(JSON.stringify({ opening: long })).opening, long);
+  const result = await stressZeroGuide({ kind: "talk", state: { from: 8, to: 3 }, complete: async ({ body }) => {
+    const prompt = body.messages.map(message => message.content).join("\n");
+    assert.doesNotMatch(prompt, /under [0-9]+ words/i);
+    assert.match(prompt, /several focused paragraphs/);
+    return reply(long);
+  } });
+  assert.equal(result.text, long);
+});
+
 test("the talk prompt states the target is not yet felt", () => {
   const prompt = stressZeroUserPrompt("talk", { thought: "I am late.", from: 8, to: 2, why: "Because.", dists: [{ name: "Labeling", why: "It labels." }] });
   assert.ok(prompt.includes("coach the user down from 8/10 to 2/10"));
@@ -30,18 +61,39 @@ test("the talk prompt states the target is not yet felt", () => {
   assert.throws(() => stressZeroUserPrompt("other", {}), { message: "stress_zero_kind_unknown" });
 });
 
-test("the newest user turn reports whether the pain has moved", () => {
-  const stalled = stressZeroTalkTurns({ from: 8, to: 2, chat: [
-    { role: "assistant", text: "one" }, { role: "user", text: "no", pain: 8 },
-    { role: "assistant", text: "two" }, { role: "user", text: "still no", pain: 8 },
-  ] });
-  assert.equal(stalled.length, 4);
-  assert.ok(!stalled[1].content.includes("<progress>"));
-  assert.ok(stalled[3].content.includes("Pain on this thought right now: 8/10. Target: 2/10."));
-  assert.ok(stalled[3].content.includes("It has not come down at all. Your last 2 replies did not lower it."));
-  const moved = stressZeroTalkTurns({ from: 8, to: 2, chat: [{ role: "assistant", text: "one" }, { role: "user", text: "better", pain: 5 }] });
-  assert.ok(moved[1].content.includes("It has come down 3 from where it started."));
-  assert.ok(!moved[1].content.includes("did not lower it"));
+test("feedback distinguishes a drop, a plateau, a rebound and reaching zero", () => {
+  function feedback(ratings, to = 2) {
+    const chat = [{ role: "assistant", text: "How does that feel?" },
+      { role: "user", text: "More context", pain: ratings.at(-1) }];
+    return stressZeroTalkTurns({ from: 8, ratings, to, chat }).at(-1).content;
+  }
+  assert.match(feedback([8, 5]), /8 → 5.*Pain eased/);
+  assert.match(feedback([8, 5, 5]), /Pain stayed the same. Change approach/);
+  assert.match(feedback([8, 5, 5, 7]), /5 → 7.*Pain rose.*2 consecutive ratings/);
+  assert.match(feedback([8, 0], 0), /0\/10.*Goal reached/);
+  assert.match(feedback([8, 3, 1]), /Goal reached/);
+});
+
+test("a reply without a rating cannot reuse feedback from an earlier turn", () => {
+  const state = { from: 8, to: 3, ratings: [8, 6], chat: [
+    { role: "assistant", text: "one" }, { role: "user", text: "better", pain: 6 },
+    { role: "assistant", text: "two" }, { role: "user", text: "just a question" },
+  ] };
+  const messages = stressZeroTalkTurns(state);
+  assert.match(messages[1].content, /6\/10/);
+  assert.equal(messages.at(-1).content, "just a question");
+  assert.match(stressZeroUserPrompt("talk", state), /No new slider rating/);
+});
+
+test("thought analysis uses the displayed meanings and asks for evidence in the current thought", () => {
+  const prompt = stressZeroUserPrompt("thought", { thought: "Everyone must think I failed." });
+  assert.match(prompt, /quote a short exact phrase from the current thought/);
+  assert.match(prompt, /only evidence explicitly stated inside <thought>/);
+  for (const [name, meaning] of Object.entries(distortionMeanings)) {
+    assert.ok(meaning.trim() && prompt.includes(name + ": " + meaning));
+    const distortions = [{ name, why: "An explanation in context." }];
+    assert.deepEqual(parseStressZeroThought(JSON.stringify({ distortions })).distortions, distortions);
+  }
 });
 
 test("a thought reply keeps only listed distortions", () => {
@@ -89,7 +141,7 @@ test("briefing cache: reuse, keep while young, refresh when old, make when missi
   await assert.rejects(contextBriefingForAccount("a7", { ...deps(null), complete: async () => reply("short") }), { message: "context_briefing_empty" });
 });
 
-test("routes need a session and a saved belief", async () => {
+test("routes require authentication and legacy intention setup requires a saved focus", async () => {
   const call = async ({ path, method = "POST", session, payload }) => {
     let sent = null;
     const handled = await handleStressZeroRoute({
@@ -248,6 +300,7 @@ test("stress-zero runs as a first-class chat modality with persistent memory and
     stressZeroProfile: { faith: "Stay calm and ship clean systems." },
     stressZeroState: {
       thought: "Shipping deadline pressure",
+      coachContext: "Possible positive intention: Protect trust.",
       currentStress: 8,
       targetStress: 2,
       overallStress: 7,
@@ -256,6 +309,7 @@ test("stress-zero runs as a first-class chat modality with persistent memory and
     },
   });
   assert.ok(withFocus.includes("Stay calm and ship clean systems."));
+  assert.ok(withFocus.includes("Possible positive intention: Protect trust."));
   assert.ok(withFocus.includes("Current stress on this thought (from UI tracker): 8/10"));
   assert.ok(withFocus.includes("Target stress user set for this thought (from UI tracker): 2/10"));
   assert.ok(withFocus.includes("STALLED: stress did not drop across the last 1 turn(s)"));
@@ -265,4 +319,133 @@ test("stress-zero runs as a first-class chat modality with persistent memory and
   assert.equal((await getStressZeroProfile({ accountId: "acct_sz_clear_1" }))?.faith, "Old stale focus.");
   await saveStressZeroProfile({ accountId: "acct_sz_clear_1", faith: "   " });
   assert.equal(await getStressZeroProfile({ accountId: "acct_sz_clear_1" }), null);
+});
+
+test("private sessions survive a reload, isolate accounts, and count a multi-thought finish once", async () => {
+  const { randomUUID } = await import("node:crypto");
+  const id = randomUUID();
+  const owner = "sz_test_" + randomUUID(), other = owner + "_other";
+  async function call(accountId, body) {
+    let answer;
+    await handleStressZeroRoute({
+      url: new URL("https://example.org/api/stress-zero/sessions"),
+      req: { method: body ? "POST" : "GET" }, session: { accountId }, res: {},
+      readJson: async () => body, json: (_, status, data) => { answer = { status, ...data }; },
+    });
+    return answer;
+  }
+  const opening = "Which part of your schedule is in your control? ".repeat(55).trim();
+  const thought = { text: "One change", target: null, scores: [8], notes: [],
+    analysis: { positive_intention: "Protect time.", helps: "partly", helps_why: "A useful signal.",
+      distortions: [], opening },
+    dialogue: [{ role: "assistant", text: opening }, { role: "user", text: "Time to plan." }] };
+  const first = { id, revision: 0, action: "save", practice: { step: "reflect", intention: "Build", gratitude: "Time", thoughts: [thought] } };
+  assert.equal((await call("", first)).status, 401);
+  assert.equal((await call(owner, { ...first, accountId: other })).status, 400);
+  assert.equal((await call(owner, { ...first, id: "x".repeat(36) })).status, 400);
+  for (const scores of [[11], [null], [], [0.5]]) {
+    const practice = { ...first.practice, thoughts: [{ ...thought, scores }] };
+    assert.equal((await call(owner, { ...first, practice })).status, 400);
+  }
+  assert.equal((await call(owner, first)).session.revision, 1);
+  assert.equal((await call(owner)).completed, 0);
+  assert.deepEqual((await call(owner)).sessions[0].practice.thoughts[0], thought);
+  assert.equal((await call(other)).total, 0);
+  assert.equal((await call(other, { ...first, revision: 1 })).status, 409);
+  assert.equal((await call(owner, first)).status, 409);
+  const finish = { ...first, revision: 1, practice: { ...first.practice, step: "done", thoughts: [
+    { ...thought, target: 2, scores: [8, 8, 2], notes: ["same", "different"] },
+    { ...thought, target: 0, text: "Second", scores: [5, 0], notes: [""] },
+  ] } };
+  assert.equal((await call(owner, { ...finish, practice: { ...first.practice, step: "done" } })).status, 400);
+  const noTarget = { ...finish, practice: { ...finish.practice, thoughts: [{ ...thought, scores: [8, 2], notes: [""] }] } };
+  assert.equal((await call(owner, noTarget)).status, 400);
+  finish.practice.thoughts[0].targetReason = "I want to notice the issue and keep working.";
+  finish.practice.thoughts[0].dialogue = [{ role: "user", text: "Still here", pain: 8 }];
+  assert.equal((await call(owner, finish)).status, 200);
+  assert.equal((await call(owner)).sessions[0].practice.thoughts[0].dialogue[0].pain, 8);
+  assert.equal((await call(owner)).sessions[0].practice.thoughts[0].targetReason, finish.practice.thoughts[0].targetReason);
+  assert.equal((await call(owner, finish)).status, 409);
+  const history = await call(owner);
+  assert.equal(history.completed, 1);
+  assert.equal(history.recent, 1);
+  assert.equal(history.rated, 2);
+  assert.equal(history.reached, 2);
+  assert.deepEqual(history.sessions[0].practice, finish.practice);
+  const remove = { id, revision: 2, action: "delete" };
+  assert.equal((await call(other, remove)).status, 409);
+  assert.equal((await call(owner, remove)).status, 200);
+  assert.equal((await call(owner)).total, 0);
+});
+
+test("journal migration preserves sessions on rerun and cascades account deletion", {
+  skip: process.env.STRESS_ZERO_TEST_DATABASE !== "true",
+}, async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { randomUUID } = await import("node:crypto");
+  const { transactionCommand, closePool } = await import("./db/pool.js");
+  const { practiceHistory, savePractice } = await import("./repositories/stress-zero-journal.js");
+  const sql = await readFile(new URL("./db/migrations/185_stress_zero_sessions.sql", import.meta.url), "utf8");
+  const schema = "stress_test_" + randomUUID().replaceAll("-", "");
+  const rollback = new Error("rollback synthetic journal");
+  try {
+    await assert.rejects(transactionCommand(async client => {
+      await client.query(`CREATE SCHEMA ${schema}`);
+      await client.query(`SET LOCAL search_path TO ${schema}`);
+      await client.query("CREATE TABLE app_accounts(account_id text PRIMARY KEY)");
+      await client.query("INSERT INTO app_accounts VALUES ('a'),('b')");
+      await client.query(sql);
+      const fresh = { id: randomUUID(), action: "save", revision: 0,
+        practice: { step: "reflect", intention: "", gratitude: "", thoughts: [
+          { text: "Test", target: 2, scores: [7], notes: [] },
+        ] } };
+      const started = await savePractice("a", fresh);
+      await client.query(sql);
+      assert.equal((await practiceHistory("a")).sessions[0].id, started.id);
+      const done = { ...fresh, revision: started.revision, practice: { ...fresh.practice, step: "done",
+        thoughts: [{ ...fresh.practice.thoughts[0], scores: [7, 4], notes: ["Still above target"] }] } };
+      await assert.rejects(savePractice("b", done), { status: 409 });
+      const saved = await savePractice("a", done);
+      await assert.rejects(savePractice("a", done), { status: 409 });
+      assert.equal(saved.revision, 2);
+      const history = await practiceHistory("a");
+      assert.deepEqual([history.completed, history.recent, history.rated, history.reached], [1, 1, 1, 0]);
+      await client.query("DELETE FROM app_accounts WHERE account_id='a'");
+      assert.equal((await practiceHistory("a")).total, 0);
+      throw rollback;
+    }), e => e === rollback);
+  } finally {
+    await closePool();
+  }
+});
+
+test("thought analysis separates a higher-order aim from the positive intention and opens a dialogue", async () => {
+  const reading = {
+    positive_intention: "You may want your team to be able to trust your estimates.",
+    helps: "partly", helps_why: "Accountability helps. The global judgment gets in the way.",
+    distortions: [{ name: "Labeling", why: "‘Useless’ labels your entire self." }],
+    opening: "What would make it easier to flag a slipping estimate?",
+  };
+  const state = { intent: "Be a dependable leader.", grat: "My team helped.", thought: "I missed a date so I am useless.", from: 8 };
+  const out = await stressZeroGuide({ kind: "thought", state, complete: async ({ body }) => {
+    assert.equal(body.response_format.type, "json_object");
+    assert.ok(body.messages[1].content.includes(state.intent));
+    assert.ok(body.messages[1].content.includes(state.grat));
+    return reply(JSON.stringify(reading));
+  } });
+  assert.deepEqual(out, reading);
+  await assert.rejects(stressZeroGuide({ kind: "thought", state, complete: async () => reply("{}") }), { code: "stress_zero_incomplete" });
+  const chat = [{ role: "assistant", text: out.opening }, { role: "user", text: "I'm worried about the overtime." }];
+  await stressZeroGuide({ kind: "talk", state: { ...state, positive: out.positive_intention,
+    dists: out.distortions, chat, ratings: [8, 6], to: 2 }, complete: async ({ body }) => {
+    const prompt = body.messages[1].content;
+    assert.ok(prompt.includes("8 → 6"));
+    assert.ok(prompt.includes("coach the user down from 6/10 to 2/10"));
+    assert.ok(prompt.includes(reading.positive_intention));
+    assert.equal(body.messages.at(-1).content, chat[1].text);
+    return reply("Which part of that was avoidable?");
+  } });
+  const unset = stressZeroUserPrompt("talk", { ...state, to: null });
+  assert.ok(unset.includes("not chosen a target"));
+  assert.ok(!unset.includes("null/10"));
 });

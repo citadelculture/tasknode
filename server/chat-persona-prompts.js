@@ -126,8 +126,12 @@ function numberedContext(value = "") {
 }
 
 function formatStressZeroSessionState(state = null) {
-  if (!state || typeof state !== "object") return "No stress scores selected in the UI bar yet.";
+  if (!state || typeof state !== "object") return "No session ratings supplied.";
   const lines = [];
+  if (state.intention) lines.push(`Session intention: ${state.intention}`);
+  if (state.gratitude) lines.push(`Gratitude: ${state.gratitude}`);
+  if (state.coachContext) lines.push(`Earlier session discussion (background only): ${state.coachContext}`);
+  if (state.reflection) lines.push(`Latest reflection: ${state.reflection}`);
   if (state.thought) lines.push(`Active thought: ${state.thought}`);
   if (state.currentStress !== null && state.currentStress !== undefined) {
     lines.push(`Current stress on this thought (from UI tracker): ${state.currentStress}/10`);
@@ -142,7 +146,7 @@ function formatStressZeroSessionState(state = null) {
   if (hist.length > 1) {
     let stalled = 0;
     for (let i = hist.length - 1; i > 0 && hist[i] >= hist[i - 1]; i -= 1) stalled += 1;
-    lines.push(`Stress trajectory on this thought across turns: ${hist.join(" -> ")}`);
+    lines.push(`Stress trajectory on this thought across recorded ratings: ${hist.join(" -> ")}`);
     if (stalled > 0) {
       lines.push(`STALLED: stress did not drop across the last ${stalled} turn(s). Abandon your previous tactical lane and switch to a genuinely different tactic.`);
     } else if (hist[0] > hist[hist.length - 1]) {
@@ -155,7 +159,7 @@ function formatStressZeroSessionState(state = null) {
       lines.push(`- ${item.text || "Thought"} (${item.from ?? "?"}/10 -> ${item.now ?? "?"}/10, target ${item.to ?? "?"}/10)`);
     }
   }
-  return lines.length > 0 ? lines.join("\n") : "No stress scores selected in the UI bar yet.";
+  return lines.length > 0 ? lines.join("\n") : "No session ratings supplied.";
 }
 
 function legacyModuleUserPrompt({

@@ -91,7 +91,7 @@ const stressZeroChatState = {
   type: "object",
   allowUnknown: false,
   properties: {
-    thought: text(500),
+    thought: text(500), coachContext: text(20000), intention: text(1000), gratitude: text(1000), reflection: text(2000),
     startStress: stressZeroChatScore,
     currentStress: stressZeroChatScore,
     targetStress: stressZeroChatScore,
@@ -304,6 +304,7 @@ const score = { type: ["integer", "null"], minimum: 0, maximum: 10 };
 const stressZeroThought = { type: "object", allowUnknown: false, properties: { text: text(6000), from: score, to: score, now: score } };
 const stressZeroState = { type: "object", allowUnknown: false, properties: {
   context: text(20_000), intent: text(6000), grat: text(6000), start: score, thought: text(6000), from: score, to: score,
+  ratings: { type: "array", maxItems: 50, items: integer(0, 10) },
   why: text(6000), positive: text(2000), helps: text(40), helps_why: text(600),
   thoughts: { type: "array", maxItems: 40, items: stressZeroThought },
   dists: { type: "array", maxItems: 10, items: { type: "object", allowUnknown: false, properties: { name: text(80), why: text(600) } } },
@@ -675,3 +676,31 @@ export const l1WalletLinkBody = strictBody(64 * KiB, {
 export const terminalNetworkModeBody = strictBody(4096, {
   mode: text(40, 1, { enum: ["legacy", "l1_testnet_1"] }),
 }, { required: ["mode"] });
+
+const stressZeroEntry = {
+  type: "object", allowUnknown: false, required: ["text", "target", "scores", "notes"],
+  properties: {
+    text: text(500, 1), target: score, targetReason: text(2000, 1),
+    analysis: { type: "object", allowUnknown: false, required: ["positive_intention", "helps", "helps_why", "distortions", "opening"],
+      properties: {
+        positive_intention: text(2000, 1), helps: text(40, 1, { enum: ["helps", "partly", "does not help"] }),
+        helps_why: text(600, 1), distortions: stressZeroState.properties.dists, opening: text(20_000, 1),
+      } },
+    dialogue: { type: "array", maxItems: 200, items: { type: "object", allowUnknown: false,
+      required: ["role", "text"], properties: { role: text(9, 1, { enum: ["assistant", "user"] }), text: text(20000, 1), pain: integer(0, 10) } } },
+    scores: { type: "array", maxItems: 50, items: integer(0, 10) },
+    notes: stringArray(49, 2000),
+  },
+};
+export const stressZeroJournalBody = strictBody(512 * KiB, {
+  id: text(36, 36),
+  revision: integer(), action: text(6, 1, { enum: ["save", "delete"] }),
+  practice: {
+    type: "object", allowUnknown: false, required: ["intention", "gratitude", "thoughts", "step"],
+    properties: {
+      intention: text(1000), gratitude: text(1000),
+      thoughts: { type: "array", maxItems: 30, items: stressZeroEntry },
+      step: text(10, 1, { enum: ["thought", "reflect", "review", "done"] }),
+    },
+  },
+}, { required: ["id", "revision", "action"] });

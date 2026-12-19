@@ -1,3 +1,6 @@
+import { practiceHistory, savePractice } from "./repositories/stress-zero-journal.js";
+import { stressZeroJournalBody } from "./request-body-contracts.js";
+import { validateJsonDocument } from "./request-validation.js";
 import { randomUUID } from "node:crypto";
 import { CONTEXT_BRIEFING_MODEL, contextBriefingForAccount, zeroRetention } from "./context-briefing.js";
 import { actualChatCost, chatExecutionStatus, chatModeConfig, modelForMode, normalizedChatMode } from "./chat-mode-runtime.js";
@@ -10,7 +13,7 @@ import {
   STRESS_ZERO_KINDS, parseStressZeroThought, stressZeroSystemPrompt, stressZeroTalkTurns, stressZeroUserPrompt,
 } from "./stress-zero-prompts.js";
 
-const paths = new Set(["/api/stress-zero/profile", "/api/stress-zero/briefing", "/api/stress-zero/guide"]);
+const paths = new Set(["/api/stress-zero/sessions", "/api/stress-zero/profile", "/api/stress-zero/briefing", "/api/stress-zero/guide"]);
 
 const fail = (code, status, message) => Object.assign(new Error(code), { code, status, publicMessage: message });
 
@@ -46,7 +49,13 @@ export async function stressZeroGuide({
   const answer = (result) => {
     const text = outputTextFromInference(result.body);
     if (!text) throw Object.assign(new Error("stress_zero_empty_reply"), { status: 502 });
-    return kind === "thought" ? parseStressZeroThought(text) : { text };
+    if (kind !== "thought") return { text };
+    const reading = parseStressZeroThought(text);
+    if (!reading.opening || !reading.positive_intention.trim() || !reading.helps || !reading.helps_why.trim() ||
+        reading.distortions.some(item => !item.why.trim())) {
+      throw fail("stress_zero_incomplete", 502, "The coach returned an incomplete reading. Try again.");
+    }
+    return reading;
   };
   if (!request.billed) return answer(await call());
   // One charged call per account at a time, so two requests cannot both pass
@@ -99,6 +108,21 @@ export async function handleStressZeroRoute({ json, readJson, req, res, session,
     return true;
   }
   try {
+    if (url.pathname === "/api/stress-zero/sessions") {
+      res.setHeader?.("Cache-Control", "private, no-store");
+      if (req.method === "GET") {
+        const offset = Number(url.searchParams.get("offset") || 0);
+        if (!Number.isSafeInteger(offset) || offset < 0) throw fail("offset_invalid", 400, "Invalid history page.");
+        json(res, 200, { ok: true, ...await practiceHistory(accountId, offset) });
+      } else if (req.method === "POST") {
+        const payload = await readJson(req, stressZeroJournalBody.maxBytes);
+        validateJsonDocument(payload, stressZeroJournalBody.schema);
+        json(res, 200, { ok: true, session: await savePractice(accountId, payload) });
+      } else {
+        json(res, 405, { ok: false, error: "method_not_allowed" });
+      }
+      return true;
+    }
     if (url.pathname === "/api/stress-zero/profile") {
       if (req.method === "POST") {
         const payload = await readJson(req, 16 * 1024);
@@ -119,17 +143,17 @@ export async function handleStressZeroRoute({ json, readJson, req, res, session,
       return true;
     }
     const profile = await getStressZeroProfile({ accountId });
-    if (!profile?.faith) {
+    if (!profile?.faith && !["thought", "talk"].includes(payload.kind)) {
       json(res, 409, { ok: false, error: "stress_zero_profile_required", message: "Set up Stress Zero first." });
       return true;
     }
-    const reply = await stressZeroGuide({ kind: payload.kind, state: payload.state || {}, faith: profile.faith, mode: payload.mode, accountId });
+    const reply = await stressZeroGuide({ kind: payload.kind, state: payload.state || {}, faith: profile?.faith || "", mode: payload.mode, accountId });
     json(res, 200, { ok: true, ...reply });
   } catch (error) {
     const status = Number(error?.status) >= 400 && Number(error?.status) < 500 ? Number(error.status) : 502;
     // Session text is private: log the failure code only, never a message or the request.
     console.warn("stress_zero_request_failed", { path: url.pathname, code: error?.code || "error" });
-    json(res, status, { ok: false, error: "stress_zero_failed", message: error?.publicMessage || "The Stress Zero guide did not answer. Try again." });
+    json(res, status, { ok: false, error: "stress_zero_failed", message: error?.publicMessage || (url.pathname.endsWith("/sessions") ? "Couldn’t save or load this session. Try again." : "The Stress Zero guide did not answer. Try again.") });
   }
   return true;
 }
