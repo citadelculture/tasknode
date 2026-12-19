@@ -5,6 +5,7 @@ import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import { databaseEnabled } from "../db/pool.js";
 import { fetchOwnedObjectsPaged } from "./terminal-balance.js";
 import { noRecipientKeyError, readRecipientAccount, recipientKeyNotOnChain } from "./fastpay-pool-sync.js";
+import { readStoredOrderFate } from "./fastpay-stuck-orders.js";
 import { pinRawCidv1Block } from "../context-ipfs.js";
 import {
   findLinkedL1WalletOwner,
@@ -821,6 +822,10 @@ export function createConfiguredFastPayDriver(env = process.env, db = null, over
     submitConsensusFallback: overrides.submitConsensusFallback || null,
     pinEnvelope,
     signOwnedTransferOrder: overrides.signOwnedTransferOrder || null,
+    // What became of a stored order the chain never anchored: read from the chain, never assumed from time alone.
+    readOrderFate: overrides.readOrderFate || (rpc && listPayoutObjects
+      ? (persisted) => readStoredOrderFate({ persisted, rpc, listPayoutObjects })
+      : null),
     env,
   });
   return {

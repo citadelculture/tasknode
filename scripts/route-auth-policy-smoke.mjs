@@ -22,6 +22,7 @@ const registeredRouteHandlerFiles = [
   "../server/capability-profile-routes.js",
   "../server/network-badge-admin-routes.js",
   "../server/board-admin-routes.js",
+  "../server/l1/fastpay-stuck-orders-route.js",
   "../server/bm-transcript-routes.js",
   "../server/system-status.js",
   "../server/telegram-bot.js",

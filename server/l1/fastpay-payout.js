@@ -49,6 +49,7 @@ import {
   verifyOwnedTransferV3Signature,
 } from "./fastpay-order.js";
 import { addChainObjectsToPool, recoveryWindowHeights, sameCommitteeHeights } from "./fastpay-pool-sync.js";
+import { cancellationFromOrderFate, cancelledOrderHistory, submissionAbandoned } from "./fastpay-stuck-orders.js";
 
 export * from "./fastpay-order.js";
 
@@ -223,6 +224,7 @@ export function createFastPayPayoutDriver({
   fastpayRecoveryWindow = null,
   listPayoutObjects = null,
   signOwnedTransferOrder = null,
+  readOrderFate = null,
   env = process.env,
 } = {}) {
   if (!store) throw new Error("fastpay_payout_store_required");
@@ -306,11 +308,7 @@ export function createFastPayPayoutDriver({
     return { kind: cancellation.kind, recoveredObject: { ...recovered, version: Number(recovered.version) } };
   }
 
-  function unverifiedError(reason) {
-    const error = new Error(`fastpay_unverified_result:${reason}`);
-    error.submissionAttempted = true;
-    return error;
-  }
+  const unverifiedError = (reason) => Object.assign(new Error(`fastpay_unverified_result:${reason}`), { submissionAttempted: true });
 
   function scheduleAsyncPin(rawEnvelopeBytes, cid, meta) {
     if (typeof resolvedPinFn !== "function") return Promise.resolve({ ok: true, cid, skipped: true });
@@ -321,7 +319,7 @@ export function createFastPayPayoutDriver({
         if (res && res.ok === false) {
           const errMsg = safeText(res.error || "pin_failed", 500);
           if (payoutId && typeof store.markPinOutboxFailed === "function") {
-            await store.markPinOutboxFailed({ payoutId, error: errMsg }).catch(() => null);
+            await store.markPinOutboxFailed({ payoutId, cid, error: errMsg }).catch(() => null);
           }
           return { ok: false, cid, error: errMsg };
         }
@@ -333,7 +331,7 @@ export function createFastPayPayoutDriver({
       .catch(async (error) => {
         const errMsg = error?.message || "pin_failed";
         if (payoutId && typeof store.markPinOutboxFailed === "function") {
-          await store.markPinOutboxFailed({ payoutId, error: errMsg }).catch(() => null);
+          await store.markPinOutboxFailed({ payoutId, cid, error: errMsg }).catch(() => null);
         }
         return { ok: false, cid, error: errMsg };
       });
@@ -345,11 +343,11 @@ export function createFastPayPayoutDriver({
     committeeEpoch: p.order?.recovery?.committee_epoch ?? null,
   });
 
-  async function persistConfirmed(id, persisted, receipt, changeInput = null) {
+  async function persistConfirmed(id, persisted, receipt, changeInput = null, cancelledOk = false) {
     const changeObjects = Array.isArray(changeInput) ? changeInput.filter(Boolean) : changeInput ? [changeInput] : [];
     const primaryChange = changeObjects[0] || null;
     if (typeof store.confirmPayout === "function") {
-      return store.confirmPayout({
+      const committed = await store.confirmPayout({
         payoutId: id,
         record: { ...persisted, lane: receipt.lane, status: "confirmed", receipt },
         objectId: persisted.objectId,
@@ -357,6 +355,10 @@ export function createFastPayPayoutDriver({
         changeObject: primaryChange,
         changeObjects,
       });
+      if (committed?.orderHash !== persisted.orderHash || !(committed.status === "confirmed" || (cancelledOk && committed.status === "cancelled"))) {
+        throw Object.assign(new Error("fastpay_payout_superseded"), { submissionAttempted: true });
+      }
+      return committed;
     }
     if (receipt.lane === "fastpay") {
       await store.completeObjectLease({ objectId: persisted.objectId, objectVersion: persisted.objectVersion, payoutId: id, changeObject: primaryChange, changeObjects });
@@ -392,14 +394,11 @@ export function createFastPayPayoutDriver({
 
     const existing = await store.getPayout(id);
     if (existing?.status === "fallback_unknown") {
-      const error = new Error("fastpay_fallback_outcome_unknown");
-      error.submissionAttempted = true;
-      throw error;
+      throw Object.assign(new Error("fastpay_fallback_outcome_unknown"), { submissionAttempted: true });
     }
-    if (existing?.status === "cancelled") {
-      const error = new Error("fastpay_payout_cancelled");
-      error.submissionAttempted = false;
-      throw error;
+    // A cancelled order is dead on the chain. With a fate reader the reward is issued again in the same payout row.
+    if (existing?.status === "cancelled" && typeof readOrderFate !== "function") {
+      throw Object.assign(new Error("fastpay_payout_cancelled"), { submissionAttempted: false });
     }
     if (existing?.status === "confirmed") {
       return {
@@ -412,7 +411,7 @@ export function createFastPayPayoutDriver({
       };
     }
 
-    let persisted = existing;
+    let persisted = existing?.status === "cancelled" ? null : existing;
     let pinPromise = null;
 
     if (!persisted || !persisted.orderHash || !persisted.signedOrderBytesHex) {
@@ -594,6 +593,7 @@ export function createFastPayPayoutDriver({
             keyEpoch: signer.keyEpoch,
             badge: TASK_REWARD_BADGE_LABEL,
             pointerVersion: "v5",
+            ...cancelledOrderHistory(existing),
           };
           if (typeof store.commitPreparedPayout === "function") {
             const committed = await store.commitPreparedPayout(id, recordToPersist, {
@@ -669,10 +669,9 @@ export function createFastPayPayoutDriver({
             pointerVersion: "v5",
           };
         }
-        const err = new Error(claim.reason === "fallback_unknown" ? "fastpay_fallback_outcome_unknown" : "fastpay_payout_in_progress");
-        err.submissionAttempted = claim.reason === "fallback_unknown";
-        err.retryable = claim.reason === "in_progress";
-        throw err;
+        throw Object.assign(new Error(claim.reason === "fallback_unknown" ? "fastpay_fallback_outcome_unknown" : "fastpay_payout_in_progress"), {
+          submissionAttempted: claim.reason === "fallback_unknown", retryable: claim.reason === "in_progress",
+        });
       }
       persisted = claim.payout;
     } else {
@@ -803,7 +802,7 @@ export function createFastPayPayoutDriver({
     if (persisted.status === "fallback_unknown") {
       return { ok: false, state: "fallback_unknown", reason: "consensus_fallback_pending", payout: persisted };
     }
-    if (persisted.status === "submitting") {
+    if (persisted.status === "submitting" && !(submissionAbandoned(persisted) && await cancellationFromOrderFate(readOrderFate, persisted))) {
       return { ok: false, state: "submitting", reason: "payout_in_progress", payout: persisted };
     }
     if (typeof queryFastPayOrder !== "function") {
@@ -813,13 +812,13 @@ export function createFastPayPayoutDriver({
     const verdict = await verifyChainResult(checked, persisted, "query");
     if (verdict.ok) {
       const receipt = buildConfirmedReceipt(persisted, { ...checked, certificateDigest: verdict.certificateDigest, certificateId: verdict.certificateId }, "fastpay");
-      const committed = await persistConfirmed(persisted.payoutId, persisted, receipt, extractPayoutChangeObjects(checked, persisted));
+      const committed = await persistConfirmed(persisted.payoutId, persisted, receipt, extractPayoutChangeObjects(checked, persisted), true);
       if (committed?.status === "cancelled") {
         return { ok: true, state: "cancelled", alreadyCancelled: true, cancellation: committed.cancellation || null, payout: committed };
       }
       return { ok: true, state: "confirmed", recoveredFromChain: true, receipt: committed?.receipt || receipt };
     }
-    const cancelled = await provenLockCancellation(checked, persisted);
+    const cancelled = await provenLockCancellation(checked, persisted) || await cancellationFromOrderFate(readOrderFate, persisted);
     if (cancelled) {
       let updatedPayout = persisted;
       if (typeof store.cancelPayout === "function") {
@@ -837,6 +836,10 @@ export function createFastPayPayoutDriver({
       }
       if (updatedPayout?.status === "confirmed") {
         return { ok: true, state: "confirmed", alreadyConfirmed: true, receipt: updatedPayout.receipt || null };
+      }
+      // The store cancels only the row that still holds this order. Any other answer is not a cancellation.
+      if (updatedPayout?.status !== "cancelled" || updatedPayout.orderHash !== persisted.orderHash) {
+        return { ok: false, state: updatedPayout?.status || "not_found", reason: "payout_superseded", payout: updatedPayout };
       }
       return { ok: true, state: "cancelled", cancellation: cancelled, payout: updatedPayout };
     }

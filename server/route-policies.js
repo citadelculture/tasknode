@@ -359,6 +359,7 @@ export const apiRoutePolicies = [
     unauthenticatedError: "board_admin_unauthorized",
     body: requestBodies.boardAdminBody,
   },
+  { id: "fastpay_stuck_orders", path: "/api/operator/fastpay/stuck-orders", methods: ["GET"], auth: "admin_bearer", unauthenticatedError: "fastpay_operator_unauthorized", rateLimit: { limit: 30, windowMs: tenMinutes } },
   { id: "telegram_bot_status", path: "/api/integrations/telegram/status", methods: ["GET"], auth: "none" },
   {
     id: "telegram_bot_webhook",

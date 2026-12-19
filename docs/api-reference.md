@@ -133,6 +133,7 @@ resource membership, or other context beyond a generic identity class.
 | `system_status` | `/api/system/status` | `GET` | `none` | — | — |
 | `board_admin_list` | `/api/boards/admin/list` | `GET` | `admin_bearer` | — | — |
 | `board_admin_update` | `/api/boards/admin/update` | `POST` | `admin_bearer` | strict JSON ≤ 65536 bytes | — |
+| `fastpay_stuck_orders` | `/api/operator/fastpay/stuck-orders` | `GET` | `admin_bearer` | — | 30 / 600s |
 | `telegram_bot_status` | `/api/integrations/telegram/status` | `GET` | `none` | — | — |
 | `telegram_bot_webhook` | `/api/integrations/telegram/webhook` | `POST` | `webhook_secret` | provider-shaped JSON ≤ 1048576 bytes | 120 / 60s |
 | `tasks` | `/api/tasks` | `GET` | `optional` | — | — |
@@ -260,4 +261,4 @@ resource membership, or other context beyond a generic identity class.
 | `usage_admin_credit` | `/api/usage/credit/admin` | `POST` | `admin_bearer` | strict JSON ≤ 4096 bytes | 20 / 600s |
 | `usage_ledger` | `/api/usage/ledger` | `GET` | `session` | — | — |
 
-Total: **234 route policies** and **8 authentication modes**.
+Total: **235 route policies** and **8 authentication modes**.

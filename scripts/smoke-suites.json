@@ -248,6 +248,7 @@
     "scripts/task-projection-postgres-smoke.mjs",
     "scripts/task-queue-leases-smoke.mjs",
     "scripts/task-request-receipts-smoke.mjs",
+    "scripts/fastpay-cancelled-reward-requeue-smoke.mjs",
     "scripts/task-reward-reconciliation-smoke.mjs",
     "scripts/task-sync-reconciliation-smoke.mjs",
     "scripts/team-context-smoke.mjs",

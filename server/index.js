@@ -88,6 +88,7 @@ const [
   { handleCapabilityProfileRoute },
   { handleNetworkBadgeAdminRoute },
   { handleBoardAdminRoute },
+  { handleFastPayStuckOrdersRoute },
   { handleBmFeedRoute },
   { handleSystemStatusRoute },
   { handleTelegramBotRoute },
@@ -140,6 +141,7 @@ const [
   import("./capability-profile-routes.js"),
   import("./network-badge-admin-routes.js"),
   import("./board-admin-routes.js"),
+  import("./l1/fastpay-stuck-orders-route.js"),
   import("./bm-transcript-routes.js"),
   import("./system-status.js"),
   import("./telegram-bot.js"),
@@ -481,6 +483,7 @@ async function routeApi(req, url, res) {
   if (await handleCapabilityProfileRoute({ json, readJson, req, res, url })) return true;
   if (await handleNetworkBadgeAdminRoute({ json, readJson, req, res, url })) return true;
   if (await handleBoardAdminRoute({ json, readJson, req, res, url })) return true;
+  if (await handleFastPayStuckOrdersRoute({ json, req, res, url })) return true;
   if (await handleBmFeedRoute({ json, req, res, url })) return true;
 
   if (await handleHiveGovernanceRoute({ json, readJson, req, res, session, url })) return true;
