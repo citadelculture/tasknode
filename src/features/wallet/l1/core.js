@@ -16,6 +16,7 @@ import {
   waitForAccountSync,
 } from './lib/fastpay.js';
 import { CHAIN_ID, GENESIS_HASH, PROTOCOL_VERSION } from './lib/utils.js';
+import { appointedEverydayKey } from '../../../../shared/l1-everyday-key.js';
 
 const APPOINT_FEE_ATOMS = 1000;
 const WALLET_SUBSCRIBE_INTERVAL_MS = 2000;
@@ -305,6 +306,30 @@ export class L1WalletCore {
     this.#linkingPromise = run;
     return run;
   }
+  // Seals the context document for the new chain with this wallet's everyday key, for this wallet and Task Node.
+  async sealContextDocument({ contextDocument, contextId = '', tasknodeXWingPublicKeyHex, tasknodeAccount = '' } = {}) {
+    this.requireUnlocked();
+    const generation = this.#generation;
+    // Read only: publishing never appoints a key. A wallet that is not activated is sent to the Wallet tab.
+    const account = rpcResult(await this.call('account', { address: this.address }));
+    this.assertCurrent(generation);
+    const record = account?.account || account;
+    const epoch = Number(record?.root_authority?.epoch ?? 0);
+    if (!(epoch >= 1)) throw new Error('Activate your L1 wallet in the Wallet tab before publishing context.');
+    if (appointedEverydayKey(record) !== this.#everydayPublicKeyHex) {
+      throw new Error('On-chain everyday key does not match this unlocked browser wallet');
+    }
+    this.#keyEpoch = epoch;
+    const { sealContextDocumentBrowser } = await import('./lib/context-seal.js');
+    this.assertCurrent(generation);
+    const sealed = await sealContextDocumentBrowser({
+      everydayBackupJson: this.#everydayBackup, expectedEverydayPublicKeyHex: this.#everydayPublicKeyHex,
+      l1Address: this.address, chainId: CHAIN_ID, keyEpoch: this.#keyEpoch,
+      contextDocument, contextId, tasknodeXWingPublicKeyHex, tasknodeAccount,
+    });
+    this.assertCurrent(generation);
+    return sealed;
+  }
   get xwingPublicKeyHex() { return this.#xwingKeypair?.publicKeyHex || ''; }
   get xwingKeyId() { return this.#xwingKeypair?.keyIdHex || ''; }
   quote(intent) { return this.builder().quote(intent, this.address); }
@@ -344,6 +369,7 @@ export class L1WalletCore {
       ownerPublicKeyHex: this.#everydayPublicKeyHex,
       everydayBackup: this.#everydayBackup,
       keyEpoch: this.#keyEpoch,
+      assertCurrent: () => this.assertCurrent(generation),
     };
   }
   #beginBalanceSync() {
@@ -387,7 +413,8 @@ export class L1WalletCore {
       finishSync();
     }
   }
-  async quoteFastPay({ to, amountAtoms, memo = null }) {
+  // `toSelf` pays this wallet's own everyday key: the recipient key is the one held here, not one read from the chain.
+  async quoteFastPay({ to, amountAtoms, memo = null, toSelf = false }) {
     this.requireUnlocked();
     const generation = this.#generation;
     const call = (method, params) => this.call(method, params);
@@ -395,13 +422,15 @@ export class L1WalletCore {
     const ownedObjects = await fetchOwnedObjects(call, { address: this.address, ownerPublicKeyHex });
     this.assertCurrent(generation);
     const quote = await quoteFastPayTransfer({
-      call, ownerPublicKeyHex, recipientAddress: to, amountAtoms, ownedObjects, memo, keyEpoch: this.#keyEpoch || 1,
+      call, ownerPublicKeyHex, recipientAddress: toSelf ? this.address : to, recipientPubkeyHex: toSelf ? ownerPublicKeyHex : '',
+      amountAtoms, ownedObjects, memo, keyEpoch: this.#keyEpoch || 1,
     });
     this.assertCurrent(generation);
     return quote;
   }
-  async sendFastPay({ to = '', recipientPubkeyHex = '', amountAtoms, memo = null, maxFeeAtoms = null }) {
+  async sendFastPay({ to = '', recipientPubkeyHex = '', amountAtoms, memo = null, maxFeeAtoms = null, toSelf = false }) {
     const ctx = await this.#prepareEverydayContext();
+    if (toSelf) { to = ctx.address; recipientPubkeyHex = ctx.ownerPublicKeyHex; }
     const ownedObjects = await fetchOwnedObjects(ctx.call, { address: ctx.address, ownerPublicKeyHex: ctx.ownerPublicKeyHex });
     this.assertCurrent(ctx.generation);
     const result = await executeFastPayTransfer({

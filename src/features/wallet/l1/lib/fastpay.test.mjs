@@ -217,6 +217,17 @@ for (const [size, quorum] of [[6, 5], [7, 5], [25, 17]]) {
     assert.equal(review.inputs, inputs);
     await assert.rejects(executeFastPayTransfer({ ...args, maxFeeAtoms: 1 }), /fee increased/);
     assert.equal(requests, 0);
+    // A session that ends while the fee is re-read: the quote forgives the failed read, signing must not follow.
+    let ended = false;
+    await assert.rejects(executeFastPayTransfer({
+      ...args,
+      call: async (method, params) => {
+        if (method === 'fastpay_fee_quote') { ended = true; throw new Error('L1 account session changed or locked'); }
+        return args.call(method, params);
+      },
+      assertCurrent: () => { if (ended) throw new Error('L1 account session changed or locked'); },
+    }), /session changed or locked/);
+    assert.equal(requests, 0);
     await assert.rejects(executeFastPayTransfer(args), err => err instanceof FastPayQuorumError && err.quorum === quorum);
     assert.equal(applies, 0);
     available++;

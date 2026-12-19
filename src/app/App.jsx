@@ -12,7 +12,7 @@ import { buildRecentChats, chatActionMenuPosition, formatUnreadCount } from "../
 import "../features/hive/hive-navigation.css";
 import { useHiveGroupStatus } from "../features/hive/use-hive-group-status.js";
 import { extractHydratedContext } from "../features/context/context-view-state.js";
-import { publishContextToPft } from "../features/context/context-publish";
+import { publishContextForMode } from "../features/context/context-publish-mode";
 import { IdentityHandleDialog } from "../features/identity/IdentityControls.jsx";
 import { PostFiatLogo, SidebarBalance, SidebarButton, ToolMenuRow } from "../features/shell/ShellControls";
 import { TaskDetailModal } from "../features/tasks/TaskDetailModal.jsx";
@@ -436,19 +436,14 @@ export function App() {
     },
     [walletAccountId]
   );
-  async function publishContextPointer({
-    title = "Task Node Context",
-    body = "",
-    revision = 0,
-    wordCount = 0,
-    path = "/api/context/manifest/ink",
-  } = {}) {
-    return publishContextToPft({
+  async function publishContextPointer(request = {}) {
+    return publishContextForMode({
+      ...request,
+      isL1: networkMode.isL1,
+      isCurrent: () => request.isCurrent?.() !== false && !accountBoundaryRef.current.transitioning && accountBoundaryRef.current.accountId === walletAccountId,
       accountId: walletAccountId,
       linkedWalletAddress,
       walletSecret: walletSecretRef.current,
-      path,
-      context: { title, body, revision, wordCount },
       onPublished: refreshAppState,
     });
   }
@@ -1349,7 +1344,8 @@ export function App() {
             <Suspense fallback={<StatusBanner>Loading context</StatusBanner>}>
               <ContextView
                 context={appState?.context}
-                linkedWalletAddress={linkedWalletAddress}
+                isL1={networkMode.isL1}
+                linkedWalletAddress={taskAddress}
                 onContextChange={refreshAppState}
                 onHydrateContext={hydrateContextPointer}
                 onPublishContext={publishContextPointer}

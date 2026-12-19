@@ -957,6 +957,8 @@ export async function executeFastPayTransfer(args) {
   const { call, everydayBackup, wasm, maxFeeAtoms } = args;
   const { options, context } = await prepareFastPayTransfer(args);
   const finality = args.certificateFinalityMode === true ? await import('./fastpay-finality.js') : null;
+  // The fee quote above forgives a failed read, so a session that ended during it is caught here, before signing.
+  args.assertCurrent?.();
   const built = buildFastPayTransfer({ ...options, everydayBackup, wasm, maxFeeAtoms });
   const lockId = built.order?.recovery?.lock_id || '';
   const verifyVote = finality?.voteVerifier(built.order, context);

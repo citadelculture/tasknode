@@ -1405,3 +1405,31 @@
     max-height: calc(100dvh - 86px);
   }
 }
+
+.ctx-l1-unlock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--ctx-border);
+}
+
+.ctx-l1-unlock-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ctx-ink-3);
+}
+
+.ctx-l1-unlock-field input {
+  min-width: 220px;
+  padding: 6px 8px;
+  border: 1px solid var(--ctx-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}

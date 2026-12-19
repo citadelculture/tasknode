@@ -1,4 +1,5 @@
 import { MAX_CERT_JSON_BYTES } from '../../../../../shared/fastpay-protocol.js';
+import { sha3_384 } from '@noble/hashes/sha3.js';
 import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { assertNoCustodyMaterial } from './custody-boundary.js';
 import { rpcResult } from './rpc-client.js';
@@ -49,6 +50,13 @@ export function transferSigningBytes({ domain: d, recovery: r, inputs, outputs, 
     utf8('postfiat.fastpay.owner-epoch.v1\0'), number(r.owner_key_epoch),
   );
   return concat(utf8('postfiat.owned-transfer.v3\0'), number(preimage.length), preimage, text(r.lock_id));
+}
+
+// Browser equivalent of server/l1/fastpay-order.js fastpayTransferOrderDigestV3. The chain files a FastPay payment
+// under this digest: `tx` finds the payment by it, not by the certificate digest the wallet shows as the payment id.
+export function transferOrderDigest(order) {
+  const digest = sha3_384(concat(utf8('postfiat.fastpay.transfer-order.v3'), new Uint8Array(1), transferSigningBytes(order)));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export function voteVerifier(order, { validators }) {
