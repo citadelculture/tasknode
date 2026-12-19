@@ -54,6 +54,22 @@ export function stuckOrderEntry(payout = {}, height = 0) {
   };
 }
 
+function payoutStateEntry(entry = {}) {
+  const task = entry.task;
+  return {
+    payout_id: entry.payoutId, found: true, status: entry.status, updated_at: entry.updatedAt, order_hash: entry.orderHash,
+    object_version: entry.objectVersion, last_error: safeText(entry.lastError, 200), cancelled_orders: entry.cancelledOrders,
+    task: task ? {
+      status: task.status, updated_at: task.updatedAt, guard_status: task.guardStatus,
+      guard_holds_this_order: task.guardHoldsThisOrder, guard_retry_after: task.guardRetryAfter,
+      guard_last_reconciliation_at: task.guardLastReconciliationAt, guard_last_error: safeText(task.guardLastError, 200),
+      reward_published: task.rewardPublished, worker_retry_after: task.workerRetryAfter,
+      publication_status: task.publicationStatus, publication_error: safeText(task.publicationError, 200),
+      publication_updated_at: task.publicationUpdatedAt, publication_retry_after: task.publicationRetryAfter,
+    } : null,
+  };
+}
+
 export async function handleFastPayStuckOrdersRoute({ json, req, res, url, env = process.env, store = null, rpc = null } = {}) {
   if (url.pathname !== FASTPAY_STUCK_ORDERS_PATH || req.method !== "GET") return false;
   // A server with no operator secret answers as it does to a wrong bearer.
@@ -84,6 +100,17 @@ export async function handleFastPayStuckOrdersRoute({ json, req, res, url, env =
   }
   const payouts = await source.listUnsettledOrders();
   const orders = payouts.map((payout) => stuckOrderEntry(payout, height)).filter(Boolean);
-  json(res, 200, { ok: true, height, orders, withheld: payouts.length - orders.length });
+  // Where each payout and its task stand: the listed ones, and any others asked for by id (`?payout=a,b`), such as
+  // one already released. States and times only; an order is given by the rule above and no other way.
+  const asked = String(url.searchParams?.get?.("payout") || "").split(",").map((id) => safeText(id, 180)).filter(Boolean).slice(0, 50);
+  const described = typeof source.describePayoutTasks === "function"
+    ? await source.describePayoutTasks([...orders.map((order) => order.payout_id), ...asked])
+    : [];
+  const stateOf = new Map(described.map((entry) => [entry.payoutId, payoutStateEntry(entry)]));
+  for (const order of orders) order.task = stateOf.get(order.payout_id)?.task ?? null;
+  json(res, 200, {
+    ok: true, height, orders, withheld: payouts.length - orders.length,
+    payouts: asked.map((id) => stateOf.get(id) || { payout_id: id, found: false }),
+  });
   return true;
 }

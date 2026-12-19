@@ -7,6 +7,7 @@ import { migrateDatabase } from "../server/db/migrate.js";
 import { createFastPayPayoutDriver } from "../server/l1/fastpay-payout.js";
 import { PostgresFastPayPayoutStore } from "../server/l1/fastpay-payout-postgres.js";
 import { readStoredOrderFate } from "../server/l1/fastpay-stuck-orders.js";
+import { sweepUnsettledFastPayPayouts } from "../server/l1/fastpay-payout-sweep.js";
 import { generateMlDsa87Keypair, generateXWingKeypair } from "../server/l1/message-protocol.js";
 import { reconcileRewardPayments } from "../server/task-reward-reconciliation.js";
 
@@ -186,6 +187,47 @@ try {
   assert.equal((await g.reconcile({ requeueCancelledReward: async () => { throw new Error("must not requeue a paid reward"); } })).outcomes[0].state, "paid_reconciled");
   assert.equal((await guardOf(g.taskId)).guard.status, "submitted");
   assert.equal((await store.getPayout(g.taskId)).status, "confirmed");
+
+  // 9. A payout whose task reconciliation does not select (its guard waits for a retry): reconciliation never
+  //    reaches it, the sweep releases it from the chain's answer, and the worker's next send issues it once.
+  const k = await stuck("k");
+  await query(`UPDATE task_projections SET metadata_json=jsonb_set(metadata_json,'{reward_payment_guard,status}','"retry_wait"') WHERE task_id=$1`, [k.taskId]);
+  await query("UPDATE task_review_publications SET status='retry_wait' WHERE task_id=$1", [k.taskId]);
+  k.cancelOnChain();
+  assert.deepEqual((await k.reconcile()).outcomes, []);
+  assert.equal((await store.getPayout(k.taskId)).status, "submit_unknown");
+  const [waitingRow] = await store.describePayoutTasks([k.taskId, "no_such_payout"]);
+  assert.deepEqual([waitingRow.status, waitingRow.objectVersion, waitingRow.cancelledOrders, waitingRow.task.status, waitingRow.task.guardStatus, waitingRow.task.guardHoldsThisOrder, waitingRow.task.publicationStatus],
+    ["submit_unknown", 40, 0, "verification_response_submitted", "retry_wait", true, "retry_wait"]);
+  assert.ok(!JSON.stringify(waitingRow).includes(k.stored.signedOrder.owner_signature_hex));
+  // The sweep leaves a row written in the last fifteen minutes to its worker, then takes it.
+  const sweep = (memory) => sweepUnsettledFastPayPayouts({ fastpayDriver: { ...k.driver, listPayoutObjects: async () => k.chain.objects }, memory, limit: 5 });
+  assert.ok(!(await sweep({ lastRunAt: 0, cursor: "" })).outcomes.some((o) => o.payoutId === k.taskId));
+  await query("UPDATE l1_fastpay_payouts SET updated_at=now()-interval '16 minutes' WHERE payout_id=$1", [k.taskId]);
+  assert.ok((await store.listUnsettledOrders({ minAgeMs: 900_000, idsOnly: true })).some((row) => row.payoutId === k.taskId && row.signedOrder === null && row.objectId === k.objectId && row.objectVersion === 40));
+  // Other fixtures' rows are unsettled too; their objects are not in this listing, so they are set aside first.
+  await query("UPDATE l1_fastpay_payouts SET updated_at=now() WHERE payout_id<>$1 AND status IN ('order_persisted','submitting','submit_unknown')", [k.taskId]);
+  assert.deepEqual((await sweep({ lastRunAt: 0, cursor: "" })).outcomes.filter((o) => o.payoutId === k.taskId), [{ payoutId: k.taskId, state: "cancelled" }]);
+  assert.equal((await store.getPayout(k.taskId)).status, "cancelled");
+  assert.equal((await query("SELECT status FROM l1_fastpay_payout_objects WHERE object_id=$1 AND version=41", [k.objectId])).rows[0].status, "available");
+  assert.equal((await guardOf(k.taskId)).guard.status, "retry_wait");
+  assert.equal(k.state.sent.length, 1);
+  k.state.fail = false;
+  assert.equal((await k.pay()).ok, true);
+  assert.equal((await k.pay()).idempotentReplay, true);
+  assert.equal(k.state.sent.length, 2);
+  assert.deepEqual(k.state.sent[1].order.inputs, [{ id: k.objectId, version: 41 }]);
+  const [reissuedRow] = await store.describePayoutTasks([k.taskId]);
+  assert.deepEqual([reissuedRow.status, reissuedRow.objectVersion, reissuedRow.cancelledOrders], ["confirmed", 41, 1]);
+
+  // 10. Without the sweep: the worker's next send finds the stored order cancelled and issues the reward once.
+  const m = await stuck("m");
+  m.cancelOnChain();
+  m.state.fail = false;
+  assert.equal((await m.pay()).ok, true);
+  assert.equal(m.state.sent.length, 2);
+  assert.notEqual(m.state.sent[1].orderHash, m.stored.orderHash);
+  assert.equal((await store.getPayout(m.taskId)).cancelledOrders.length, 1);
 
   console.log("FastPay cancelled-reward requeue passed: held until cancelled, requeued once, re-issued once, stale writes ignored. No payment was submitted.");
 } finally {

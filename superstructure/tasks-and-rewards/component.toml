@@ -252,6 +252,7 @@ paths = [
   "server/l1/fastpay-reward-lane.js",
   "server/l1/fastpay-rpc-client.js",
   "server/l1/fastpay-rpc-transport.js",
+  "server/l1/fastpay-payout-sweep.js",
   "server/l1/fastpay-stuck-orders-route.js",
   "server/l1/fastpay-stuck-orders.js",
   "server/l1/fastpay-stuck-orders.test.mjs",

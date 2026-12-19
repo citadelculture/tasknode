@@ -45,6 +45,7 @@ export {
 export { taskReviewWorkerInternals } from "./task-review-reward.js";
 
 import { reconcileRewardPayments } from "./task-reward-reconciliation.js";
+import { sweepUnsettledFastPayPayouts } from "./l1/fastpay-payout-sweep.js";
 import { recoverAbandonedReviewPublications } from "./task-review-recovery.js";
 import { createConfiguredFastPayDriver } from "./l1/fastpay-config.js";
 
@@ -100,6 +101,10 @@ export async function processTaskReviewQueueOnce({
     { fastpayDriver: resolvedFastPayDriver }
   );
   if (reconciliation.outcomes.length) logger.info?.("task_reward_reconciliation", reconciliation);
+  // Payouts no waiting task leads to are settled from the chain here, so a cancelled order frees its pool object.
+  const sweep = await sweepUnsettledFastPayPayouts({ fastpayDriver: resolvedFastPayDriver })
+    .catch((error) => ({ outcomes: [{ state: "error", reason: safeText(error?.message || error, 200) }] }));
+  if (sweep.outcomes.length) logger.info?.("fastpay_payout_sweep", sweep);
   return { ok: true, claimed: submitted.length + responses.length, results, reconciliation };
 }
 

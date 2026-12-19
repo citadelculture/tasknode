@@ -207,23 +207,66 @@ export class PostgresFastPayPayoutStore {
     return rowToPayout(res.rows[0]);
   }
 
-  // Orders stored but not settled, oldest first, for the operator route. Ones younger than `minAgeMs` may still be
-  // in flight and are left out.
-  async listUnsettledOrders({ minAgeMs = 600_000, limit = 200 } = {}) {
+  // Orders stored but not settled, oldest first, for the operator route and the payout sweep. Ones younger than
+  // `minAgeMs` may still be in flight and are left out. `idsOnly` leaves the orders in the database.
+  async listUnsettledOrders({ minAgeMs = 600_000, limit = 200, idsOnly = false } = {}) {
     this.assertDatabaseReady();
     const res = await this.db.query(
-      `SELECT payout_id, status, order_hash, updated_at, record_json->'signedOrder' AS signed_order,
-              record_json->>'recipientAccount' AS recipient_account
+      `SELECT payout_id, status, order_hash, updated_at, object_id, object_version,
+              CASE WHEN $3 THEN NULL ELSE record_json->'signedOrder' END AS signed_order,
+              CASE WHEN $3 THEN NULL ELSE record_json->>'recipientAccount' END AS recipient_account
          FROM l1_fastpay_payouts
         WHERE status IN ('order_persisted', 'submitting', 'submit_unknown')
           AND updated_at < now() - ($1::bigint * interval '1 millisecond')
         ORDER BY updated_at ASC LIMIT $2`,
-      [clampMs(minAgeMs, 600_000, 0, 86_400_000), Math.min(Math.max(Number(limit) || 200, 1), 500)]
+      [clampMs(minAgeMs, 600_000, 0, 86_400_000), Math.min(Math.max(Number(limit) || 200, 1), 500), idsOnly === true]
     );
     return res.rows.map((row) => ({
       payoutId: row.payout_id, status: row.status, orderHash: row.order_hash, signedOrder: row.signed_order,
-      recipientAccount: row.recipient_account || "",
+      recipientAccount: row.recipient_account || "", objectId: row.object_id, objectVersion: Number(row.object_version),
       updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at || ""),
+    }));
+  }
+
+  // Where the payouts named and their tasks stand, for the operator route: states and times only. No order, no
+  // envelope, no task content.
+  async describePayoutTasks(payoutIds = []) {
+    this.assertDatabaseReady();
+    const ids = [...new Set((Array.isArray(payoutIds) ? payoutIds : []).map((id) => safeText(id, 180)).filter(Boolean))].slice(0, 500);
+    if (!ids.length) return [];
+    const iso = (value) => (value instanceof Date ? value.toISOString() : String(value || ""));
+    const res = await this.db.query(
+      `SELECT p.payout_id, p.status, p.order_hash, p.object_version, p.last_error, p.updated_at,
+              CASE WHEN jsonb_typeof(p.record_json->'cancelledOrders') = 'array'
+                   THEN jsonb_array_length(p.record_json->'cancelledOrders') ELSE 0 END AS cancelled_orders,
+              t.status AS task_status, t.updated_at AS task_updated_at,
+              t.metadata_json->'reward_payment_guard'->>'status' AS guard_status,
+              t.metadata_json->'reward_payment_guard'->>'order_hash' AS guard_order_hash,
+              t.metadata_json->'reward_payment_guard'->>'retry_after' AS guard_retry_after,
+              t.metadata_json->'reward_payment_guard'->>'last_reconciliation_at' AS guard_last_reconciliation_at,
+              t.metadata_json->'reward_payment_guard'->>'last_error' AS guard_last_error,
+              t.metadata_json->'workers'->'reward_scoring'->>'published' AS reward_published,
+              t.metadata_json->'workers'->'reward_scoring'->>'retry_after' AS worker_retry_after,
+              pub.status AS publication_status, pub.error AS publication_error, pub.updated_at AS publication_updated_at,
+              pub.metadata_json->>'retry_after' AS publication_retry_after
+         FROM l1_fastpay_payouts p
+         LEFT JOIN task_projections t ON t.task_id = p.task_id
+         LEFT JOIN task_review_publications pub ON pub.task_id = p.task_id AND pub.worker_name = 'reward_scoring'
+        WHERE p.payout_id = ANY($1::text[])`,
+      [ids]
+    );
+    return res.rows.map((row) => ({
+      payoutId: row.payout_id, status: row.status, orderHash: row.order_hash, objectVersion: Number(row.object_version),
+      lastError: safeText(row.last_error, 200), updatedAt: iso(row.updated_at), cancelledOrders: Number(row.cancelled_orders || 0),
+      task: row.task_status === null ? null : {
+        status: row.task_status, updatedAt: iso(row.task_updated_at),
+        guardStatus: row.guard_status || "", guardHoldsThisOrder: Boolean(row.guard_order_hash) && row.guard_order_hash === row.order_hash,
+        guardRetryAfter: row.guard_retry_after || "", guardLastReconciliationAt: row.guard_last_reconciliation_at || "",
+        guardLastError: safeText(row.guard_last_error, 200), rewardPublished: row.reward_published === "true",
+        workerRetryAfter: row.worker_retry_after || "",
+        publicationStatus: row.publication_status || "", publicationError: safeText(row.publication_error, 200),
+        publicationUpdatedAt: iso(row.publication_updated_at), publicationRetryAfter: row.publication_retry_after || "",
+      },
     }));
   }
 

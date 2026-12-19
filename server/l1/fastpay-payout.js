@@ -291,6 +291,10 @@ export function createFastPayPayoutDriver({
     return { ok: true, certificateDigest: digest, certificateId };
   }
 
+  const replayReceipt = (payout) => ({
+    ...payout.receipt, idempotentReplay: true, orderHash: payout.orderHash, lane: payout.lane, badge: TASK_REWARD_BADGE_LABEL, pointerVersion: "v5",
+  });
+
   async function provenLockCancellation(res, persisted) {
     const cancellation = res?.cancellation;
     const lockId = safeText(persisted.lockId, 128).toLowerCase();
@@ -392,7 +396,13 @@ export function createFastPayPayoutDriver({
     const payAtoms = BigInt(amountAtoms);
     if (payAtoms <= 0n) throw new Error("fastpay_positive_amount_required");
 
-    const existing = await store.getPayout(id);
+    let existing = await store.getPayout(id);
+    // A stored order is settled from the chain before it is sent again: one the chain has cancelled is released
+    // here and the reward issued as a new order below, in place of sending the dead one for ever.
+    if (["order_persisted", "submit_unknown"].includes(existing?.status) && typeof readOrderFate === "function") {
+      await reconcilePayout({ payoutId: id }).catch(() => null);
+      existing = await store.getPayout(id);
+    }
     if (existing?.status === "fallback_unknown") {
       throw Object.assign(new Error("fastpay_fallback_outcome_unknown"), { submissionAttempted: true });
     }
@@ -400,16 +410,7 @@ export function createFastPayPayoutDriver({
     if (existing?.status === "cancelled" && typeof readOrderFate !== "function") {
       throw Object.assign(new Error("fastpay_payout_cancelled"), { submissionAttempted: false });
     }
-    if (existing?.status === "confirmed") {
-      return {
-        ...existing.receipt,
-        idempotentReplay: true,
-        orderHash: existing.orderHash,
-        lane: existing.lane,
-        badge: TASK_REWARD_BADGE_LABEL,
-        pointerVersion: "v5",
-      };
-    }
+    if (existing?.status === "confirmed") return replayReceipt(existing);
 
     let persisted = existing?.status === "cancelled" ? null : existing;
     let pinPromise = null;
@@ -659,16 +660,7 @@ export function createFastPayPayoutDriver({
     if (typeof store.claimSubmission === "function") {
       const claim = await store.claimSubmission(id);
       if (!claim.claimed) {
-        if (claim.payout?.status === "confirmed") {
-          return {
-            ...claim.payout.receipt,
-            idempotentReplay: true,
-            orderHash: claim.payout.orderHash,
-            lane: claim.payout.lane,
-            badge: TASK_REWARD_BADGE_LABEL,
-            pointerVersion: "v5",
-          };
-        }
+        if (claim.payout?.status === "confirmed") return replayReceipt(claim.payout);
         throw Object.assign(new Error(claim.reason === "fallback_unknown" ? "fastpay_fallback_outcome_unknown" : "fastpay_payout_in_progress"), {
           submissionAttempted: claim.reason === "fallback_unknown", retryable: claim.reason === "in_progress",
         });
@@ -868,6 +860,7 @@ export function createFastPayPayoutDriver({
       }),
     executePayout,
     reconcilePayout,
+    listPayoutObjects: typeof listPayoutObjects === "function" ? listPayoutObjects : null,
   };
 }
 
